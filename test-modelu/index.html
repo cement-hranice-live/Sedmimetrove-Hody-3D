@@ -92,6 +92,7 @@ try{
  // Kamera je automaticky vystředěná na celý model.
  mixer=new THREE.AnimationMixer(model);ready=true;
  const bones={};model.traverse(o=>{if(o.isBone)bones[o.name]=o;});
+ diagnostic.textContent+=' · názvy kostí: '+Object.keys(bones).join(', ');
  // Převod klíčových úhlů jednotlivých kloubů na quaternion animaci Three.js.
  // Chybějící kost se přeskočí, aby model zůstal kompatibilní s různými kostrami.
  function jointTrack(name,times,rotations){
