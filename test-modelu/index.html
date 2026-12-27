@@ -61,12 +61,16 @@ try{
  model.position.y-=scaledBounds.min.y;
  const finalBounds=new THREE.Box3().setFromObject(model);
  const center=finalBounds.getCenter(new THREE.Vector3());
+ const boundsHelper=new THREE.Box3Helper(finalBounds,0xffd166);scene.add(boundsHelper);
+ const groundMark=new THREE.Mesh(new THREE.RingGeometry(.22,.27,48),new THREE.MeshBasicMaterial({color:0xff4d4d,side:THREE.DoubleSide}));groundMark.rotation.x=-Math.PI/2;groundMark.position.set(center.x,.006,center.z);scene.add(groundMark);
+ const finalSize=finalBounds.getSize(new THREE.Vector3());
+ error.textContent=modelDiagnostic+' · po zarovnání Y: '+finalBounds.min.y.toFixed(3)+' až '+finalBounds.max.y.toFixed(3)+' · výška: '+finalSize.y.toFixed(3)+' (žlutý rámeček = model, červený kruh = podlaha)';
  // Bezpečný široký záběr pro mobil: kamera míří přímo na střed celého modelu.
  camera.position.set(center.x,center.y+0.78,center.z+9);
  camera.lookAt(center.x,center.y+0.12,center.z);
  mixer=new THREE.AnimationMixer(model);ready=true;
  idleAction=body.animations.find(c=>/idle|standing|stand/i.test(c.name))||null;
- if(idleAction)mixer.clipAction(idleAction,model).play();
+ // Start bez animace: ověřujeme polohu geometrie v klidu.
  idleButton.disabled=false;
  status.textContent='Hráč je načtený z našeho webu. Načítám doplňkovou animaci…';
  loader.load('../assets/a9-sports-fitness.glb',library=>{
