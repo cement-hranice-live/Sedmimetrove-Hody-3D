@@ -64,7 +64,8 @@ try{
  const boundsHelper=new THREE.Box3Helper(finalBounds,0xffd166);scene.add(boundsHelper);
  const groundMark=new THREE.Mesh(new THREE.RingGeometry(.22,.27,48),new THREE.MeshBasicMaterial({color:0xff4d4d,side:THREE.DoubleSide}));groundMark.rotation.x=-Math.PI/2;groundMark.position.set(center.x,.006,center.z);scene.add(groundMark);
  const finalSize=finalBounds.getSize(new THREE.Vector3());
- error.textContent=modelDiagnostic+' · po zarovnání Y: '+finalBounds.min.y.toFixed(3)+' až '+finalBounds.max.y.toFixed(3)+' · výška: '+finalSize.y.toFixed(3)+' (žlutý rámeček = model, červený kruh = podlaha)';
+ const partBounds=[];model.traverse(o=>{if(o.isMesh){const b=new THREE.Box3().setFromObject(o);partBounds.push((o.name||'část')+': Y '+b.min.y.toFixed(3)+' až '+b.max.y.toFixed(3));}});
+ error.textContent=modelDiagnostic+' · po zarovnání Y: '+finalBounds.min.y.toFixed(3)+' až '+finalBounds.max.y.toFixed(3)+' · výška: '+finalSize.y.toFixed(3)+' · měření částí: '+partBounds.join(' | ');
  // Bezpečný široký záběr pro mobil: kamera míří přímo na střed celého modelu.
  camera.position.set(center.x,center.y+0.78,center.z+9);
  camera.lookAt(center.x,center.y+0.12,center.z);
