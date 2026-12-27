@@ -13,7 +13,7 @@ h1{font-size:14px;letter-spacing:1.6px;margin:0}header p{font-size:11px;color:#a
 #panel{position:fixed;z-index:2;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));padding:13px;border:1px solid #ffffff24;border-radius:18px;background:#071827df;backdrop-filter:blur(12px)}
 #status{font-size:12px;color:#a9d8e9;min-height:34px;line-height:1.45}
 .actions{display:flex;gap:7px;margin-top:8px}button{flex:1;min-width:0;border:1px solid #5ccdf3;border-radius:11px;padding:12px 5px;background:#0d3550;color:#eafaff;font-size:10px;font-weight:800;letter-spacing:.3px}button.primary{background:linear-gradient(135deg,#35c7f2,#1477b9);color:#031421;border:0}button:disabled{opacity:.4}
-#credit{font-size:9px;color:#829ba9;margin-top:9px;line-height:1.4}#error{display:none;color:#ffd2bd;font-size:11px;margin-top:5px}
+#credit{font-size:9px;color:#829ba9;margin-top:9px;line-height:1.4}#error{display:none;color:#ffd2bd;font-size:11px;margin-top:5px}#diagnostics{margin-top:7px;color:#91aab8;font-size:10px}#diagnostics summary{cursor:pointer;opacity:.8}#diagnostic{max-height:24vh;overflow:auto;white-space:normal;overflow-wrap:anywhere;line-height:1.4;padding-top:6px;color:#a9c5d2}
 </style>
 </head>
 <body>
@@ -22,6 +22,7 @@ h1{font-size:14px;letter-spacing:1.6px;margin:0}header p{font-size:11px;color:#a
 <section id="panel">
   <div id="status">Načítám 3D postavu a knihovnu animací…</div>
   <div id="error"></div>
+  <details id="diagnostics"><summary>Technická diagnostika (rozbalit)</summary><div id="diagnostic"></div></details>
   <div class="actions"><button id="idle">KLIDOVÁ POZICE</button><button id="shot" class="primary" disabled>VYZKOUŠET HOD</button><button id="turn">OTOČIT HRÁČE</button></div>
   <div id="credit">Model Athletic Man a sportovní animace: vinish.dev · CC BY 4.0. Model postavy se načítá z našeho webu; animace je zatím samostatný soubor. Technický test, ne hotová herní animace.</div>
 </section>
@@ -29,7 +30,7 @@ h1{font-size:14px;letter-spacing:1.6px;margin:0}header p{font-size:11px;color:#a
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
-const host=document.querySelector('#scene'),status=document.querySelector('#status'),error=document.querySelector('#error');
+const host=document.querySelector('#scene'),status=document.querySelector('#status'),error=document.querySelector('#error'),diagnostic=document.querySelector('#diagnostic');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x9aafbb);scene.fog=new THREE.Fog(0x9aafbb,10,26);
 const camera=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,.1,100);
 const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;host.appendChild(renderer.domElement);
@@ -58,8 +59,7 @@ try{
  const meshInfo=[];let skinnedCount=0,boneCount=0;
  model.traverse(o=>{if(o.isMesh)meshInfo.push(o.name||'(bezejmenná část)');if(o.isSkinnedMesh)skinnedCount++;if(o.isBone)boneCount++;});
  const modelDiagnostic='Kontrola modelu: '+meshInfo.length+' částí · skinned mesh: '+skinnedCount+' · kostí: '+boneCount+' · rozměry X/Y/Z: '+dimensions.x.toFixed(2)+' / '+dimensions.y.toFixed(2)+' / '+dimensions.z.toFixed(2)+' · části: '+meshInfo.slice(0,14).join(', ')+(meshInfo.length>14?'…':'');
- error.style.display='block';
- error.textContent=modelDiagnostic;
+ diagnostic.textContent=modelDiagnostic;
  if(!dimensions.y)throw new Error('Model nemá očekávanou výšku.');
  // Nejprve správně změříme a zvětšíme model, teprve potom jej postavíme na podlahu.
  model.scale.setScalar(1.82/dimensions.y);
@@ -79,7 +79,7 @@ try{
  const groundMark=new THREE.Mesh(new THREE.RingGeometry(.22,.27,48),new THREE.MeshBasicMaterial({color:0xff4d4d,side:THREE.DoubleSide}));groundMark.rotation.x=-Math.PI/2;groundMark.position.set(center.x,.006,center.z);scene.add(groundMark);
  const finalSize=finalBounds.getSize(new THREE.Vector3());
  const partBounds=[];model.traverse(o=>{if(o.isMesh){const b=new THREE.Box3().setFromObject(o);partBounds.push((o.name||'část')+': Y '+b.min.y.toFixed(3)+' až '+b.max.y.toFixed(3));}});
- error.textContent=modelDiagnostic+' · po zarovnání Y: '+finalBounds.min.y.toFixed(3)+' až '+finalBounds.max.y.toFixed(3)+' · výška: '+finalSize.y.toFixed(3)+' · měření částí: '+partBounds.join(' | ');
+ diagnostic.textContent=modelDiagnostic+' · po zarovnání Y: '+finalBounds.min.y.toFixed(3)+' až '+finalBounds.max.y.toFixed(3)+' · výška: '+finalSize.y.toFixed(3)+' · měření částí: '+partBounds.join(' | ');
  // Kamera je automaticky vystředěná na celý model.
  mixer=new THREE.AnimationMixer(model);ready=true;
  idleAction=body.animations.find(c=>/idle|standing|stand/i.test(c.name))||null;
