@@ -50,6 +50,9 @@ try{
  const body=await loader.loadAsync('../assets/man-athletic.glb');
  model=body.scene;scene.add(model);model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
  const bounds=new THREE.Box3().setFromObject(model),dimensions=bounds.getSize(new THREE.Vector3());
+ const meshInfo=[];model.traverse(o=>{if(o.isMesh)meshInfo.push(o.name||'(bezejmenná část)')});
+ error.style.display='block';
+ error.textContent='Kontrola modelu: '+meshInfo.length+' částí · původní rozměry X/Y/Z: '+dimensions.x.toFixed(2)+' / '+dimensions.y.toFixed(2)+' / '+dimensions.z.toFixed(2)+' · části: '+meshInfo.slice(0,14).join(', ')+(meshInfo.length>14?'…':'');
  if(!dimensions.y)throw new Error('Model nemá očekávanou výšku.');
  // Nejprve správně změříme a zvětšíme model, teprve potom jej postavíme na podlahu.
  model.scale.setScalar(1.82/dimensions.y);
