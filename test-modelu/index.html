@@ -57,10 +57,9 @@ try{
  model.position.y-=scaledBounds.min.y;
  const finalBounds=new THREE.Box3().setFromObject(model);
  const center=finalBounds.getCenter(new THREE.Vector3());
- const finalSize=finalBounds.getSize(new THREE.Vector3());
- const fitDistance=finalSize.y/(2*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)))*1.5;
- camera.position.set(0,center.y+0.12,Math.max(4.8,fitDistance+1.2));
- camera.lookAt(0,center.y,-1.2);
+ // Bezpečný široký záběr pro mobil: kamera míří přímo na střed celého modelu.
+ camera.position.set(center.x,center.y,center.z+9);
+ camera.lookAt(center.x,center.y,center.z);
  mixer=new THREE.AnimationMixer(model);ready=true;
  idleAction=body.animations.find(c=>/idle|standing|stand/i.test(c.name))||null;
  if(idleAction)mixer.clipAction(idleAction,model).play();
