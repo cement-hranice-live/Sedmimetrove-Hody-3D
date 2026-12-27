@@ -91,19 +91,31 @@ try{
  diagnostic.textContent=modelDiagnostic+' · po zarovnání Y: '+finalBounds.min.y.toFixed(3)+' až '+finalBounds.max.y.toFixed(3)+' · výška: '+finalSize.y.toFixed(3)+' · měření částí: '+partBounds.join(' | ');
  // Kamera je automaticky vystředěná na celý model.
  mixer=new THREE.AnimationMixer(model);ready=true;
- idleAction=body.animations.find(c=>/idle|standing|stand/i.test(c.name))||null;
- // Start bez animace: ověřujeme polohu geometrie v klidu.
- idleButton.disabled=false;
- status.textContent='Hráč je načtený z našeho webu. Načítám doplňkovou animaci…';
- loader.load('../assets/a9-sports-fitness.glb',library=>{
-  const clips=library.animations||[];
-  shotAction=clips.find(c=>/basketball.*shot|shoot|throw/i.test(c.name))||null;
-  if(shotAction){shotButton.disabled=false;status.textContent='Hráč i animace jsou načtené: '+shotAction.name+'.'}
-  else{status.textContent='Hráč je připravený, ale vhodnou animaci hodu jsem nenašla.';error.style.display='block';error.textContent='Dostupné animace: '+(clips.map(c=>c.name).join(', ')||'žádné');}
- },undefined,e=>{console.error(e);status.textContent='Hráč je zobrazený, ale animaci se nepodařilo načíst. '+modelDiagnostic;error.style.display='block';error.textContent='Animace: '+(e.message||'chyba při načítání')+' · '+modelDiagnostic});
+ const bones={};model.traverse(o=>{if(o.isBone)bones[o.name]=o;});
+ // První základní házenkářský hod ze stoje: nápřah, rotace trupu,
+ // zrychlení paže, propnutí lokte a návrat do postoje.
+ const times=[0,.18,.38,.56,.78,1.02,1.28];
+ const axisTrack=(name,axis,angles)=>{
+  const bone=bones[name];if(!bone)return null;
+  const base=bone.quaternion.clone(),v=new THREE.Vector3(...axis).normalize(),values=[];
+  for(const angle of angles){const q=base.clone().multiply(new THREE.Quaternion().setFromAxisAngle(v,angle));values.push(q.x,q.y,q.z,q.w);}
+  return new THREE.QuaternionKeyframeTrack(name+'.quaternion',times,values);
+ };
+ const tracks=[
+  axisTrack('Hips',[0,1,0],[0,-.025,-.10,.10,.045,0,0]),
+  axisTrack('Spine1',[0,1,0],[0,-.08,-.24,.17,.08,0,0]),
+  axisTrack('Spine2',[0,1,0],[0,-.10,-.30,.20,.09,0,0]),
+  axisTrack('RightArm',[0,0,1],[0,-.18,-.78,-1.02,-.48,-.12,0]),
+  axisTrack('RightForeArm',[1,0,0],[0,-.10,-.42,-1.18,-.55,-.12,0]),
+  axisTrack('RightHand',[1,0,0],[0,0,-.12,-.28,-.10,0,0])
+ ].filter(Boolean);
+ if(!tracks.length)throw new Error('Na kostře nebyly nalezeny potřebné kosti pro základní hod.');
+ shotAction=new THREE.AnimationClip('Zakladni_hazenkarsky_hod',1.28,tracks);
+ idleButton.disabled=false;shotButton.disabled=false;
+ status.textContent='Hráč je připravený. Základní hod ze stoje je napojený na jeho kostru.';
 }catch(e){console.error(e);error.style.display='block';error.textContent='Technický problém při načítání postavy: '+(e.message||'neznámá chyba');status.textContent='Test se nepodařilo dokončit. Hlavní hra zůstává nedotčená.'}
 idleButton.addEventListener('click',()=>{if(!ready||!mixer)return;mixer.stopAllAction();if(idleAction)mixer.clipAction(idleAction,model).reset().play();status.textContent='Klidová pozice hráče.'});
-shotButton.addEventListener('click',()=>{if(!ready||!mixer||!shotAction)return;mixer.stopAllAction();const a=mixer.clipAction(shotAction,model);a.reset();a.setLoop(THREE.LoopOnce,1);a.clampWhenFinished=true;a.play();status.textContent='Přehrávám: '+shotAction.name});
+shotButton.addEventListener('click',()=>{if(!ready||!mixer||!shotAction)return;mixer.stopAllAction();const a=mixer.clipAction(shotAction,model);a.reset();a.setLoop(THREE.LoopOnce,1);a.clampWhenFinished=true;a.play();status.textContent='Základní házenkářský hod ze stoje'});
 document.querySelector('#turn').addEventListener('click',()=>{if(!model)return;turned=!turned;model.rotation.y=turned?Math.PI:0;status.textContent=turned?'Hráč je otočený o 180° – zkontroluj, která orientace míří k brance.':'Původní orientace hráče.'});
 const clock=new THREE.Clock();renderer.setAnimationLoop(()=>{if(mixer)mixer.update(Math.min(clock.getDelta(),.05));renderer.render(scene,camera)});
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
