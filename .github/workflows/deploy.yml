@@ -23,13 +23,17 @@ jobs:
         uses: actions/configure-pages@v5
         with:
           enablement: true
-      - name: Download local 3D character
+      - name: Download local 3D character and animation
         run: |
           mkdir -p assets
           curl --fail --location --retry 3 --retry-delay 2 \
             https://characters.vinish.dev/h1-base-bodies/man-athletic.glb \
             --output assets/man-athletic.glb
           test "$(stat -c%s assets/man-athletic.glb)" -gt 100000
+          curl --fail --location --retry 3 --retry-delay 2 \
+            https://characters.vinish.dev/vd-humanoid/a9-sports-fitness.glb \
+            --output assets/a9-sports-fitness.glb
+          test "$(stat -c%s assets/a9-sports-fitness.glb)" -gt 100000
       - name: Upload site
         uses: actions/upload-pages-artifact@v3
         with:
