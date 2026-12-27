@@ -51,8 +51,9 @@ try{
  model=body.scene;scene.add(model);model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
  const bounds=new THREE.Box3().setFromObject(model),dimensions=bounds.getSize(new THREE.Vector3());
  const meshInfo=[];model.traverse(o=>{if(o.isMesh)meshInfo.push(o.name||'(bezejmenná část)')});
+ const modelDiagnostic='Kontrola modelu: '+meshInfo.length+' částí · rozměry X/Y/Z: '+dimensions.x.toFixed(2)+' / '+dimensions.y.toFixed(2)+' / '+dimensions.z.toFixed(2)+' · části: '+meshInfo.slice(0,14).join(', ')+(meshInfo.length>14?'…':'');
  error.style.display='block';
- error.textContent='Kontrola modelu: '+meshInfo.length+' částí · původní rozměry X/Y/Z: '+dimensions.x.toFixed(2)+' / '+dimensions.y.toFixed(2)+' / '+dimensions.z.toFixed(2)+' · části: '+meshInfo.slice(0,14).join(', ')+(meshInfo.length>14?'…':'');
+ error.textContent=modelDiagnostic;
  if(!dimensions.y)throw new Error('Model nemá očekávanou výšku.');
  // Nejprve správně změříme a zvětšíme model, teprve potom jej postavíme na podlahu.
  model.scale.setScalar(1.82/dimensions.y);
@@ -68,12 +69,12 @@ try{
  if(idleAction)mixer.clipAction(idleAction,model).play();
  idleButton.disabled=false;
  status.textContent='Hráč je načtený z našeho webu. Načítám doplňkovou animaci…';
- loader.load('https://characters.vinish.dev/vd-humanoid/a9-sports-fitness.glb',library=>{
+ loader.load('../assets/a9-sports-fitness.glb',library=>{
   const clips=library.animations||[];
   shotAction=clips.find(c=>/basketball.*shot|shoot|throw/i.test(c.name))||null;
   if(shotAction){shotButton.disabled=false;status.textContent='Hráč i animace jsou načtené: '+shotAction.name+'.'}
   else{status.textContent='Hráč je připravený, ale vhodnou animaci hodu jsem nenašla.';error.style.display='block';error.textContent='Dostupné animace: '+(clips.map(c=>c.name).join(', ')||'žádné');}
- },undefined,e=>{console.error(e);status.textContent='Hráč je zobrazený, ale animaci se nepodařilo načíst.';error.style.display='block';error.textContent='Animace: '+(e.message||'chyba při stahování')});
+ },undefined,e=>{console.error(e);status.textContent='Hráč je zobrazený, ale animaci se nepodařilo načíst. '+modelDiagnostic;error.style.display='block';error.textContent='Animace: '+(e.message||'chyba při načítání')+' · '+modelDiagnostic});
 }catch(e){console.error(e);error.style.display='block';error.textContent='Technický problém při načítání postavy: '+(e.message||'neznámá chyba');status.textContent='Test se nepodařilo dokončit. Hlavní hra zůstává nedotčená.'}
 idleButton.addEventListener('click',()=>{if(!ready||!mixer)return;mixer.stopAllAction();if(idleAction)mixer.clipAction(idleAction,model).reset().play();status.textContent='Klidová pozice hráče.'});
 shotButton.addEventListener('click',()=>{if(!ready||!mixer||!shotAction)return;mixer.stopAllAction();const a=mixer.clipAction(shotAction,model);a.reset();a.setLoop(THREE.LoopOnce,1);a.clampWhenFinished=true;a.play();status.textContent='Přehrávám: '+shotAction.name});
