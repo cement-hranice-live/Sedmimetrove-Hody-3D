@@ -51,7 +51,16 @@ try{
  model=body.scene;scene.add(model);model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
  const bounds=new THREE.Box3().setFromObject(model),dimensions=bounds.getSize(new THREE.Vector3());
  if(!dimensions.y)throw new Error('Model nemá očekávanou výšku.');
- model.position.y=-bounds.min.y;model.scale.setScalar(1.82/dimensions.y);
+ // Nejprve správně změříme a zvětšíme model, teprve potom jej postavíme na podlahu.
+ model.scale.setScalar(1.82/dimensions.y);
+ const scaledBounds=new THREE.Box3().setFromObject(model);
+ model.position.y-=scaledBounds.min.y;
+ const finalBounds=new THREE.Box3().setFromObject(model);
+ const center=finalBounds.getCenter(new THREE.Vector3());
+ const finalSize=finalBounds.getSize(new THREE.Vector3());
+ const fitDistance=finalSize.y/(2*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)))*1.5;
+ camera.position.set(0,center.y+0.12,Math.max(4.8,fitDistance+1.2));
+ camera.lookAt(0,center.y,-1.2);
  mixer=new THREE.AnimationMixer(model);ready=true;
  idleAction=body.animations.find(c=>/idle|standing|stand/i.test(c.name))||null;
  if(idleAction)mixer.clipAction(idleAction,model).play();
