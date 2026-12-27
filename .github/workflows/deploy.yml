@@ -34,6 +34,48 @@ jobs:
             https://characters.vinish.dev/vd-humanoid/a9-sports-fitness.glb \
             --output assets/a9-sports-fitness.glb
           test "$(stat -c%s assets/a9-sports-fitness.glb)" -gt 100000
+      - name: Inspect character skeleton for animation retargeting
+        run: |
+          python - <<'PY'
+          import json, struct
+          from pathlib import Path
+          p = Path("assets/man-athletic.glb")
+          data = p.read_bytes()
+          if data[:4] != b"glTF":
+              raise SystemExit("Invalid GLB header")
+          offset = 12
+          doc = None
+          while offset + 8 <= len(data):
+              size, kind = struct.unpack_from("<II", data, offset)
+              offset += 8
+              chunk = data[offset:offset+size]
+              offset += size
+              if kind == 0x4E4F534A:
+                  doc = json.loads(chunk.decode("utf-8").rstrip("\\x00 "))
+                  break
+          if doc is None:
+              raise SystemExit("GLB JSON chunk not found")
+          nodes = doc.get("nodes", [])
+          skins = doc.get("skins", [])
+          def node_name(i):
+              n = nodes[i]
+              return n.get("name") or f"node_{i}"
+          skeletons = []
+          for si, skin in enumerate(skins):
+              joints = skin.get("joints", [])
+              skeletons.append({
+                  "skin": skin.get("name") or f"skin_{si}",
+                  "joints": [{"index": j, "name": node_name(j), "parent": next((node_name(pi) for pi,n in enumerate(nodes) if j in n.get("children", [])), None)} for j in joints]
+              })
+          Path("assets/rig-diagnostics.json").write_text(json.dumps({
+              "model": p.name,
+              "node_count": len(nodes),
+              "skin_count": len(skins),
+              "skeletons": skeletons,
+              "animation_names": [a.get("name", f"animation_{i}") for i,a in enumerate(doc.get("animations", []))]
+          }, ensure_ascii=False, indent=2), encoding="utf-8")
+          print("Rig diagnostics written:", len(nodes), "nodes,", sum(len(s.get("joints",[])) for s in skeletons), "joints")
+          PY
       - name: Upload site
         uses: actions/upload-pages-artifact@v3
         with:
