@@ -31,7 +31,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
 const host=document.querySelector('#scene'),status=document.querySelector('#status'),error=document.querySelector('#error');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x9aafbb);scene.fog=new THREE.Fog(0x9aafbb,10,26);
-const camera=new THREE.OrthographicCamera(-2,2,2,-2,.1,100);
+const camera=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,.1,100);
 const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;host.appendChild(renderer.domElement);
 scene.add(new THREE.HemisphereLight(0xe4f4ff,0x35414a,2.1));
 const key=new THREE.DirectionalLight(0xfff0d9,3);key.position.set(-4,8,2);key.castShadow=true;key.shadow.mapSize.set(1024,1024);scene.add(key);
@@ -61,17 +61,12 @@ try{
  model.position.y-=scaledBounds.min.y;
  const finalBounds=new THREE.Box3().setFromObject(model);
  const center=finalBounds.getCenter(new THREE.Vector3());
- // Ortografická kamera odstraní perspektivní ořez a zachová celou postavu v záběru.
- // Výšku záběru přizpůsobíme i úzkému displeji telefonu, aby se vešla hlava i chodidla.
- const viewAspect=innerWidth/innerHeight;
- const playerWidth=finalBounds.getSize(new THREE.Vector3()).x;
- const viewHeight=Math.max(2.35,(playerWidth/viewAspect)*1.16);
- const viewWidth=viewHeight*viewAspect;
- camera.left=-viewWidth/2;camera.right=viewWidth/2;
- camera.top=viewHeight/2;camera.bottom=-viewHeight/2;
+ // Perspektivní pohled zpoza hráče: kamera je blízko hráče a míří přímo na branku.
+ // Díky tomu zůstane hráč dostatečně velký a branka se vejde i na úzký displej telefonu.
+ camera.fov=42;camera.aspect=innerWidth/innerHeight;
  camera.near=.1;camera.far=100;camera.updateProjectionMatrix();
- camera.position.set(center.x,center.y,center.z+8);
- camera.lookAt(center.x,center.y-0.16,center.z-2.5);
+ camera.position.set(center.x,1.35,center.z+3.8);
+ camera.lookAt(center.x,1.0,-6.2);
  const boundsHelper=new THREE.Box3Helper(finalBounds,0xffd166);scene.add(boundsHelper);
  const groundMark=new THREE.Mesh(new THREE.RingGeometry(.22,.27,48),new THREE.MeshBasicMaterial({color:0xff4d4d,side:THREE.DoubleSide}));groundMark.rotation.x=-Math.PI/2;groundMark.position.set(center.x,.006,center.z);scene.add(groundMark);
  const finalSize=finalBounds.getSize(new THREE.Vector3());
@@ -94,6 +89,6 @@ idleButton.addEventListener('click',()=>{if(!ready||!mixer)return;mixer.stopAllA
 shotButton.addEventListener('click',()=>{if(!ready||!mixer||!shotAction)return;mixer.stopAllAction();const a=mixer.clipAction(shotAction,model);a.reset();a.setLoop(THREE.LoopOnce,1);a.clampWhenFinished=true;a.play();status.textContent='Přehrávám: '+shotAction.name});
 document.querySelector('#turn').addEventListener('click',()=>{if(!model)return;turned=!turned;model.rotation.y=turned?Math.PI:0;status.textContent=turned?'Hráč je otočený o 180° – zkontroluj, která orientace míří k brance.':'Původní orientace hráče.'});
 const clock=new THREE.Clock();renderer.setAnimationLoop(()=>{if(mixer)mixer.update(Math.min(clock.getDelta(),.05));renderer.render(scene,camera)});
-addEventListener('resize',()=>{const aspect=innerWidth/innerHeight;const playerWidth=model?new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3()).x:1.5;const height=Math.max(2.35,(playerWidth/aspect)*1.16);const width=height*aspect;camera.left=-width/2;camera.right=width/2;camera.top=height/2;camera.bottom=-height/2;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 </script>
 </body></html>
