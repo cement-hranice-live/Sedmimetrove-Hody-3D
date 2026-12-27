@@ -44,26 +44,30 @@ goalBar(.12,2,.12,-1.5,1,-6.2);goalBar(.12,2,.12,1.5,1,-6.2);goalBar(3.12,.12,.1
 const net=new THREE.GridHelper(3,10,0xeaf3f5,0xa9c2ca);net.position.set(0,1,-6.15);scene.add(net);
 let mixer=null,model=null,shotAction=null,idleAction=null,ready=false,turned=false;
 const loader=new GLTFLoader();
+const idleButton=document.querySelector('#idle'),shotButton=document.querySelector('#shot');
 try{
- const [body,library]=await Promise.all([
-  loader.loadAsync('https://characters.vinish.dev/h1-base-bodies/man-athletic.glb'),
-  loader.loadAsync('https://characters.vinish.dev/vd-humanoid/a9-sports-fitness.glb')
- ]);
+ status.textContent='Načítám nejdříve samotného hráče…';
+ const body=await loader.loadAsync('https://characters.vinish.dev/h1-base-bodies/man-athletic.glb');
  model=body.scene;scene.add(model);model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
  const bounds=new THREE.Box3().setFromObject(model),dimensions=bounds.getSize(new THREE.Vector3());
  if(!dimensions.y)throw new Error('Model nemá očekávanou výšku.');
  model.position.y=-bounds.min.y;model.scale.setScalar(1.82/dimensions.y);
- mixer=new THREE.AnimationMixer(model);
- const clips=library.animations||[];
- idleAction=clips.find(c=>/idle|standing|stand/i.test(c.name))||null;
- shotAction=clips.find(c=>/basketball.*shot|shoot|throw/i.test(c.name))||null;
- if(idleAction)mixer.clipAction(idleAction,model).play();
- if(shotAction){document.querySelector('#shot').disabled=false;status.textContent='Postava je načtená. Nalezena animace: '+shotAction.name+'. Vyzkoušej otočení hráče a potom pohyb.'}
- else{status.textContent='Postava je načtená, ale vhodnou animaci hodu jsem v knihovně nenašla.';error.style.display='block';error.textContent='Dostupné animace: '+(clips.map(c=>c.name).join(', ')||'žádné');}
- ready=true;
-}catch(e){console.error(e);error.style.display='block';error.textContent='Technický problém při načítání: '+(e.message||'neznámá chyba');status.textContent='Test se nepodařilo dokončit. Hlavní hra zůstává nedotčená.'}
-document.querySelector('#idle').addEventListener('click',()=>{if(!ready||!mixer)return;mixer.stopAllAction();if(idleAction)mixer.clipAction(idleAction,model).reset().play();status.textContent='Klidová pozice hráče.'});
-document.querySelector('#shot').addEventListener('click',()=>{if(!ready||!mixer||!shotAction)return;mixer.stopAllAction();const a=mixer.clipAction(shotAction,model);a.reset();a.setLoop(THREE.LoopOnce,1);a.clampWhenFinished=true;a.play();status.textContent='Přehrávám: '+shotAction.name});
+ mixer=new THREE.AnimationMixer(model);ready=true;
+ status.textContent='Hráč je zobrazený. Teď na pozadí načítám animaci hodu…';
+ idleButton.disabled=false;
+ loader.load('https://characters.vinish.dev/vd-humanoid/a9-sports-fitness.glb',library=>{
+  const clips=library.animations||[];
+  idleAction=clips.find(c=>/idle|standing|stand/i.test(c.name))||null;
+  shotAction=clips.find(c=>/basketball.*shot|shoot|throw/i.test(c.name))||null;
+  if(idleAction)mixer.clipAction(idleAction,model).play();
+  if(shotAction){shotButton.disabled=false;status.textContent='Hráč i animace jsou načtené: '+shotAction.name+'.'}
+  else{status.textContent='Hráč je připravený, ale vhodnou animaci hodu jsem nenašla.';error.style.display='block';error.textContent='Dostupné animace: '+(clips.map(c=>c.name).join(', ')||'žádné');}
+ },event=>{
+  if(event.total>0){const pct=Math.round(event.loaded/event.total*100);status.textContent='Hráč je zobrazený. Načítám animaci hodu: '+pct+' %';}
+ },e=>{console.error(e);status.textContent='Hráč je připravený, animaci se ale nepodařilo načíst.';error.style.display='block';error.textContent='Animace: '+(e.message||'chyba při stahování');});
+}catch(e){console.error(e);error.style.display='block';error.textContent='Technický problém při načítání postavy: '+(e.message||'neznámá chyba');status.textContent='Test se nepodařilo dokončit. Hlavní hra zůstává nedotčená.'}
+idleButton.addEventListener('click',()=>{if(!ready||!mixer)return;mixer.stopAllAction();if(idleAction)mixer.clipAction(idleAction,model).reset().play();status.textContent='Klidová pozice hráče.'});
+shotButton.addEventListener('click',()=>{if(!ready||!mixer||!shotAction)return;mixer.stopAllAction();const a=mixer.clipAction(shotAction,model);a.reset();a.setLoop(THREE.LoopOnce,1);a.clampWhenFinished=true;a.play();status.textContent='Přehrávám: '+shotAction.name});
 document.querySelector('#turn').addEventListener('click',()=>{if(!model)return;turned=!turned;model.rotation.y=turned?Math.PI:0;status.textContent=turned?'Hráč je otočený o 180° – zkontroluj, která orientace míří k brance.':'Původní orientace hráče.'});
 const clock=new THREE.Clock();renderer.setAnimationLoop(()=>{if(mixer)mixer.update(Math.min(clock.getDelta(),.05));renderer.render(scene,camera)});
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
