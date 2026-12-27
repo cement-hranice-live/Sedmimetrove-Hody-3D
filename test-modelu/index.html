@@ -54,9 +54,10 @@ try{
  model.updateMatrixWorld(true);
  model.traverse(o=>{if(o.isSkinnedMesh){o.skeleton.update();o.computeBoundingBox();o.computeBoundingSphere();}});
  model.updateMatrixWorld(true);
- const bounds=new THREE.Box3().setFromObject(model,true),dimensions=bounds.getSize(new THREE.Vector3());
- const meshInfo=[];model.traverse(o=>{if(o.isMesh)meshInfo.push(o.name||'(bezejmenná část)')});
- const modelDiagnostic='Kontrola modelu: '+meshInfo.length+' částí · rozměry X/Y/Z: '+dimensions.x.toFixed(2)+' / '+dimensions.y.toFixed(2)+' / '+dimensions.z.toFixed(2)+' · části: '+meshInfo.slice(0,14).join(', ')+(meshInfo.length>14?'…':'');
+ const bounds=new THREE.Box3().setFromObject(model),dimensions=bounds.getSize(new THREE.Vector3());
+ const meshInfo=[];let skinnedCount=0,boneCount=0;
+ model.traverse(o=>{if(o.isMesh)meshInfo.push(o.name||'(bezejmenná část)');if(o.isSkinnedMesh)skinnedCount++;if(o.isBone)boneCount++;});
+ const modelDiagnostic='Kontrola modelu: '+meshInfo.length+' částí · skinned mesh: '+skinnedCount+' · kostí: '+boneCount+' · rozměry X/Y/Z: '+dimensions.x.toFixed(2)+' / '+dimensions.y.toFixed(2)+' / '+dimensions.z.toFixed(2)+' · části: '+meshInfo.slice(0,14).join(', ')+(meshInfo.length>14?'…':'');
  error.style.display='block';
  error.textContent=modelDiagnostic;
  if(!dimensions.y)throw new Error('Model nemá očekávanou výšku.');
