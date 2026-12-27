@@ -92,6 +92,18 @@ try{
  // Kamera je automaticky vystředěná na celý model.
  mixer=new THREE.AnimationMixer(model);ready=true;
  const bones={};model.traverse(o=>{if(o.isBone)bones[o.name]=o;});
+ // Převod klíčových úhlů jednotlivých kloubů na quaternion animaci Three.js.
+ // Chybějící kost se přeskočí, aby model zůstal kompatibilní s různými kostrami.
+ function jointTrack(name,times,rotations){
+   const bone=bones[name];
+   if(!bone||!Array.isArray(times)||!Array.isArray(rotations)||times.length!==rotations.length)return null;
+   const values=[];
+   for(const angles of rotations){
+     const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(angles[0],angles[1],angles[2],'XYZ'));
+     values.push(q.x,q.y,q.z,q.w);
+   }
+   return new THREE.QuaternionKeyframeTrack(name+'.quaternion',times,values);
+ }
  // Koordinovaný sedmimetrový hod: nejprve se připraví pánev a trup,
  // potom naváže rameno, loket a zápěstí. Levá paže vyvažuje a vede pohyb.
  // Po vypuštění následuje přirozené přenesení těla a volné dokončení.
@@ -164,7 +176,7 @@ try{
   ])
  ].filter(Boolean);
  if(!tracks.length)throw new Error('Na kostře nebyly nalezeny potřebné kosti pro základní hod.');
- shotAction=new THREE.AnimationClip('Zakladni_hazenkarsky_hod',1.72,tracks);
+ shotAction=new THREE.AnimationClip('Zakladni_hazenkarsky_hod',1.82,tracks);
  idleButton.disabled=false;shotButton.disabled=false;
  status.textContent='Hráč je připravený. Základní hod ze stoje je napojený na jeho kostru.';
 }catch(e){console.error(e);error.style.display='block';error.textContent='Technický problém při načítání postavy: '+(e.message||'neznámá chyba');status.textContent='Test se nepodařilo dokončit. Hlavní hra zůstává nedotčená.'}
