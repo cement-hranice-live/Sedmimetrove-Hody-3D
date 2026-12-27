@@ -97,11 +97,12 @@ try{
  const jointTrack=(name,times,poses)=>{
   const bone=bones[name];if(!bone)return null;
   const base=bone.quaternion.clone(),values=[];
+  const gain=name==='RightHand'?1.48:(name==='RightForeArm'?1.22:(name==='RightArm'?1.16:1.12));
   for(const p of poses){
-   // Small multi-axis rotations make the joints roll and turn, not hinge like a robot.
-   const qx=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),p[0]);
-   const qy=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),p[1]);
-   const qz=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),p[2]);
+   // Slightly larger, overlapping rotations add a more athletic follow-through.
+   const qx=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),p[0]*gain);
+   const qy=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),p[1]*gain);
+   const qz=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),p[2]*gain);
    const q=base.clone().multiply(qx).multiply(qy).multiply(qz);
    values.push(q.x,q.y,q.z,q.w);
   }
@@ -113,6 +114,8 @@ try{
   jointTrack('Hips',[0,.12,.28,.44,.60,.72,.84,1.02,1.24,1.48,1.68],[[0,0,0],[0,-.01,-.01],[0,-.035,-.025],[0,-.07,-.04],[0,-.10,-.025],[0,-.035,.015],[0,.055,.025],[0,.10,.01],[0,.045,0],[0,.01,0],[0,0,0]]),
   jointTrack('Spine1',[0,.14,.30,.46,.62,.74,.86,1.04,1.26,1.50,1.70],[[0,0,0],[0,-.015,0],[0,-.07,-.015],[0,-.14,-.025],[0,-.22,-.015],[0,-.12,.01],[0,.09,.02],[0,.16,.01],[0,.08,0],[0,.015,0],[0,0,0]]),
   jointTrack('Spine2',[0,.14,.30,.46,.62,.74,.86,1.04,1.26,1.50,1.70],[[0,0,0],[0,-.02,0],[0,-.09,-.02],[0,-.18,-.035],[0,-.29,-.02],[0,-.16,.015],[0,.12,.03],[0,.20,.015],[0,.10,0],[0,.02,0],[0,0,0]]),
+  jointTrack('Neck',[0,.20,.42,.62,.78,.94,1.18,1.42,1.68],[[0,0,0],[0,0,0],[.015,-.015,0],[.025,-.025,0],[.01,-.01,0],[-.025,.02,0],[-.02,.015,0],[-.005,0,0],[0,0,0]]),
+  jointTrack('Head',[0,.22,.44,.64,.80,.96,1.20,1.44,1.68],[[0,0,0],[0,0,0],[.008,0,0],[.015,0,0],[.008,0,0],[-.015,0,0],[-.012,0,0],[0,0,0],[0,0,0]]),
   jointTrack('RightShoulder',[0,.16,.32,.48,.64,.76,.88,1.06,1.28,1.52,1.70],[[0,0,0],[-.015,-.015,-.015],[-.04,-.03,-.05],[-.08,-.05,-.10],[-.12,-.06,-.14],[-.08,-.03,-.10],[.03,.04,.04],[.06,.05,.06],[.035,.02,.025],[.01,0,0],[0,0,0]]),
   jointTrack('RightArm',[0,.12,.28,.44,.58,.70,.82,.94,1.12,1.34,1.56,1.72],[[0,0,0],[-.025,-.015,-.04],[-.10,-.04,-.18],[-.20,-.08,-.42],[-.30,-.10,-.68],[-.34,-.12,-.88],[-.22,-.08,-.70],[-.10,-.035,-.42],[-.04,-.015,-.18],[-.015,0,-.05],[0,0,0],[0,0,0]]),
   jointTrack('RightForeArm',[0,.16,.32,.48,.62,.74,.84,.94,1.10,1.32,1.54,1.72],[[0,0,0],[-.015,0,-.02],[-.06,.01,-.12],[-.14,.02,-.34],[-.22,.03,-.72],[-.26,.04,-1.05],[-.14,.02,-.72],[-.06,0,-.38],[-.025,0,-.16],[-.008,0,-.04],[0,0,0],[0,0,0]]),
