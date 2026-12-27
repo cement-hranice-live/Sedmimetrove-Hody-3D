@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#071827">
+  <title>Sedmimetrové hody 3D</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main id="game">
+    <div class="topbar">
+      <div class="brand"><span class="brand-mark">7</span><div><strong>SEDMIMETROVÉ HODY</strong><small>3D HANDBALL CHALLENGE</small></div></div>
+      <div class="score"><small>SKÓRE</small><strong id="score">0</strong></div>
+    </div>
+    <div class="hint" id="hint">Nastav zamíření tažením prstu po obrazovce</div>
+    <div class="aim-marker" id="aimMarker"><span></span></div>
+    <div class="bottom-panel">
+      <div class="aim-readout"><span>ZAMÍŘENÍ</span><strong id="aimText">STŘED BRANKY</strong></div>
+      <button id="throwButton" type="button">HODIT <span>➜</span></button>
+    </div>
+    <div class="result" id="result" aria-live="polite"></div>
+    <div class="loading" id="loading">PŘIPRAVUJI HŘIŠTĚ…</div>
+  </main>
+  <script type="module" src="./game.js"></script>
+</body>
+</html>
