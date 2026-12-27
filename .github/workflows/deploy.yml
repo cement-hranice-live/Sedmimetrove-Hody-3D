@@ -75,6 +75,10 @@ jobs:
               "animation_names": [a.get("name", f"animation_{i}") for i,a in enumerate(doc.get("animations", []))]
           }, ensure_ascii=False, indent=2), encoding="utf-8")
           print("Rig diagnostics written:", len(nodes), "nodes,", sum(len(s.get("joints",[])) for s in skeletons), "joints")
+          for skeleton in skeletons:
+              print("SKELETON", skeleton["skin"])
+              for joint in skeleton["joints"]:
+                  print("JOINT", joint["index"], joint["name"], "PARENT", joint["parent"])
           PY
       - name: Upload site
         uses: actions/upload-pages-artifact@v3
