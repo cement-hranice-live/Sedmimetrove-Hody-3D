@@ -94,30 +94,36 @@ try{
  const bones={};model.traverse(o=>{if(o.isBone)bones[o.name]=o;});
  // První základní házenkářský hod ze stoje: nápřah, rotace trupu,
  // zrychlení paže, propnutí lokte a návrat do postoje.
- const axisTrack=(name,axis,times,angles)=>{
+ const jointTrack=(name,times,poses)=>{
   const bone=bones[name];if(!bone)return null;
-  const base=bone.quaternion.clone(),v=new THREE.Vector3(...axis).normalize(),values=[];
-  for(const angle of angles){const q=base.clone().multiply(new THREE.Quaternion().setFromAxisAngle(v,angle));values.push(q.x,q.y,q.z,q.w);}
+  const base=bone.quaternion.clone(),values=[];
+  for(const p of poses){
+   // Small multi-axis rotations make the joints roll and turn, not hinge like a robot.
+   const qx=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),p[0]);
+   const qy=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),p[1]);
+   const qz=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),p[2]);
+   const q=base.clone().multiply(qx).multiply(qy).multiply(qz);
+   values.push(q.x,q.y,q.z,q.w);
+  }
   return new THREE.QuaternionKeyframeTrack(name+'.quaternion',times,values);
  };
- // Pohyb je rozfázovaný: přenos váhy a trup začnou dříve, paže následuje,
- // loket se otevře až při akceleraci a zápěstí dokončí švih o okamžik později.
- // Hustší klíče omezují mechanické přechody mezi několika pózami.
+ // Celý hod má měkký rozběh, postupné navázání ramene, lokte a zápěstí
+ // a volnější dokončení. Pohyb zápěstí vrcholí až po otevření lokte.
  const tracks=[
-  axisTrack('Hips',[0,1,0],[0,.16,.34,.52,.68,.82,1.02,1.24,1.48],[0,-.02,-.07,-.12,-.06,.08,.12,.04,0]),
-  axisTrack('Spine1',[0,1,0],[0,.18,.38,.56,.70,.84,1.06,1.30,1.52],[0,-.03,-.12,-.23,-.16,.10,.17,.06,0]),
-  axisTrack('Spine2',[0,1,0],[0,.18,.38,.56,.70,.84,1.06,1.30,1.52],[0,-.04,-.16,-.30,-.20,.14,.21,.08,0]),
-  axisTrack('RightShoulder',[0,0,1],[0,.20,.42,.60,.74,.88,1.10,1.34,1.54],[0,-.03,-.08,-.13,-.10,.04,.05,.02,0]),
-  axisTrack('RightArm',[0,0,1],[0,.16,.34,.52,.66,.78,.92,1.12,1.36,1.58],[0,-.08,-.34,-.68,-.92,-1.02,-.72,-.34,-.10,0]),
-  axisTrack('RightForeArm',[1,0,0],[0,.20,.40,.56,.68,.78,.90,1.10,1.36,1.58],[0,-.04,-.24,-.58,-.92,-1.14,-.72,-.30,-.08,0]),
-  axisTrack('RightHand',[1,0,0],[0,.28,.48,.64,.76,.86,.98,1.18,1.42,1.62],[0,0,-.03,-.07,-.08,-.22,-.38,-.24,-.08,0]),
-  axisTrack('LeftArm',[0,0,1],[0,.20,.42,.62,.82,1.02,1.28,1.52],[0,.02,.08,.15,.12,-.04,-.02,0]),
-  axisTrack('LeftForeArm',[1,0,0],[0,.22,.46,.68,.88,1.10,1.36,1.58],[0,0,-.08,-.18,-.12,.04,0,0]),
-  axisTrack('RightUpLeg',[1,0,0],[0,.20,.42,.62,.82,1.04,1.30,1.54],[0,.02,.06,.10,.05,-.03,-.02,0]),
-  axisTrack('LeftUpLeg',[1,0,0],[0,.20,.42,.62,.82,1.04,1.30,1.54],[0,-.02,-.05,-.08,-.04,.02,.01,0])
+  jointTrack('Hips',[0,.12,.28,.44,.60,.72,.84,1.02,1.24,1.48,1.68],[[0,0,0],[0,-.01,-.01],[0,-.035,-.025],[0,-.07,-.04],[0,-.10,-.025],[0,-.035,.015],[0,.055,.025],[0,.10,.01],[0,.045,0],[0,.01,0],[0,0,0]]),
+  jointTrack('Spine1',[0,.14,.30,.46,.62,.74,.86,1.04,1.26,1.50,1.70],[[0,0,0],[0,-.015,0],[0,-.07,-.015],[0,-.14,-.025],[0,-.22,-.015],[0,-.12,.01],[0,.09,.02],[0,.16,.01],[0,.08,0],[0,.015,0],[0,0,0]]),
+  jointTrack('Spine2',[0,.14,.30,.46,.62,.74,.86,1.04,1.26,1.50,1.70],[[0,0,0],[0,-.02,0],[0,-.09,-.02],[0,-.18,-.035],[0,-.29,-.02],[0,-.16,.015],[0,.12,.03],[0,.20,.015],[0,.10,0],[0,.02,0],[0,0,0]]),
+  jointTrack('RightShoulder',[0,.16,.32,.48,.64,.76,.88,1.06,1.28,1.52,1.70],[[0,0,0],[-.015,-.015,-.015],[-.04,-.03,-.05],[-.08,-.05,-.10],[-.12,-.06,-.14],[-.08,-.03,-.10],[.03,.04,.04],[.06,.05,.06],[.035,.02,.025],[.01,0,0],[0,0,0]]),
+  jointTrack('RightArm',[0,.12,.28,.44,.58,.70,.82,.94,1.12,1.34,1.56,1.72],[[0,0,0],[-.025,-.015,-.04],[-.10,-.04,-.18],[-.20,-.08,-.42],[-.30,-.10,-.68],[-.34,-.12,-.88],[-.22,-.08,-.70],[-.10,-.035,-.42],[-.04,-.015,-.18],[-.015,0,-.05],[0,0,0],[0,0,0]]),
+  jointTrack('RightForeArm',[0,.16,.32,.48,.62,.74,.84,.94,1.10,1.32,1.54,1.72],[[0,0,0],[-.015,0,-.02],[-.06,.01,-.12],[-.14,.02,-.34],[-.22,.03,-.72],[-.26,.04,-1.05],[-.14,.02,-.72],[-.06,0,-.38],[-.025,0,-.16],[-.008,0,-.04],[0,0,0],[0,0,0]]),
+  jointTrack('RightHand',[0,.20,.38,.54,.68,.80,.90,1.00,1.14,1.34,1.56,1.72],[[0,0,0],[0,0,0],[-.01,0,-.025],[-.02,0,-.06],[-.03,0,-.08],[-.04,0,-.16],[-.08,0,-.30],[-.12,0,-.40],[-.08,0,-.28],[-.03,0,-.12],[-.01,0,-.025],[0,0,0]]),
+  jointTrack('LeftArm',[0,.18,.36,.54,.72,.90,1.12,1.36,1.58,1.72],[[0,0,0],[.01,0,.01],[.025,0,.035],[.05,0,.07],[.07,0,.10],[.04,0,.06],[-.015,0,-.02],[-.01,0,-.01],[0,0,0],[0,0,0]]),
+  jointTrack('LeftForeArm',[0,.20,.40,.60,.78,.96,1.18,1.40,1.60,1.72],[[0,0,0],[0,0,0],[-.015,0,-.02],[-.04,0,-.06],[-.06,0,-.09],[-.035,0,-.05],[0,0,.015],[0,0,0],[0,0,0],[0,0,0]]),
+  jointTrack('RightUpLeg',[0,.20,.40,.60,.78,.96,1.18,1.40,1.60,1.72],[[0,0,0],[.005,0,0],[.02,0,.005],[.04,0,.01],[.03,0,0],[-.015,0,0],[-.01,0,0],[0,0,0],[0,0,0],[0,0,0]]),
+  jointTrack('LeftUpLeg',[0,.20,.40,.60,.78,.96,1.18,1.40,1.60,1.72],[[0,0,0],[-.005,0,0],[-.02,0,-.005],[-.035,0,-.01],[-.025,0,0],[.012,0,0],[.008,0,0],[0,0,0],[0,0,0],[0,0,0]])
  ].filter(Boolean);
  if(!tracks.length)throw new Error('Na kostře nebyly nalezeny potřebné kosti pro základní hod.');
- shotAction=new THREE.AnimationClip('Zakladni_hazenkarsky_hod',1.62,tracks);
+ shotAction=new THREE.AnimationClip('Zakladni_hazenkarsky_hod',1.72,tracks);
  idleButton.disabled=false;shotButton.disabled=false;
  status.textContent='Hráč je připravený. Základní hod ze stoje je napojený na jeho kostru.';
 }catch(e){console.error(e);error.style.display='block';error.textContent='Technický problém při načítání postavy: '+(e.message||'neznámá chyba');status.textContent='Test se nepodařilo dokončit. Hlavní hra zůstává nedotčená.'}
