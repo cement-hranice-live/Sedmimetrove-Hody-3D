@@ -10,77 +10,62 @@
 #scene{position:fixed;inset:0}canvas{display:block;width:100%;height:100%}
 header{position:fixed;z-index:2;top:0;left:0;right:0;padding:calc(16px + env(safe-area-inset-top)) 18px 22px;background:linear-gradient(#071827ed,transparent)}
 h1{font-size:14px;letter-spacing:1.6px;margin:0}header p{font-size:11px;color:#a8c0ce;margin:5px 0 0}
-#panel{position:fixed;z-index:2;left:14px;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));padding:14px;border:1px solid #ffffff24;border-radius:18px;background:#071827df;backdrop-filter:blur(12px)}
+#panel{position:fixed;z-index:2;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));padding:13px;border:1px solid #ffffff24;border-radius:18px;background:#071827df;backdrop-filter:blur(12px)}
 #status{font-size:12px;color:#a9d8e9;min-height:34px;line-height:1.45}
-.actions{display:flex;gap:9px;margin-top:8px}button{flex:1;border:1px solid #5ccdf3;border-radius:12px;padding:13px 10px;background:#0d3550;color:#eafaff;font-weight:800;letter-spacing:.8px}button.primary{background:linear-gradient(135deg,#35c7f2,#1477b9);color:#031421;border:0}
-#credit{font-size:9px;color:#829ba9;margin-top:9px;line-height:1.4}
-a{color:#8edfff}
-#error{display:none;color:#ffd2bd}
+.actions{display:flex;gap:7px;margin-top:8px}button{flex:1;min-width:0;border:1px solid #5ccdf3;border-radius:11px;padding:12px 5px;background:#0d3550;color:#eafaff;font-size:10px;font-weight:800;letter-spacing:.3px}button.primary{background:linear-gradient(135deg,#35c7f2,#1477b9);color:#031421;border:0}button:disabled{opacity:.4}
+#credit{font-size:9px;color:#829ba9;margin-top:9px;line-height:1.4}#error{display:none;color:#ffd2bd;font-size:11px;margin-top:5px}
 </style>
 </head>
 <body>
 <div id="scene"></div>
-<header><h1>TEST 3D POSTAVY A ANIMACE</h1><p>Sedmimetrové hody 3D · samostatná testovací scéna</p></header>
+<header><h1>TEST 3D POSTAVY A ANIMACE</h1><p>Sedmimetrové hody 3D · oddělená testovací scéna</p></header>
 <section id="panel">
-  <div id="status">Načítám 3D postavu a sportovní animaci…</div>
-  <div id="error">Model se nepodařilo načíst. Zkontroluj připojení nebo dostupnost zdrojového serveru.</div>
-  <div class="actions"><button id="idle">KLIDOVÁ POZICE</button><button id="shot" class="primary" disabled>VYZKOUŠET STŘELU</button></div>
-  <div id="credit">Model Athletic Man a animace Basketball Shot: vinish.dev · CC BY 4.0. Testovací soubor je oddělený od hlavní hry.</div>
+  <div id="status">Načítám 3D postavu a knihovnu animací…</div>
+  <div id="error"></div>
+  <div class="actions"><button id="idle">KLIDOVÁ POZICE</button><button id="shot" class="primary" disabled>VYZKOUŠET HOD</button><button id="turn">OTOČIT HRÁČE</button></div>
+  <div id="credit">Model Athletic Man a sportovní animace: vinish.dev · CC BY 4.0. Zatím jde o technický test modelu a kostry, ne o hotovou herní animaci.</div>
 </section>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
-
 const host=document.querySelector('#scene'),status=document.querySelector('#status'),error=document.querySelector('#error');
-const scene=new THREE.Scene();scene.background=new THREE.Color(0x9aafbb);scene.fog=new THREE.Fog(0x9aafbb,9,24);
-const camera=new THREE.PerspectiveCamera(38,innerWidth/innerHeight,.1,80);
-camera.position.set(0,1.55,-5.1);camera.lookAt(0,1.0,0);
-const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);
-renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
-host.appendChild(renderer.domElement);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x9aafbb);scene.fog=new THREE.Fog(0x9aafbb,10,26);
+const camera=new THREE.PerspectiveCamera(38,innerWidth/innerHeight,.1,80);camera.position.set(0,1.55,5.3);camera.lookAt(0,1.05,-1.2);
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;host.appendChild(renderer.domElement);
 scene.add(new THREE.HemisphereLight(0xe4f4ff,0x35414a,2.1));
-const key=new THREE.DirectionalLight(0xfff0d9,3.0);key.position.set(-4,8,-2);key.castShadow=true;key.shadow.mapSize.set(1024,1024);scene.add(key);
+const key=new THREE.DirectionalLight(0xfff0d9,3);key.position.set(-4,8,2);key.castShadow=true;key.shadow.mapSize.set(1024,1024);scene.add(key);
 const fill=new THREE.DirectionalLight(0x7dcfff,1.3);fill.position.set(4,4,5);scene.add(fill);
-const floor=new THREE.Mesh(new THREE.PlaneGeometry(30,30),new THREE.MeshStandardMaterial({color:0x286b78,roughness:.92}));
-floor.rotation.x=-Math.PI/2;floor.position.y=-.035;floor.receiveShadow=true;scene.add(floor);
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(30,30),new THREE.MeshStandardMaterial({color:0x286b78,roughness:.92}));floor.rotation.x=-Math.PI/2;floor.position.y=-.035;floor.receiveShadow=true;scene.add(floor);
 const grid=new THREE.GridHelper(18,36,0xd7e9e9,0x5e858b);grid.position.y=-.02;scene.add(grid);
-let mixer=null,actions=[],shotAction=null,idleAction=null,ready=false;
+// Branka slouží jako orientační bod pro pohled hráče směrem dopředu.
+const goalMat=new THREE.MeshStandardMaterial({color:0xe9f1f3,roughness:.35,metalness:.15});
+function goalBar(w,h,d,x,y,z){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),goalMat);m.position.set(x,y,z);m.castShadow=true;scene.add(m)}
+goalBar(.12,2,.12,-1.5,1,-6.2);goalBar(.12,2,.12,1.5,1,-6.2);goalBar(3.12,.12,.12,0,2,-6.2);
+const net=new THREE.GridHelper(3,10,0xeaf3f5,0xa9c2ca);net.position.set(0,1,-6.15);scene.add(net);
+let mixer=null,model=null,shotAction=null,idleAction=null,ready=false,turned=false;
 const loader=new GLTFLoader();
 try{
  const [body,library]=await Promise.all([
   loader.loadAsync('https://characters.vinish.dev/h1-base-bodies/man-athletic.glb'),
   loader.loadAsync('https://characters.vinish.dev/vd-humanoid/a9-sports-fitness.glb')
  ]);
- const model=body.scene;scene.add(model);
- model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
- const box=new THREE.Box3().setFromObject(model),size=box.getSize(new THREE.Vector3());
- model.position.y-=box.min.y;
- const scale=1.82/size.y;model.scale.setScalar(scale);
+ model=body.scene;scene.add(model);model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
+ const bounds=new THREE.Box3().setFromObject(model),dimensions=bounds.getSize(new THREE.Vector3());
+ if(!dimensions.y)throw new Error('Model nemá očekávanou výšku.');
+ model.position.y=-bounds.min.y;model.scale.setScalar(1.82/dimensions.y);
  mixer=new THREE.AnimationMixer(model);
- actions=library.animations;
- idleAction=body.animations.find(a=>/idle/i.test(a.name))||null;
- shotAction=actions.find(a=>/basketball shot/i.test(a.name))||null;
- if(idleAction)mixer.clipAction(idleAction).play();
- if(!shotAction)throw new Error('Animace Basketball Shot nebyla nalezena. Dostupné: '+actions.map(a=>a.name).join(', '));
- ready=true;document.querySelector('#shot').disabled=false;
- status.textContent='Postava je načtená. Záběr je zezadu; tlačítkem můžeš přehrát sportovní střeleckou animaci.';
-}catch(e){
- console.error(e);error.style.display='block';status.textContent='Načítání se nezdařilo: '+(e.message||'neznámá chyba');
-}
-document.querySelector('#idle').addEventListener('click',()=>{
- if(!ready||!mixer)return;
- mixer.stopAllAction();if(idleAction)mixer.clipAction(idleAction).reset().play();
- status.textContent='Klidová pozice hráče.';
-});
-document.querySelector('#shot').addEventListener('click',()=>{
- if(!ready||!mixer||!shotAction)return;
- mixer.stopAllAction();const a=mixer.clipAction(shotAction);a.reset();a.setLoop(THREE.LoopOnce,1);a.clampWhenFinished=true;a.play();
- status.textContent='Přehrávám sportovní střeleckou animaci. Sleduj pohyb ramen, trupu a nohou.';
-});
-const clock=new THREE.Clock();
-renderer.setAnimationLoop(()=>{if(mixer)mixer.update(Math.min(clock.getDelta(),.05));renderer.render(scene,camera)});
+ const clips=library.animations||[];
+ idleAction=clips.find(c=>/idle|standing|stand/i.test(c.name))||null;
+ shotAction=clips.find(c=>/basketball.*shot|shoot|throw/i.test(c.name))||null;
+ if(idleAction)mixer.clipAction(idleAction,model).play();
+ if(shotAction){document.querySelector('#shot').disabled=false;status.textContent='Postava je načtená. Nalezena animace: '+shotAction.name+'. Vyzkoušej otočení hráče a potom pohyb.'}
+ else{status.textContent='Postava je načtená, ale vhodnou animaci hodu jsem v knihovně nenašla.';error.style.display='block';error.textContent='Dostupné animace: '+(clips.map(c=>c.name).join(', ')||'žádné');}
+ ready=true;
+}catch(e){console.error(e);error.style.display='block';error.textContent='Technický problém při načítání: '+(e.message||'neznámá chyba');status.textContent='Test se nepodařilo dokončit. Hlavní hra zůstává nedotčená.'}
+document.querySelector('#idle').addEventListener('click',()=>{if(!ready||!mixer)return;mixer.stopAllAction();if(idleAction)mixer.clipAction(idleAction,model).reset().play();status.textContent='Klidová pozice hráče.'});
+document.querySelector('#shot').addEventListener('click',()=>{if(!ready||!mixer||!shotAction)return;mixer.stopAllAction();const a=mixer.clipAction(shotAction,model);a.reset();a.setLoop(THREE.LoopOnce,1);a.clampWhenFinished=true;a.play();status.textContent='Přehrávám: '+shotAction.name});
+document.querySelector('#turn').addEventListener('click',()=>{if(!model)return;turned=!turned;model.rotation.y=turned?Math.PI:0;status.textContent=turned?'Hráč je otočený o 180° – zkontroluj, která orientace míří k brance.':'Původní orientace hráče.'});
+const clock=new THREE.Clock();renderer.setAnimationLoop(()=>{if(mixer)mixer.update(Math.min(clock.getDelta(),.05));renderer.render(scene,camera)});
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 </script>
 </body></html>
