@@ -94,7 +94,7 @@ try{
  const bones={};model.traverse(o=>{if(o.isBone)bones[o.name]=o;});
  // První základní házenkářský hod ze stoje: nápřah, rotace trupu,
  // zrychlení paže, propnutí lokte a návrat do postoje.
- const times=[0,.18,.38,.56,.78,1.02,1.28];
+ const times=[0,.16,.34,.50,.62,.72,.86,1.08,1.28];
  const axisTrack=(name,axis,angles)=>{
   const bone=bones[name];if(!bone)return null;
   const base=bone.quaternion.clone(),v=new THREE.Vector3(...axis).normalize(),values=[];
@@ -102,12 +102,14 @@ try{
   return new THREE.QuaternionKeyframeTrack(name+'.quaternion',times,values);
  };
  const tracks=[
-  axisTrack('Hips',[0,1,0],[0,-.025,-.10,.10,.045,0,0]),
-  axisTrack('Spine1',[0,1,0],[0,-.08,-.24,.17,.08,0,0]),
-  axisTrack('Spine2',[0,1,0],[0,-.10,-.30,.20,.09,0,0]),
-  axisTrack('RightArm',[0,0,1],[0,-.18,-.78,-1.02,-.48,-.12,0]),
-  axisTrack('RightForeArm',[1,0,0],[0,-.10,-.42,-1.18,-.55,-.12,0]),
-  axisTrack('RightHand',[1,0,0],[0,0,-.12,-.28,-.10,0,0])
+  axisTrack('Hips',[0,1,0],[0,-.015,-.07,-.12,.02,.10,.06,0,0]),
+  axisTrack('Spine1',[0,1,0],[0,-.04,-.16,-.25,.04,.18,.10,0,0]),
+  axisTrack('Spine2',[0,1,0],[0,-.05,-.20,-.32,.08,.23,.12,0,0]),
+  axisTrack('RightArm',[0,0,1],[0,-.12,-.48,-.82,-1.02,-.88,-.48,-.12,0]),
+  // Loket se ohne v nápřahu a rychle propíná při vypuštění míče.
+  axisTrack('RightForeArm',[1,0,0],[0,-.08,-.42,-.92,-1.18,-.72,-.30,-.10,0]),
+  // Zápěstí přidá krátký švih těsně po propnutí lokte a poté přirozeně dokmitá.
+  axisTrack('RightHand',[1,0,0],[0,0,-.04,-.10,-.08,-.34,-.22,-.08,0])
  ].filter(Boolean);
  if(!tracks.length)throw new Error('Na kostře nebyly nalezeny potřebné kosti pro základní hod.');
  shotAction=new THREE.AnimationClip('Zakladni_hazenkarsky_hod',1.28,tracks);
