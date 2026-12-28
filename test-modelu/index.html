@@ -2112,7 +2112,7 @@ function createHandball(){
      if(!sportAudio){
        const A=window.AudioContext||window.webkitAudioContext;if(!A)return;
        const ctx=new A(),master=ctx.createGain(),dry=ctx.createGain(),wet=ctx.createGain(),reverb=ctx.createConvolver();
-       master.gain.value=.62;dry.gain.value=.94;wet.gain.value=.20;
+       master.gain.value=.62;dry.gain.value=.94;wet.gain.value=.27;
        dry.connect(master);reverb.connect(wet);wet.connect(master);master.connect(ctx.destination);
        // Krátké rozptýlené odrazy od stěn tělocvičny, nikoli hudba.
        const n=Math.floor(ctx.sampleRate*.62),imp=ctx.createBuffer(2,n,ctx.sampleRate);
@@ -2122,25 +2122,32 @@ function createHandball(){
        const buffers={};
        // Různé materiály: pružná kůže, kov, nylonová síť, guma podrážky.
        const profiles={
-         floor:[.19,[[95,.58,30,44],[176,.23,45,65],[420,.12,80,40]],.28,62,2200],
-         post:[.41,[[382,.48,9,0],[733,.27,14,0],[1240,.19,21,0],[1945,.09,29,0]],.48,100,4800],
-         glove:[.16,[[105,.34,38,27],[235,.26,58,22]],.46,65,2600],
-         body:[.17,[[85,.60,33,28],[147,.19,49,22]],.24,56,1500],
-         net:[.27,[[80,.12,28,0],[172,.10,40,0]],.65,19,1550],
-         release:[.095,[[198,.16,65,0]],.44,49,3700],
-         squeak:[.17,[[1350,.23,25,-470],[2070,.105,32,-720]],.14,25,5200]};
+         floor:[.24,[[76,.62,24,18],[132,.25,38,12],[258,.13,65,0],[510,.05,110,0]],.48,95,3200],
+         post:[.48,[[310,.31,19,0],[581,.23,22,0],[1073,.17,31,0],[1687,.09,38,0],[2531,.04,52,0]],.65,120,5600],
+         glove:[.18,[[92,.30,36,15],[188,.14,60,0]],.70,65,3100],
+         body:[.19,[[70,.52,30,16],[138,.18,50,0]],.35,65,1800],
+         net:[.36,[[83,.045,30,0]],.78,12,2700],
+         release:[.11,[[160,.055,70,0]],.58,44,4200],
+         squeak:[.22,[[1150,.19,12,540],[1820,.085,18,760]],.30,17,5800]};
        for(const [name,q] of Object.entries(profiles)){
-         const [dur,modes,nAmp,nDecay,cut]=q,len=Math.floor(ctx.sampleRate*dur),buf=ctx.createBuffer(1,len,ctx.sampleRate),d=buf.getChannelData(0);
-         let filtered=0,previous=0;
-         const alpha=1-Math.exp(-2*Math.PI*cut/ctx.sampleRate);
-         for(let i=0;i<len;i++){const t=i/ctx.sampleRate,attack=Math.min(1,t/.0025),end=Math.min(1,(dur-t)/.015);
-           filtered+=alpha*((rnd()*2-1)-filtered);const hiss=filtered-previous*.43;previous=filtered;
-           let sample=hiss*nAmp*Math.exp(-nDecay*t);
-           for(const [hz,amp,decay,sweep] of modes)sample+=amp*Math.sin(2*Math.PI*(hz*t-.5*sweep*t*t/dur))*Math.exp(-decay*t);
-           if(name==='net')sample*=.70+.30*Math.sin(t*112.0);
-           d[i]=Math.max(-.95,Math.min(.95,sample*attack*end));
+         const variants=[];
+         for(let variant=0;variant<5;variant++){
+           const [dur,modes,nAmp,nDecay,cut]=q,len=Math.floor(ctx.sampleRate*dur),buf=ctx.createBuffer(1,len,ctx.sampleRate),d=buf.getChannelData(0);
+           let filtered=0,previous=0,phase=0;const pitch=.94+rnd()*.12;
+           const alpha=1-Math.exp(-2*Math.PI*cut/ctx.sampleRate);
+           const taps=Array.from({length:6},(_,j)=>[.008+j*.025+rnd()*.018,.3+rnd()*.7]);
+           for(let i=0;i<len;i++){
+             const t=i/ctx.sampleRate,attack=Math.min(1,t/.0015),end=Math.min(1,(dur-t)/.018);
+             filtered+=alpha*((rnd()*2-1)-filtered);const hiss=filtered-previous*.64;previous=filtered;
+             let sample=hiss*nAmp*Math.exp(-nDecay*t);
+             for(const [hz,amp,decay,sweep] of modes)sample+=amp*Math.sin(2*Math.PI*pitch*(hz*t-.5*sweep*t*t/dur))*Math.exp(-decay*t);
+             if(name==='net'){let rustle=0;for(const [at,a] of taps){const dt=t-at;if(dt>=0)rustle+=a*Math.exp(-dt*95);}sample=hiss*(.14*Math.exp(-t*9)+rustle*.55);}
+             if(name==='squeak'){phase+=2*Math.PI*(1050+650*Math.sin(Math.PI*t/dur)+90*Math.sin(t*190))*pitch/ctx.sampleRate;const grip=Math.pow(Math.max(0,Math.sin(Math.PI*t/dur)),1.5);sample=(.15*Math.sin(phase)+.055*Math.sin(phase*2.03)+hiss*.22)*grip*(.68+.32*Math.sin(t*147));}
+             d[i]=Math.tanh(sample*1.35)*attack*end;
+           }
+           variants.push(buf);
          }
-         buffers[name]=buf;
+         buffers[name]=variants;
        }
        sportAudio={ctx,master,dry,reverb,buffers,last:{}};
      }
@@ -2149,13 +2156,13 @@ function createHandball(){
  }
  function sportSound(name,strength=1,x=0){
    if(!soundEnabled||!sportAudio||sportAudio.ctx.state!=='running')return;
-   try{const a=sportAudio,now=a.ctx.currentTime,buffer=a.buffers[name];if(!buffer)return;
+   try{const a=sportAudio,now=a.ctx.currentTime,variants=a.buffers[name];if(!variants)return;const buffer=variants[Math.floor(Math.random()*variants.length)];
      if(now-(a.last[name]??-10)<.055)return;a.last[name]=now;
      const src=a.ctx.createBufferSource(),gain=a.ctx.createGain();src.buffer=buffer;
-     src.playbackRate.value=.93+.14*Math.random();gain.gain.value=THREE.MathUtils.clamp(strength,.045,1)*.52;
+     src.playbackRate.value=.97+.06*Math.random();gain.gain.value=THREE.MathUtils.clamp(strength,.045,1)*.52;
      src.connect(gain);let output=gain;
      if(a.ctx.createStereoPanner){const pan=a.ctx.createStereoPanner();pan.pan.value=THREE.MathUtils.clamp(x/3,-.65,.65);gain.connect(pan);output=pan;}
-     output.connect(a.dry);output.connect(a.reverb);src.start();
+     output.connect(a.dry);const send=a.ctx.createGain();send.gain.value=name==='post'?1.1:name==='floor'?.85:name==='squeak'?.65:.48;output.connect(send);send.connect(a.reverb);src.start();
    }catch(e){}
  }
  function spinBall(dt){
