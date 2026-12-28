@@ -1,0 +1,30 @@
+ZVUKOVÉ NAHRÁVKY — Sedmimetrové hody 3D
+
+Nahrávky jsou z Freesound, použité a upravené v rámci příslušných licencí.
+Úpravy: zkrácení na jednotlivé zvuky, úprava hlasitosti, filtrace, krátké náběhy a dozvuky; soubory komprimované do MP3. Zvuk haly má plynulý přechod při opakování. Ve hře se přidává jemný prostorový dozvuk a mění hlasitost dle síly a polohy kontaktu. Jde o skutečné nahrávky z různých sportů / prostor, nikoli o záznam z konkrétního házenkářského utkání.
+
+court-effects.mp3
+- SoccerBallKick.wav — purchasing102 — Creative Commons CC0 1.0; odrazy míče na dřevěné podlaze
+  https://freesound.org/people/purchasing102/sounds/521825/
+- Lacrosse goal hit — Lorenz01 — Creative Commons CC0 1.0; náraz míče do konstrukce brány
+  https://freesound.org/people/Lorenz01/sounds/632699/
+- Ball Catching .wav — TOMRORYPARSONS — Creative Commons CC0 1.0; chycení míče
+  https://freesound.org/people/TOMRORYPARSONS/sounds/425254/
+- ball hit — stuniverso — Creative Commons CC0 1.0; tlumený náraz míče
+  https://freesound.org/people/stuniverso/sounds/761558/
+- Soccer net — Luisa_Sanchez — Creative Commons CC0 1.0; kontakt se sítí
+  https://freesound.org/people/Luisa_Sanchez/sounds/813410/
+- palming football.wav — trevornau22fv — Creative Commons CC0 1.0; kontakt míče s rukou
+  https://freesound.org/people/trevornau22fv/sounds/94647/
+- Tekkie Shoe Squeak on Floor — wesleywestmusic — Creative Commons Attribution 4.0 International; pískání sportovní obuvi, upravené výřezy
+  https://freesound.org/people/wesleywestmusic/sounds/668697/
+- Referee whistle sound.wav — Rosa-Orenes256 — Creative Commons CC0 1.0; píšťalka
+  https://freesound.org/people/Rosa-Orenes256/sounds/538422/
+
+hall-crowd.mp3
+- Busy Room Ambience / People talking in background #2 — Breviceps — Creative Commons CC0 1.0; ambientní šum publika v sále
+  https://freesound.org/people/Breviceps/sounds/465699/
+
+Licence:
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+CC BY 4.0: https://creativecommons.org/licenses/by/4.0/

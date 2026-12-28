@@ -77,6 +77,7 @@ button:disabled{opacity:.45}
 #powerRow #powerFeedback{margin:0 2px;flex:1}
 #soundToggle{flex:0 0 auto;min-width:76px;padding:5px 8px;border-color:#58758b;border-radius:7px;background:#1a3246;color:#c5eafb;font-size:9px;white-space:nowrap}
 #soundToggle[aria-pressed="false"]{color:#a6b0bd;background:#172536}
+#soundCredits{font-size:13px;color:#a6cde9;text-decoration:none;flex:0 0 auto;padding:2px 3px}
 </style>
 </head>
 <body>
@@ -92,7 +93,7 @@ button:disabled{opacity:.45}
 </section>
 <section id="panel">
   <div id="status" role="status" aria-live="polite">Načítám 3D postavy…</div>
-  <div id="powerRow"><div id="powerFeedback">Síla hodu —</div><button id="soundToggle" type="button" aria-pressed="true" aria-label="Zapnout nebo vypnout zvuk">ZVUK ZAP.</button></div>
+  <div id="powerRow"><div id="powerFeedback">Síla hodu —</div><button id="soundToggle" type="button" aria-pressed="true" aria-label="Zapnout nebo vypnout zvuk">ZVUK ZAP.</button><a id="soundCredits" href="audio/credits.txt" target="_blank" rel="noopener" title="Zdroje zvuků" aria-label="Zdroje zvukových nahrávek">ⓘ</a></div>
   <div id="error"></div>
   <details id="diagnostics"><summary>Technická diagnostika (rozbalit)</summary><div id="diagnostic"></div></details>
   <div class="actions"><button id="newSeries" class="primary" disabled>NOVÁ SÉRIE</button><button id="turn" disabled>OTOČIT HRÁČE</button><button id="portrait" disabled>DETAIL TVÁŘE</button></div>
@@ -814,6 +815,7 @@ function startSwipeShot(rawPoint,power){
  if(!canStartShot()||!mixer)return;
  unlockSportAudio();
  resetThrow();
+ sportSound('whistle',.70,0);
  shotPower=THREE.MathUtils.clamp(Math.round(power),30,100);
  shotSpeed=THREE.MathUtils.lerp(12,27,(shotPower-30)/70);
  shotDestination=classifyAim(rawPoint);
@@ -2100,73 +2102,108 @@ function createHandball(){
 // Míč pevně sleduje dlaň do okamžiku vypuštění. Poté letí k brance
 // a po dopadu zůstane na podlaze. Klid nebo další hod jej vrátí hráči.
 // Balistický oblouk vychází z doby letu a gravitace, ne z pevné animace.
-// Krátké originální zvukové efekty, syntetizované podle událostí hry.
- // WebAudio se odemkne až gestem; bez internetu a bez zvukových souborů.
+// Skutečné sportovní nahrávky, uložené přímo u hry (zdroje v audio/credits.txt).
+ // Krátké výřezy jedné zvukové stopy: různé odrazy a zákroky, bez syntetických tónů.
+ const soundClips={"floor":[[0,0.34],[0.43,0.34],[0.86,0.35]],"post":[[1.3,0.34],[1.73,0.33],[2.15,0.35]],"glove":[[2.59,0.33],[3.01,0.31],[3.41,0.32]],"body":[[3.82,0.21]],"net":[[4.12,0.55]],"release":[[4.76,0.29],[5.14,0.29],[5.52,0.34]],"squeak":[[5.95,0.53],[6.57,0.59],[7.25,0.52]],"whistle":[[7.86,0.525]]};
+ const soundLevel={floor:.92,post:.98,glove:.80,body:.68,net:.88,release:.42,squeak:.86,whistle:.52};
+ const soundFiles={effects:'audio/court-effects.mp3',hall:'audio/hall-crowd.mp3'};
+ const recordingRequests={};
  const soundToggle=document.querySelector('#soundToggle');
  let soundEnabled=true,sportAudio=null;
  try{soundEnabled=localStorage.getItem('handball-sound')!=='off';}catch(e){}
  function showSoundState(){soundToggle.textContent=soundEnabled?'ZVUK ZAP.':'ZVUK VYP.';soundToggle.setAttribute('aria-pressed',String(soundEnabled));}
- showSoundState();soundToggle.addEventListener('click',()=>{soundEnabled=!soundEnabled;showSoundState();
+ function fetchRecording(key){
+   if(!recordingRequests[key]){
+     recordingRequests[key]=fetch(new URL(soundFiles[key],location.href))
+       .then(r=>{if(!r.ok)throw new Error('Audio '+r.status);return r.arrayBuffer();})
+       .catch(()=>{delete recordingRequests[key];return null;});
+   }
+   return recordingRequests[key];
+ }
+ function preloadSportAudio(){for(const key of Object.keys(soundFiles))fetchRecording(key);}
+ function startHall(a){
+   if(a.hallSource||!a.hall||!soundEnabled||document.hidden||a.ctx.state!=='running')return;
+   const source=a.ctx.createBufferSource(),gain=a.ctx.createGain();
+   source.buffer=a.hall;source.loop=true;gain.gain.value=.12;source.connect(gain);gain.connect(a.master);
+   source.start();a.hallSource=source;
+ }
+ function stopHall(a){
+   if(!a?.hallSource)return;
+   try{a.hallSource.stop(a.ctx.currentTime+.055);}catch(e){}
+   a.hallSource=null;
+ }
+ function loadRecording(a,key){
+   if(a[key])return Promise.resolve(a[key]);
+   if(a.loading[key])return a.loading[key];
+   a.loading[key]=fetchRecording(key).then(data=>data?a.ctx.decodeAudioData(data.slice(0)):null)
+     .then(buffer=>{if(buffer){a[key]=buffer;if(key==='hall')startHall(a);}return buffer;})
+     .catch(()=>null).finally(()=>{delete a.loading[key];});
+   return a.loading[key];
+ }
+ showSoundState();
+ if(soundEnabled)preloadSportAudio();
+ soundToggle.addEventListener('click',()=>{
+   soundEnabled=!soundEnabled;showSoundState();
    try{localStorage.setItem('handball-sound',soundEnabled?'on':'off');}catch(e){}
-   if(soundEnabled)unlockSportAudio();else if(sportAudio)sportAudio.master.gain.setTargetAtTime(0,sportAudio.ctx.currentTime,.025);
+   if(soundEnabled)unlockSportAudio();
+   else if(sportAudio){sportAudio.master.gain.setTargetAtTime(0,sportAudio.ctx.currentTime,.015);stopHall(sportAudio);}
+ });
+ // První dotyk odemkne WebAudio i na Androidu/iOS; zvuk nikdy nezdržuje animaci.
+ document.addEventListener('pointerdown',()=>{if(soundEnabled)unlockSportAudio();},{capture:true,passive:true});
+ document.addEventListener('visibilitychange',()=>{
+   if(!sportAudio)return;
+   if(document.hidden){sportAudio.master.gain.setTargetAtTime(0,sportAudio.ctx.currentTime,.015);stopHall(sportAudio);}
+   else if(soundEnabled)unlockSportAudio();
  });
  function unlockSportAudio(){
-   if(!soundEnabled)return;
+   if(!soundEnabled||document.hidden)return;
    try{
      if(!sportAudio){
        const A=window.AudioContext||window.webkitAudioContext;if(!A)return;
        const ctx=new A(),master=ctx.createGain(),dry=ctx.createGain(),wet=ctx.createGain(),reverb=ctx.createConvolver();
-       master.gain.value=.62;dry.gain.value=.94;wet.gain.value=.27;
-       dry.connect(master);reverb.connect(wet);wet.connect(master);master.connect(ctx.destination);
-       // Krátké rozptýlené odrazy od stěn tělocvičny, nikoli hudba.
-       const n=Math.floor(ctx.sampleRate*.62),imp=ctx.createBuffer(2,n,ctx.sampleRate);
+       const limiter=ctx.createDynamicsCompressor();limiter.threshold.value=-6;limiter.knee.value=6;limiter.ratio.value=5;limiter.attack.value=.003;limiter.release.value=.15;
+       master.gain.value=.80;dry.gain.value=1;wet.gain.value=.20;
+       dry.connect(master);reverb.connect(wet);wet.connect(master);master.connect(limiter);limiter.connect(ctx.destination);
+       // Pouze prostorové odrazy pro nahrávky pořízené zblízka.
+       const len=Math.floor(ctx.sampleRate*.41),imp=ctx.createBuffer(2,len,ctx.sampleRate);
        let seed=54733;const rnd=()=>((seed=(1664525*seed+1013904223)>>>0)/4294967296);
-       for(let ch=0;ch<2;ch++){const d=imp.getChannelData(ch);for(let i=0;i<n;i++){const t=i/ctx.sampleRate;d[i]=(rnd()*2-1)*Math.pow(1-t/.62,3.8)*.58*(1-Math.exp(-t*135));}for(const [ms,amp] of [[28,.44],[53,.28],[89,.13]])d[Math.min(n-1,Math.floor((ms+ch*4)*ctx.sampleRate/1000))]+=amp;}
-       reverb.buffer=imp;
-       const buffers={};
-       // Různé materiály: pružná kůže, kov, nylonová síť, guma podrážky.
-       const profiles={
-         floor:[.24,[[76,.62,24,18],[132,.25,38,12],[258,.13,65,0],[510,.05,110,0]],.48,95,3200],
-         post:[.48,[[310,.31,19,0],[581,.23,22,0],[1073,.17,31,0],[1687,.09,38,0],[2531,.04,52,0]],.65,120,5600],
-         glove:[.18,[[92,.30,36,15],[188,.14,60,0]],.70,65,3100],
-         body:[.19,[[70,.52,30,16],[138,.18,50,0]],.35,65,1800],
-         net:[.36,[[83,.045,30,0]],.78,12,2700],
-         release:[.11,[[160,.055,70,0]],.58,44,4200],
-         squeak:[.22,[[1150,.19,12,540],[1820,.085,18,760]],.30,17,5800]};
-       for(const [name,q] of Object.entries(profiles)){
-         const variants=[];
-         for(let variant=0;variant<5;variant++){
-           const [dur,modes,nAmp,nDecay,cut]=q,len=Math.floor(ctx.sampleRate*dur),buf=ctx.createBuffer(1,len,ctx.sampleRate),d=buf.getChannelData(0);
-           let filtered=0,previous=0,phase=0;const pitch=.94+rnd()*.12;
-           const alpha=1-Math.exp(-2*Math.PI*cut/ctx.sampleRate);
-           const taps=Array.from({length:6},(_,j)=>[.008+j*.025+rnd()*.018,.3+rnd()*.7]);
-           for(let i=0;i<len;i++){
-             const t=i/ctx.sampleRate,attack=Math.min(1,t/.0015),end=Math.min(1,(dur-t)/.018);
-             filtered+=alpha*((rnd()*2-1)-filtered);const hiss=filtered-previous*.64;previous=filtered;
-             let sample=hiss*nAmp*Math.exp(-nDecay*t);
-             for(const [hz,amp,decay,sweep] of modes)sample+=amp*Math.sin(2*Math.PI*pitch*(hz*t-.5*sweep*t*t/dur))*Math.exp(-decay*t);
-             if(name==='net'){let rustle=0;for(const [at,a] of taps){const dt=t-at;if(dt>=0)rustle+=a*Math.exp(-dt*95);}sample=hiss*(.14*Math.exp(-t*9)+rustle*.55);}
-             if(name==='squeak'){phase+=2*Math.PI*(1050+650*Math.sin(Math.PI*t/dur)+90*Math.sin(t*190))*pitch/ctx.sampleRate;const grip=Math.pow(Math.max(0,Math.sin(Math.PI*t/dur)),1.5);sample=(.15*Math.sin(phase)+.055*Math.sin(phase*2.03)+hiss*.22)*grip*(.68+.32*Math.sin(t*147));}
-             d[i]=Math.tanh(sample*1.35)*attack*end;
-           }
-           variants.push(buf);
-         }
-         buffers[name]=variants;
+       for(let ch=0;ch<2;ch++){
+         const d=imp.getChannelData(ch);
+         for(let i=0;i<len;i++){const t=i/ctx.sampleRate;d[i]=(rnd()*2-1)*Math.pow(1-t/.41,4)*.35*(1-Math.exp(-t*100));}
+         for(const [ms,amp] of [[24,.30],[48,.18],[78,.10]])d[Math.min(len-1,Math.floor((ms+ch*4)*ctx.sampleRate/1000))]+=amp;
        }
-       sportAudio={ctx,master,dry,reverb,buffers,last:{}};
+       reverb.buffer=imp;
+       sportAudio={ctx,master,dry,reverb,effects:null,hall:null,hallSource:null,loading:{},last:{}};
      }
-     sportAudio.ctx.resume().catch(()=>{});sportAudio.master.gain.setTargetAtTime(.62,sportAudio.ctx.currentTime,.035);
+     const a=sportAudio;
+     a.master.gain.setTargetAtTime(.80,a.ctx.currentTime,.025);
+     a.resume=a.ctx.state==='running'?Promise.resolve():a.ctx.resume().catch(()=>{});
+     a.resume.then(()=>startHall(a));
+     loadRecording(a,'effects');loadRecording(a,'hall');
+     startHall(a);
    }catch(e){/* Zvuk nesmí zablokovat hru. */}
  }
  function sportSound(name,strength=1,x=0){
-   if(!soundEnabled||!sportAudio||sportAudio.ctx.state!=='running')return;
-   try{const a=sportAudio,now=a.ctx.currentTime,variants=a.buffers[name];if(!variants)return;const buffer=variants[Math.floor(Math.random()*variants.length)];
-     if(now-(a.last[name]??-10)<.055)return;a.last[name]=now;
-     const src=a.ctx.createBufferSource(),gain=a.ctx.createGain();src.buffer=buffer;
-     src.playbackRate.value=.97+.06*Math.random();gain.gain.value=THREE.MathUtils.clamp(strength,.045,1)*.52;
-     src.connect(gain);let output=gain;
-     if(a.ctx.createStereoPanner){const pan=a.ctx.createStereoPanner();pan.pan.value=THREE.MathUtils.clamp(x/3,-.65,.65);gain.connect(pan);output=pan;}
-     output.connect(a.dry);const send=a.ctx.createGain();send.gain.value=name==='post'?1.1:name==='floor'?.85:name==='squeak'?.65:.48;output.connect(send);send.connect(a.reverb);src.start();
+   if(!soundEnabled||document.hidden||!sportAudio||!soundClips[name])return;
+   try{
+     const a=sportAudio,at=performance.now(),variants=soundClips[name];
+     const gap=name==='net'?125:name==='whistle'?350:55;
+     if(at-(a.last[name]??-10000)<gap)return;a.last[name]=at;
+     const play=()=>{
+       if(!soundEnabled||document.hidden||a.ctx.state!=='running'||!a.effects||performance.now()-at>220)return;
+       try{
+         const [offset,length]=variants[Math.floor(Math.random()*variants.length)];
+         const src=a.ctx.createBufferSource(),gain=a.ctx.createGain();
+         src.buffer=a.effects;src.playbackRate.value=name==='whistle'?1:.965+.07*Math.random();
+         gain.gain.value=Math.min(1,Math.max(.04,strength))*soundLevel[name];
+         src.connect(gain);let output=gain;
+         if(a.ctx.createStereoPanner){const pan=a.ctx.createStereoPanner();pan.pan.value=Math.min(.65,Math.max(-.65,x/3));gain.connect(pan);output=pan;}
+         output.connect(a.dry);const send=a.ctx.createGain();send.gain.value=name==='post'?.85:name==='floor'?.65:name==='whistle'?.75:.43;output.connect(send);send.connect(a.reverb);
+         src.start(0,offset,length);
+       }catch(e){}
+     };
+     if(a.effects&&a.ctx.state==='running')play();
+     else Promise.all([loadRecording(a,'effects'),a.resume]).then(play).catch(()=>{});
    }catch(e){}
  }
  function spinBall(dt){
