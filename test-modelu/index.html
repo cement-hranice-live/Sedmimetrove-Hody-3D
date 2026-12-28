@@ -42,6 +42,7 @@ import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/
 const host=document.querySelector('#scene'),status=document.querySelector('#status'),error=document.querySelector('#error'),diagnostic=document.querySelector('#diagnostic');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x9aafbb);scene.fog=new THREE.Fog(0x9aafbb,10,26);
 const camera=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,.1,100);
+let cameraFramingCenter=null;
 const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;host.appendChild(renderer.domElement);
 scene.add(new THREE.HemisphereLight(0xe4f4ff,0x35414a,2.1));
 const key=new THREE.DirectionalLight(0xfff0d9,3);key.position.set(-4,8,2);key.castShadow=true;key.shadow.mapSize.set(1024,1024);scene.add(key);
@@ -79,14 +80,9 @@ try{
  model.position.y-=scaledBounds.min.y;
  const finalBounds=new THREE.Box3().setFromObject(model);
  const center=finalBounds.getCenter(new THREE.Vector3());
- // Perspektivní pohled zpoza hráče: kamera je blízko hráče a míří přímo na branku.
- // Díky tomu zůstane hráč dostatečně velký a branka se vejde i na úzký displej telefonu.
- camera.fov=52;camera.aspect=innerWidth/innerHeight;
- camera.near=.1;camera.far=100;camera.updateProjectionMatrix();
- // Kamera míří do prostoru mezi hráče a branku, ne hluboko za branku.
- // Tím omezíme extrémní perspektivu, která na telefonu opticky odřezávala horní část hráče.
- camera.position.set(center.x,1.48,center.z+4.6);
- camera.lookAt(center.x,0.98,-3.1);
+ // Penaltový pohled: brána v horní střední části, hráč vlevo v popředí.
+ cameraFramingCenter=center.clone();
+ framePenaltyCamera();
  const boundsHelper=new THREE.Box3Helper(finalBounds,0xffd166);scene.add(boundsHelper);
  const groundMark=new THREE.Mesh(new THREE.RingGeometry(.22,.27,48),new THREE.MeshBasicMaterial({color:0xff4d4d,side:THREE.DoubleSide}));groundMark.rotation.x=-Math.PI/2;groundMark.position.set(center.x,.006,center.z);scene.add(groundMark);
  const finalSize=finalBounds.getSize(new THREE.Vector3());
@@ -543,6 +539,41 @@ function updateBall(){
  ball.rotation.set(elapsed*13,elapsed*4,elapsed*2);
 }
 const clock=new THREE.Clock();renderer.setAnimationLoop(()=>{if(mixer)mixer.update(Math.min(clock.getDelta(),.05));updateBall();renderer.render(scene,camera)});
-addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+// Kamera je umístěna jako u sportovního penaltového pohledu, ale
+// při změně orientace telefonu automaticky zachová celého hráče i bránu.
+function framePenaltyCamera(){
+ camera.aspect=innerWidth/Math.max(1,innerHeight);
+ if(!cameraFramingCenter){camera.updateProjectionMatrix();return;}
+ const c=cameraFramingCenter;
+ const wide=THREE.MathUtils.clamp((camera.aspect-.60)/1.20,0,1);
+ const distance=5+3.1*wide;
+ const lateral=.55+1.6*wide;
+ const height=2.65+.65*wide;
+ camera.position.set(c.x+lateral,height,c.z+distance);
+ // Přímka pohledu protíná střed brány; sklon dolů ji umisťuje
+ // výš na displeji a ponechává prostor pro celé tělo a ovládání.
+ camera.lookAt(0,-.35-.48*wide,-6.2);
+ camera.updateMatrixWorld(true);
+ let halfTan=Math.tan(THREE.MathUtils.degToRad((42-17*wide)/2));
+ const panel=document.querySelector('#panel');
+ const reserved=Math.max(82,innerHeight-panel.getBoundingClientRect().top+12);
+ const lowerNdc=THREE.MathUtils.clamp(1-2*reserved/Math.max(1,innerHeight),.42,.85);
+ const points=[];
+ // Rezerva na krajní polohy těla i házecí paže a míče.
+ for(const x of [c.x-.43,c.x+.72])
+   for(const y of [0,2.14])
+     for(const z of [c.z-.55,c.z+.55])points.push(new THREE.Vector3(x,y,z));
+ for(const x of [-1.56,1.56])
+   for(const y of [0,2.06])points.push(new THREE.Vector3(x,y,-6.2));
+ for(const point of points){
+   const v=point.applyMatrix4(camera.matrixWorldInverse),depth=-v.z;
+   if(depth<=.1)continue;
+   halfTan=Math.max(halfTan,Math.abs(v.x)/(depth*camera.aspect*.92),
+       v.y/(depth*.89),-v.y/(depth*lowerNdc));
+ }
+ camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(halfTan));
+ camera.updateProjectionMatrix();
+}
+addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);framePenaltyCamera()});
 </script>
 </body></html>
