@@ -168,13 +168,14 @@ body[data-mode] #panel .actions #fullscreenToggle{flex:1.05;line-height:1.1}
 @media (orientation:landscape) and (max-height:520px){
  #modePicker,#shotPicker,#difficultyPicker{width:min(850px,calc(100% - 24px));padding:12px}
  #modeCards,#difficultyCards{grid-template-columns:repeat(3,minmax(0,1fr))}
- #shotCards{grid-template-columns:repeat(4,minmax(0,1fr))}
+ #shotCards{grid-template-columns:repeat(5,minmax(0,1fr))}
  .modeCard{grid-template-columns:minmax(0,1fr) 12px;gap:5px;min-height:100px;padding:8px}
  .modeCourt{grid-column:1 / -1;margin-bottom:3px}
  .modeCard strong{font-size:12px}
  #modeCancel,#shotCancel,#difficultyCancel{padding:7px}
 }
-@media (orientation:landscape) and (max-width:620px){#shotCards{grid-template-columns:repeat(2,minmax(0,1fr))}#shotCards .modeCard{min-height:84px}}
+@media (orientation:landscape) and (max-width:620px){#shotCards{grid-template-columns:repeat(3,minmax(0,1fr))}#shotCards .modeCard{min-height:84px}}
+@media (orientation:landscape) and (max-width:420px){#shotCards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #difficultyToggle{flex:1.15;line-height:1.15;white-space:normal}
 #difficultyToggle::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;background:#e6c45f}
 #difficultyToggle[data-level="easy"]::before{background:#75d499}#difficultyToggle[data-level="hard"]::before{background:#ed7d79}
@@ -221,6 +222,11 @@ body[data-mode] #powerRow{flex-wrap:wrap}
 .shotGraphic.spinRight .shotTrail{transform:scaleX(-1)}
 .shotGraphic.spinLeft .shotBounce,.shotGraphic.spinRight .shotBounce{position:absolute;left:10px;top:18px;width:7px;height:7px;border:1px solid #fff4c4;border-radius:50%;box-shadow:0 0 0 2px #ffd27b44;z-index:2;background:#ffd27b}
 .shotGraphic.spinRight .shotBounce{left:auto;right:10px}
+.shotGraphic.bounce::before{left:4px;right:4px;top:auto;bottom:9px;height:1px;border:0;border-radius:0;background:#def0f8}
+.shotGraphic.bounce::after{left:auto;right:5px;top:auto;bottom:10px;width:9px;height:19px;border:2px solid #e8f4ff;border-bottom:0}
+.shotGraphic.bounce .modeDot{left:6px;top:10px}
+.shotGraphic.bounce .shotTrail{clip-path:polygon(17% 26%,48% 76%,79% 43%,70% 42%,87% 35%,87% 53%,83% 47%,47% 88%,12% 32%)}
+.shotGraphic.bounce .shotBounce{position:absolute;left:23px;bottom:8px;width:7px;height:7px;border-radius:50%;border:1px solid #fff4c4;background:#ffd27b;box-shadow:0 0 0 2px #ffd27b44;z-index:2}
 .shotGraphic.lob::before{left:4px;right:4px;top:auto;bottom:9px;height:1px;border:0;border-radius:0;background:#def0f8}
 .shotGraphic.lob::after{left:auto;right:5px;top:auto;bottom:10px;width:12px;height:19px;border:2px solid #e8f4ff;border-bottom:0}
 .shotGraphic.lob .modeDot{left:6px;top:auto;bottom:11px}
@@ -340,6 +346,7 @@ body[data-mode]:not([data-mode="keeper"]) #powerRow{justify-content:flex-end}
  </div><button id="difficultyCancel" type="button">ZPĚT DO HRY</button></dialog>
 <dialog id="shotPicker" aria-labelledby="shotTitle"><h2 id="shotTitle">Vyber typ střely</h2><div id="shotCards">
  <button class="modeCard" type="button" data-shot="normal" aria-pressed="true"><span class="modeCourt shotGraphic normal" aria-hidden="true"><i class="shotTrail"></i><i class="modeDot"></i></span><span><strong>Klasická střela</strong><small>Přímý rychlý hod.</small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
+ <button class="modeCard" type="button" data-shot="bounce" aria-pressed="false"><span class="modeCourt shotGraphic bounce" aria-hidden="true"><i class="shotTrail"></i><i class="shotBounce"></i><i class="modeDot"></i></span><span><strong>Střela o zem</strong><small>Přímý odraz od palubovky.</small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
  <button class="modeCard" type="button" data-shot="spinLeft" aria-pressed="false"><span class="modeCourt shotGraphic spinLeft" aria-hidden="true"><i class="shotTrail"></i><i class="shotBounce"></i><i class="modeDot"></i></span><span><strong>Točená vlevo</strong><small>Rotace a odraz vlevo.</small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
  <button class="modeCard" type="button" data-shot="spinRight" aria-pressed="false"><span class="modeCourt shotGraphic spinRight" aria-hidden="true"><i class="shotTrail"></i><i class="shotBounce"></i><i class="modeDot"></i></span><span><strong>Točená vpravo</strong><small>Rotace a odraz vpravo.</small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
  <button class="modeCard" type="button" data-shot="lob" aria-pressed="false"><span class="modeCourt shotGraphic lob" aria-hidden="true"><i class="shotTrail"></i><i class="shotBounce"></i><i class="modeDot"></i></span><span><strong>Dloubáček</strong><small>Oblouk přes brankáře.</small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
@@ -379,6 +386,7 @@ body[data-mode]:not([data-mode="keeper"]) #powerRow{justify-content:flex-end}
    </ul></section>
    <section class="helpCard helpWide"><h3>Typy střel</h3><ul>
     <li><strong>Klasická střela:</strong> původní přímý hod.</li>
+    <li><strong>Střela o zem:</strong> míč se jednou odrazí od palubovky a pokračuje přímo k zamířenému místu bez bočního zatočení. Síla mění rychlost letu.</li>
     <li><strong>Točená vlevo / vpravo:</strong> nízký hod s rotací, odrazem od podlahy a změnou směru. Zamiř na cílové místo v bráně; strana určuje vychýlení před odrazem.</li>
     <li><strong>Dloubáček:</strong> pomalejší vysoký oblouk přes brankáře. Vyšší nastavená síla zvýší oblouk; při příliš nízkém zamíření může brankář míč chytit.</li>
    </ul><p>Výběr je pod posuvníkem síly v režimu 7m hodů i volné střelby. Výskok lze kombinovat s každým typem.</p></section>
@@ -1119,9 +1127,10 @@ let activeShot=null,ball=null,ballHand=null,ballAnchor=null,ballStart=null,ballT
 const ballRadius=.087,releaseTime=.93;
 let shotPower=70,selectedShotPower=70,shotSpeed=20,flightDuration=.36,releaseSceneTime=null;
 let selectedShotType='normal',activeShotType='normal';
-const shotTypeNames={normal:'KLASICKÁ STŘELA',spinLeft:'TOČENÁ VLEVO',spinRight:'TOČENÁ VPRAVO',lob:'DLOUBÁČEK'};
+const shotTypeNames={normal:'KLASICKÁ STŘELA',bounce:'STŘELA O ZEM',spinLeft:'TOČENÁ VLEVO',spinRight:'TOČENÁ VPRAVO',lob:'DLOUBÁČEK'};
 const spinBounceFraction=.60;
 function isSpin(type=activeShotType){return type==='spinLeft'||type==='spinRight';}
+function hasFloorBounce(type=activeShotType){return type==='bounce'||isSpin(type);}
 function spinDirection(type=activeShotType){return type==='spinLeft'?-1:type==='spinRight'?1:0;}
 let jumpArmed=false,jumpShot=false,freeAimAssist=false,shotLanded=false;
 const jumpOffset=new THREE.Vector2(0,0);
@@ -1152,9 +1161,9 @@ const seriesLength=5;let roundResults=[],resultShownAt=0,gesture=null,shotDestin
  const kitPrintRefresh=[];
  const difficultyNames={easy:'LEHKÁ',medium:'STŘEDNÍ',hard:'TĚŽKÁ'};
  const difficultyProfiles={
-   easy:{delay:.155,sideDelay:.055,drive:.34,reach:.76,errorX:.34,errorY:.22,lowPower:30,highPower:44,spin:0,lob:0,miss:.17,weights:[1,3,1,2,6,2,1,3,1]},
-   medium:{delay:.080,sideDelay:.025,drive:.225,reach:1,errorX:0,errorY:0,lowPower:43,highPower:63,spin:.12,lob:.05,miss:.12,weights:[1,1,1,1,1,1,1,1,1]},
-   hard:{delay:.025,sideDelay:.012,drive:.135,reach:1.08,errorX:0,errorY:0,lowPower:74,highPower:96,spin:.23,lob:.09,miss:.025,weights:[4,1,4,2,1,2,4,1,4]}
+   easy:{delay:.155,sideDelay:.055,drive:.34,reach:.76,errorX:.34,errorY:.22,lowPower:30,highPower:44,spin:0,lob:0,bounce:.08,miss:.17,weights:[1,3,1,2,6,2,1,3,1]},
+   medium:{delay:.080,sideDelay:.025,drive:.225,reach:1,errorX:0,errorY:0,lowPower:43,highPower:63,spin:.12,lob:.05,bounce:.14,miss:.12,weights:[1,1,1,1,1,1,1,1,1]},
+   hard:{delay:.025,sideDelay:.012,drive:.135,reach:1.08,errorX:0,errorY:0,lowPower:74,highPower:96,spin:.23,lob:.09,bounce:.20,miss:.025,weights:[4,1,4,2,1,2,4,1,4]}
  };
  const roleDifficulty={shooter:'medium',keeper:'medium',free:'medium'};
  try{const saved=JSON.parse(localStorage.getItem('handball-difficulty-v1')||'{}');
@@ -1172,7 +1181,7 @@ const seriesLength=5;let roundResults=[],resultShownAt=0,gesture=null,shotDestin
    const rare=rng();
    if(rare<profile.miss*.625)x=(rng()<.5?-1:1)*(1.60+rng()*.27);
    else if(rare<profile.miss)y=1.94+rng()*.13;
-   const style=rng(),type=style<profile.spin?(rng()<.5?'spinLeft':'spinRight'):style<profile.spin+profile.lob?'lob':'normal';
+   const style=rng(),type=style<profile.spin?(rng()<.5?'spinLeft':'spinRight'):style<profile.spin+profile.lob?'lob':style<profile.spin+profile.lob+profile.bounce?'bounce':'normal';
    return {zone,x,y,type,power:profile.lowPower+rng()*(profile.highPower-profile.lowPower)};
  }
  const freePosition=new THREE.Vector2(0,2.8);
@@ -1757,7 +1766,7 @@ function startSwipeShot(rawPoint,power,cpu=false,aimPad=false,cpuType="normal"){
   const profile=currentDifficulty();
   keeperAimBiasX=cpu?0:(Math.random()*2-1)*profile.errorX;
   keeperAimBiasY=cpu?0:(Math.random()*2-1)*profile.errorY;
- if(isSpin())shotSpeed*=.76;
+ if(isSpin())shotSpeed*=.76;else if(activeShotType==='bounce')shotSpeed*=.88;
  shotDestination=classifyAim(rawPoint);
  // Mimo bránu se záměrně nestahuje na platný cíl. Pouze omez
  // extrémní vzdálenost a výšku kvůli bezpečnému vykreslení scény.
@@ -2090,7 +2099,7 @@ function keeperPrint(back,keeper){
    g.textAlign='center';g.textBaseline='middle';
    g.fillStyle=dark;
    if(back){
-     paintKitLabel(g,jerseys[role].name,256,132,75,372,8,dark,keeper?colors.edge:'#fff');
+     paintKitLabel(g,jerseys[role].name,256,132,96,400,12,'#141a20','#fff');
      paintKitLabel(g,String(jerseys[role].number),256,371,272,310,9,dark,keeper?colors.edge:'#fff');
      g.fillStyle=accent;g.font='800 22px Arial';g.fillText('TJ CEMENT',256,615,240);
    }else{
@@ -2185,7 +2194,7 @@ function jerseyPrint(back,keeper){
    if(back){
      outline(String(jerseys.shooter.number),257,251,294,276,10);
      // Výrazný kontrast jména i na hraně bílého a modrého pruhu.
-     paintKitLabel(g,jerseys.shooter.name,257,480,88,382,9);
+     paintKitLabel(g,jerseys.shooter.name,257,480,112,422,13,'#12141a','#fff');
    }else{
      outline(String(jerseys.shooter.number),350,94,75,85,4);
      if(assets.chest)g.drawImage(assets.chest,104,75,60,67);
@@ -3590,6 +3599,7 @@ function createHandball(){
    const distance=Math.hypot(target.x-start.x,target.z-start.z);
    if(type==='lob')return THREE.MathUtils.clamp(Math.sqrt(distance)*THREE.MathUtils.lerp(.39,.55,(power-30)/70),.75,1.95);
    if(isSpin(type))return THREE.MathUtils.clamp(distance/shotSpeed,.12,1.55);
+   if(type==='bounce')return THREE.MathUtils.clamp(distance/shotSpeed,.20,1.85);
    return Math.max(.12,distance/shotSpeed);
  }
  function spinAmplitude(start,target){
@@ -3603,8 +3613,23 @@ function createHandball(){
    if(p<=spinBounceFraction)return (.8+.4*p/spinBounceFraction)/spinBounceFraction;
    const u=(p-spinBounceFraction)/(1-spinBounceFraction);return (-1.18+.36*u)/(1-spinBounceFraction);
  }
- function spinVertical(startY,targetY,duration,time){
-   const bounce=duration*spinBounceFraction,after=duration-bounce;
+ // U přímého odrazu volíme bod dopadu tak, aby svislá rychlost po nárazu
+ // přibližně odpovídala 78 % rychlosti před nárazem; strana letu zůstává stejná.
+ function floorBounceFraction(start,target,duration,type=activeShotType){
+   if(type!=='bounce')return spinBounceFraction;
+   const h1=Math.max(0,start.y-ballRadius),h2=Math.max(0,target.y-ballRadius);
+   // Bod nárazu nesmí být tak daleko, aby míč při odhodu nejdřív stoupal.
+   const hiLimit=Math.min(.82,Math.sqrt(2*h1/9.81)/duration*.98);
+   let lo=Math.min(.25,hiLimit*.5),hi=Math.max(.08,hiLimit);
+   for(let i=0;i<16;i++){
+     const mid=(lo+hi)*.5,t1=duration*mid,t2=duration-t1;
+     const incoming=h1/t1+4.905*t1,outgoing=h2/t2+4.905*t2;
+     if(outgoing>.78*incoming)hi=mid;else lo=mid;
+   }
+   return (lo+hi)*.5;
+ }
+ function bounceVertical(startY,targetY,duration,time,fraction){
+   const bounce=duration*fraction,after=duration-bounce;
    if(time<=bounce){
      const vy=(ballRadius-startY)/bounce+4.905*bounce;
      return {y:Math.max(ballRadius,startY+vy*time-4.905*time*time),vy:vy-9.81*time};
@@ -3614,7 +3639,7 @@ function createHandball(){
    return y<=ballRadius?{y:ballRadius,vy:0}:{y,vy:vy-9.81*t};
  }
  function ballVertical(time){
-    if(isSpin())return spinVertical(ballStart.y,ballTarget.y,flightDuration,time);
+    if(hasFloorBounce())return bounceVertical(ballStart.y,ballTarget.y,flightDuration,time,flightGroundT/flightDuration);
    const vy=(ballTarget.y-ballStart.y)/flightDuration+.5*9.81*flightDuration;
    if(time<=flightGroundT)return {y:ballStart.y+vy*time-4.905*time*time,vy:vy-9.81*time};
    const rebound=Math.max(0,-(vy-9.81*flightGroundT)*.57);
@@ -3766,10 +3791,11 @@ function pointOnFlightAtZ(z){
      target.x=THREE.MathUtils.lerp(lo,hi,u);
      const duration=flightTimeFor(start,target);
      let top;
-     if(isSpin()&&f>spinBounceFraction){
-       const q=(f-spinBounceFraction)/(1-spinBounceFraction),t=duration*(1-spinBounceFraction);
+     const bounceFraction=floorBounceFraction(start,target,duration);
+     if(hasFloorBounce()&&f>bounceFraction){
+       const q=(f-bounceFraction)/(1-bounceFraction),t=duration*(1-bounceFraction);
        top=(1.94-ballRadius-.012-(1-q)*ballRadius-4.905*t*t*q*(1-q))/q;
-     }else{
+     }else if(!hasFloorBounce()){
        const gravityBend=4.905*duration*duration*f*(1-f);
        top=(1.94-ballRadius-.012-(1-f)*start.y-gravityBend)/f;
      }
@@ -3788,7 +3814,7 @@ function pointOnFlightAtZ(z){
    const aim=shotAim?shotAim.clone():null;
     if(aim){
       if(activeShotType==='lob')aim.y+=2.1;
-      if(isSpin()){aim.x+=spinDirection()*.65;aim.y=ballRadius;}
+      if(hasFloorBounce()){aim.x+=spinDirection()*.65;aim.y=ballRadius;}
       aim.y-=lift;
     }
    if(shooterStance)shooterStance(activeShot?activeShot.time:null,keeperTime,aim,jumpShot);
@@ -3809,11 +3835,12 @@ function pointOnFlightAtZ(z){
          startFree(ballStart,new THREE.Vector3(0,0,-1));finishShot('miss','ODHOD ZA BRANKOVOU ČÁROU!');return;
        }
      }
+     if(activeShotType==='bounce')ballTarget.z=goalCrossZ;
      const dx=ballTarget.x-ballStart.x,dz=ballTarget.z-ballStart.z;
      flightDuration=flightTimeFor(ballStart,ballTarget);releaseSceneTime=keeperTime;
-      if(activeShotType==='lob'||isSpin())shotSpeed=Math.hypot(dx,dz)/flightDuration;
+      if(activeShotType==='lob'||hasFloorBounce())shotSpeed=Math.hypot(dx,dz)/flightDuration;
      const vy=(ballTarget.y-ballStart.y)/flightDuration+.5*9.81*flightDuration;
-     flightGroundT=isSpin()?flightDuration*spinBounceFraction:(vy+Math.sqrt(Math.max(0,vy*vy+19.62*(ballStart.y-ballRadius))))/9.81;
+     flightGroundT=hasFloorBounce()?flightDuration*floorBounceFraction(ballStart,ballTarget,flightDuration):(vy+Math.sqrt(Math.max(0,vy*vy+19.62*(ballStart.y-ballRadius))))/9.81;
      // Rotace navazuje na orientaci míče v dlani, osa vychází z dráhy.
      ballSpin.set(dz,0,-dx).normalize().multiplyScalar(activeShotType==='lob'?-6.5:5.5+shotSpeed*.58);
       ballSpin.y=isSpin()?spinDirection()*(22+shotPower*.12):(dx<0?-1:1)*shotSpeed*.095;
