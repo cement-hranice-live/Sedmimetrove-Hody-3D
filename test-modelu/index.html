@@ -106,9 +106,12 @@ try{
    // mají menší rozsah a nohy jen jemně přenášejí váhu. Tím se omezí
    // dojem, že končetiny volně vlají nezávisle na těle.
    const intensity = name.startsWith('Spine') || name==='Hips' ? 0.88
-     : name.includes('Shoulder') || name.includes('Arm') ? 0.68
-     : name.includes('ForeArm') ? 0.62
-     : name.includes('Hand') ? 0.55
+     // Ramena a nadloktí dostanou větší, ale stále kontrolovaný rozsah:
+     // paže se při přípravě viditelně otevřou od trupu, místo aby visely u boků.
+     : name.includes('Shoulder') ? 0.96
+     : name==='RightArm' || name==='LeftArm' ? 0.90
+     : name.includes('ForeArm') ? 0.70
+     : name.includes('Hand') ? 0.58
      : name.includes('Leg') || name.includes('Foot') ? 0.58
      : 0.82;
    const values=[];
