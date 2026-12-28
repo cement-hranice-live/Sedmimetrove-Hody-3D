@@ -207,6 +207,9 @@ body[data-mode]:not([data-mode="keeper"]) #powerRow{justify-content:flex-end}
 #jumpButton{padding:10px 6px;min-height:43px}
 #jumpButton[aria-pressed="true"]{background:linear-gradient(135deg,#237ab2,#46a9e3);border-color:#bdeeff;box-shadow:0 0 12px #57b2f36b}
 @media (orientation:landscape) and (max-height:520px){#powerSetting{width:150px;padding:6px 9px 3px}#freeShotDock{width:135px;gap:5px}#goalAimPad{padding:5px 6px 4px}#goalAimPad .aimNet{aspect-ratio:3/1.45}#jumpButton{min-height:34px;padding:6px;font-size:10px}}
+#orbitToggle{grid-column:1 / -1;width:100%;min-height:34px;padding:5px 6px;border:1px solid #72b9d8;border-radius:8px;background:linear-gradient(135deg,#123758,#164f77);font:800 10px system-ui;color:#eafaff;touch-action:manipulation}
+#orbitToggle[aria-pressed="true"]{background:linear-gradient(135deg,#237ab2,#46a9e3);border-color:#bdeeff}
+@media (orientation:landscape) and (max-height:520px){#orbitToggle{min-height:28px;font-size:9px}}
 /* Návod: stejný vizuální styl jako herní nabídka, čitelný i na mobilu. */
 #helpToggle{flex:0 0 auto;min-width:56px;padding:5px 8px;border:1px solid #6f9ab6;border-radius:7px;background:#1a3e59;color:#e5f6ff;font-size:10px;font-weight:850;white-space:nowrap;pointer-events:auto}
 #helpDialog{width:min(720px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding:0;overflow:hidden;border:1px solid #6b9cbb;border-radius:17px;background:linear-gradient(155deg,#102d48,#091c2e 80%);color:#eaf7ff;box-shadow:0 16px 55px #04111dcc}
@@ -272,7 +275,7 @@ body[data-mode]:not([data-mode="keeper"]) #powerRow{justify-content:flex-end}
   <div id="fullscreenNotice" role="status" hidden></div>
   <div id="credit">Model Athletic Man a sportovní animace: vinish.dev · CC BY 4.0. Model postavy se načítá z našeho webu; animace je zatím samostatný soubor. Technický test, ne hotová herní animace.</div>
 </section>
-<div id="powerSetting"><label for="powerRange">SÍLA HODU</label><input id="powerRange" type="range" min="30" max="100" step="1" value="70" disabled><output id="powerValue" for="powerRange">70 %</output><button id="shotType" type="button" aria-label="Vybrat typ střely: klasická střela" aria-haspopup="dialog" aria-controls="shotPicker" aria-expanded="false" disabled>KLASICKÁ STŘELA ▾</button></div>
+<div id="powerSetting"><label for="powerRange">SÍLA HODU</label><input id="powerRange" type="range" min="30" max="100" step="1" value="70" disabled><output id="powerValue" for="powerRange">70 %</output><button id="shotType" type="button" aria-label="Vybrat typ střely: klasická střela" aria-haspopup="dialog" aria-controls="shotPicker" aria-expanded="false" disabled>KLASICKÁ STŘELA ▾</button><button id="orbitToggle" type="button" aria-pressed="false" disabled>↻ KAMERA 360°</button></div>
 <div id="freeShotDock" hidden>
  <button id="goalAimPad" type="button" aria-label="Střílet na vybrané místo brány" disabled><span class="aimNet" aria-hidden="true"></span><span>KLEPNI DO BRÁNY</span></button>
  <button id="jumpButton" type="button" aria-pressed="false" disabled>↑ VÝSKOK</button>
@@ -316,6 +319,12 @@ body[data-mode]:not([data-mode="keeper"]) #powerRow{justify-content:flex-end}
     <li>Nastav sílu vlevo dole a švihni prstem od míče směrem k bráně.</li>
     <li>Z ostrých úhlů použij také malou bránu vpravo dole.</li>
    </ol><div class="helpAimRow"><span class="helpAimExample" aria-hidden="true"></span><p><strong>Klepnutí do malé brány rovnou vystřelí.</strong> Vyber roh, střed nebo nízkou střelu. Zásah není zaručený, brankář a konstrukce zůstávají ve hře.</p></div></section>
+   <section class="helpCard helpWide"><h3>Kamera 360° (7m a volná střelba)</h3><ul>
+    <li>Stiskni <strong>KAMERA 360°</strong> vlevo dole. Tažením po hřišti do stran otáčíš kamerou kolem střelce, nahoru a dolů měníš její výšku.</li>
+    <li>Roztáhni dva prsty pro přiblížení, přibliž je k sobě pro oddálení. Na počítači funguje i kolečko myši.</li>
+    <li>V tomto pohledu střílíš klepnutím do malé brány vpravo dole. Cíl je nezávislý na otočení kamery. Síla, typ střely a výskok zůstávají dostupné podle režimu.</li>
+    <li>Tlačítkem <strong>↶ PŮVODNÍ POHLED</strong> obnovíš běžnou kameru i střelbu švihem.</li>
+   </ul></section>
    <section class="helpCard helpWide"><h3>Typy střel</h3><ul>
     <li><strong>Klasická střela:</strong> původní přímý hod.</li>
     <li><strong>Točená vlevo / vpravo:</strong> nízký hod s rotací, odrazem od podlahy a změnou směru. Zamiř na cílové místo v bráně; strana určuje vychýlení před odrazem.</li>
@@ -384,6 +393,8 @@ const host=document.querySelector('#scene'),status=document.querySelector('#stat
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x677988);scene.fog=new THREE.Fog(0x677988,38,78);
 const camera=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,.1,100);
 let cameraFramingCenter=null,portraitMode=0;
+ const orbit={enabled:false,yaw:.55,pitch:.20,radius:4.8,pointers:new Map()};
+ const orbitToggle=document.querySelector('#orbitToggle');
  const portraitHeads=new WeakMap(),faceMotions=[];
 // SH Žáčkova: renderovací profil pro telefon, bez změny fyziky hry.
 const lowEnd=(navigator.hardwareConcurrency||4)<=4||matchMedia('(pointer:coarse)').matches;
@@ -1476,9 +1487,14 @@ function syncKeeperControls(){
   modeToggle.textContent=modeNames[gameRole]+' ▾';
   modeCards.forEach(card=>{card.setAttribute('aria-pressed',String(card.dataset.role===gameRole));card.disabled=card.dataset.role==='keeper'&&!goalkeeper;});
   powerSetting.hidden=manual;powerFeedback.hidden=!manual;
-  freeShotDock.hidden=gameRole!=='free'||portraitMode!==0;
+  freeShotDock.hidden=!(gameRole==='free'||(!manual&&orbit.enabled))||portraitMode!==0;
+   jumpButton.hidden=gameRole!=='free';
   jumpButton.disabled=gameRole!=='free'||!canStartShot();
-  goalAimPad.disabled=gameRole!=='free'||!canStartShot();
+  goalAimPad.disabled=manual||!(gameRole==='free'||orbit.enabled)||!canStartShot();
+   orbitToggle.hidden=manual||portraitMode!==0;
+   orbitToggle.disabled=!ready||manual||portraitMode!==0;
+   orbitToggle.setAttribute('aria-pressed',String(orbit.enabled));
+   orbitToggle.textContent=orbit.enabled?'↶ PŮVODNÍ POHLED':'↻ KAMERA 360°';
   jumpButton.setAttribute('aria-pressed',String(jumpArmed));
   jumpButton.textContent=jumpArmed?'↑ VÝSKOK PŘIPRAVEN':'↑ VÝSKOK';
   powerRange.disabled=manual||!ready||!!activeShot||complete;
@@ -1504,7 +1520,9 @@ function syncKeeperControls(){
     powerFeedback.textContent='Švihni ve směru zákroku · klepni = střed';
   }else if(!allowed){
     status.textContent='Pohled zepředu · otoč hráče k bráně.';
-  }else if(!activeShot){
+  }else if(!activeShot&&orbit.enabled){
+    status.textContent='Kamera 360° · tažením otoč, dvěma prsty přibliž · střela do malé brány.';
+   }else if(!activeShot){
     status.textContent=gameRole==='free'?'Hod '+(roundResults.length+1)+' z 5 · '+Math.hypot(freePosition.x,freePosition.y+6.2).toFixed(1).replace('.',',')+' m · '+(jumpArmed?'výskok připraven':'švihni nebo klepni do malé brány')+'.':'Hod '+(roundResults.length+1)+' z 5 · švihni prstem od míče k bráně.';
   }
   framePenaltyCamera();
@@ -1572,7 +1590,7 @@ function startSwipeShot(rawPoint,power,cpu=false,aimPad=false){
   if(!ready||activeShot||portraitMode!==0||!Object.hasOwn(roleRounds,next)||(next==='keeper'&&!goalkeeper))return;
   if(modePicker.open)modePicker.close();
   if(next===gameRole)return;
-  roleRounds[gameRole]=roundResults.slice();gameRole=next;jumpArmed=false;
+  roleRounds[gameRole]=roundResults.slice();orbit.enabled=false;orbit.pointers.clear();gameRole=next;jumpArmed=false;
   roundResults=roleRounds[gameRole].slice();resultShownAt=0;
   applyShooterLocation();resetThrow();
   if(goalkeeper)goalkeeper.update(keeperTime,null);powerFeedback.textContent='Síla hodu —';refreshShotControl();
@@ -1657,7 +1675,7 @@ jumpButton.addEventListener('click',()=>{
  jumpArmed=!jumpArmed;refreshShotControl();
 });
 goalAimPad.addEventListener('click',event=>{
- if(gameRole!=='free'||!canStartShot()||modePicker.open||positionPicker.open)return;
+ if(gameRole==='keeper'||!(gameRole==='free'||orbit.enabled)||!canStartShot()||modePicker.open||positionPicker.open)return;
  const r=aimNet.getBoundingClientRect();
  const inNet=event.detail&&event.clientX>=r.left&&event.clientX<=r.right&&event.clientY>=r.top&&event.clientY<=r.bottom;
  const u=inNet?THREE.MathUtils.clamp((event.clientX-r.left)/r.width,0,1):.5;
@@ -1673,7 +1691,32 @@ function trace(g,x,y){
  swipeTrace.style.transform='rotate('+Math.atan2(dy,dx)+'rad)';
 }
 function hideTrace(){swipeTrace.hidden=true;swipeTrace.style.display='none';}
-renderer.domElement.addEventListener('pointerdown',event=>{
+// Orbitální kamera má vlastní gesta; nikdy nepředává jejich souřadnice fyzice střely.
+ orbitToggle.addEventListener('click',()=>{
+   if(orbitToggle.disabled||gameRole==='keeper'||!cameraFramingCenter)return;
+   gesture=null;hideTrace();orbit.pointers.clear();
+   orbit.enabled=!orbit.enabled;
+   if(orbit.enabled){orbit.yaw=.55;orbit.pitch=.20;orbit.radius=4.8;}
+   if(activeShot){syncKeeperControls();framePenaltyCamera();}else refreshShotControl();
+ });
+ function orbitTouchAllowed(){return orbit.enabled&&gameRole!=='keeper'&&!portraitMode&&!helpDialog.open&&!modePicker.open&&!positionPicker.open&&!shotPicker.open;}
+ function orbitPinchDistance(){
+   const [a,b]=orbit.pointers.values();return a&&b?Math.hypot(a.x-b.x,a.y-b.y):0;
+ }
+ renderer.domElement.addEventListener('wheel',event=>{
+   if(!orbitTouchAllowed())return;
+   event.preventDefault();
+   const delta=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?innerHeight:1);
+   orbit.radius=THREE.MathUtils.clamp(orbit.radius*Math.exp(THREE.MathUtils.clamp(delta,-240,240)*.002),2.6,9);
+   frameOrbitCamera();
+ },{passive:false});
+ renderer.domElement.addEventListener('pointerdown',event=>{
+ if(orbit.enabled){
+   if(!orbitTouchAllowed()||event.button!==0||orbit.pointers.size>=2)return;
+   orbit.pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
+   renderer.domElement.setPointerCapture(event.pointerId);
+   event.preventDefault();return;
+ }
  if(gameRole==='keeper'){
     if(helpDialog.open||!activeShot||manualSave||shotOutcome||portraitMode||!event.isPrimary||event.button!==0)return;
     const rect=renderer.domElement.getBoundingClientRect();
@@ -1692,6 +1735,21 @@ renderer.domElement.addEventListener('pointerdown',event=>{
  event.preventDefault();
 });
 renderer.domElement.addEventListener('pointermove',event=>{
+ if(orbit.enabled){
+   const old=orbit.pointers.get(event.pointerId);
+   if(!old||!orbitTouchAllowed())return;
+   const before=orbitPinchDistance();
+   orbit.pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
+   if(orbit.pointers.size===2){
+     const after=orbitPinchDistance();
+     if(before>8&&after>8)orbit.radius=THREE.MathUtils.clamp(orbit.radius*before/after,2.6,9);
+   }else{
+     const scale=Math.max(200,Math.min(innerWidth,innerHeight));
+     orbit.yaw=(orbit.yaw-(event.clientX-old.x)*Math.PI*2/scale)%(Math.PI*2);
+     orbit.pitch=THREE.MathUtils.clamp(orbit.pitch+(event.clientY-old.y)*1.9/scale,-.12,.85);
+   }
+   frameOrbitCamera();event.preventDefault();return;
+ }
  if(!gesture||gesture.id!==event.pointerId)return;
  trace(gesture,event.clientX,event.clientY);
  if(gesture.keeper){
@@ -1702,6 +1760,7 @@ renderer.domElement.addEventListener('pointermove',event=>{
   }
 });
 renderer.domElement.addEventListener('pointerup',event=>{
+ if(orbit.pointers.delete(event.pointerId)||orbit.enabled)return;
  if(!gesture||gesture.id!==event.pointerId)return;
  const g=gesture;gesture=null;hideTrace();
  const dx=event.clientX-g.x,dy=event.clientY-g.y;
@@ -1721,9 +1780,11 @@ renderer.domElement.addEventListener('pointerup',event=>{
  if(point)startSwipeShot(point,selectedShotPower);
 });
 renderer.domElement.addEventListener('pointercancel',event=>{
+ orbit.pointers.delete(event.pointerId);
  if(gesture?.id===event.pointerId){gesture=null;hideTrace();if(gameRole!=='keeper')powerFeedback.textContent='Síla hodu —';}
 });
 renderer.domElement.addEventListener('lostpointercapture',event=>{
+ orbit.pointers.delete(event.pointerId);
  if(gesture?.id===event.pointerId){gesture=null;hideTrace();}
 });
 // Klávesnice: šipky / diagonály na numerické klávesnici, Enter spouští střelu.
@@ -3672,7 +3733,29 @@ function frameKeeperCamera(){
    else{camera.position.copy(player).addScaledVector(back,1);camera.position.y=5.1;camera.lookAt(0,1,-6.2);camera.fov=115;}
    camera.updateProjectionMatrix();
  }
- function framePenaltyCamera(){
+ // Volný oběh kolem střelce, omezený jen stěnami a výškou haly.
+  function frameOrbitCamera(){
+    const c=cameraFramingCenter;if(!c)return;
+    const back=Math.atan2(c.x,c.z+6.2),yaw=back+orbit.yaw;
+    const dx=Math.sin(yaw),dz=Math.cos(yaw);
+    const jumpView=gameRole==='free'&&(jumpArmed||jumpShot);
+    const centerY=jumpView?1.32:1.04;
+    let room=Infinity;
+    if(dx>.00001)room=Math.min(room,(11.10-c.x)/dx);
+    if(dx<-.00001)room=Math.min(room,(-11.10-c.x)/dx);
+    if(dz>.00001)room=Math.min(room,(35.65-c.z)/dz);
+    if(dz<-.00001)room=Math.min(room,(-8.1-c.z)/dz);
+    const horizontal=Math.min(orbit.radius*Math.cos(orbit.pitch),room);
+    const y=THREE.MathUtils.clamp(centerY+Math.tan(orbit.pitch)*horizontal,.45,6.35);
+    camera.position.set(c.x+dx*horizontal,y,c.z+dz*horizontal);
+    camera.lookAt(c.x,centerY,c.z);
+    const distance=Math.hypot(horizontal,y-centerY);
+    const halfHeight=jumpView?1.48:1.12;
+    const halfTan=Math.max(.43,halfHeight/Math.max(.7,distance-.32)/.85,.82/Math.max(.7,distance-.32)/Math.max(.35,camera.aspect)/.90);
+    camera.fov=THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2*Math.atan(halfTan)),36,105);
+    camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
+  }
+  function framePenaltyCamera(){
  camera.aspect=innerWidth/Math.max(1,innerHeight);
  const keeperView=gameRole==='keeper'&&!portraitMode;
  document.body.style.setProperty('--game-panel-top',Math.ceil(document.querySelector('#scoreboard').getBoundingClientRect().bottom+6)+'px');
@@ -3684,10 +3767,11 @@ function frameKeeperCamera(){
   netCord.visible=!keeperView;netFine.material.opacity=keeperView?.13:.32;
   // Ochranná síť haly je před odsunutou kamerou: průhledný herní pohled,
   // bez změny fyziky či sítě v ostatních režimech.
-  guardNet.visible=!keeperView;
+  guardNet.visible=!keeperView&&!orbit.enabled;
   if(portraitMode&&framePortrait())return;
   if(keeperView){frameKeeperCamera();return;}
  if(!cameraFramingCenter){camera.updateProjectionMatrix();return;}
+ if(orbit.enabled){frameOrbitCamera();return;}
  if(gameRole==='free'){frameFreeCamera();return;}
  const c=cameraFramingCenter;
  const wide=THREE.MathUtils.clamp((camera.aspect-.60)/1.20,0,1);
