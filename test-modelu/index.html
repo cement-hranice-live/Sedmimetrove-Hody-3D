@@ -527,78 +527,124 @@ function createGoalkeeper(source,sourceCenter){
      aim(top,mid,knee.clone().sub(p));
      aim(mid,end,reachable.clone().sub(pos(mid)));
    }
-   function openPalm(side){
-     const hand=joints[side+'Hand'];
+   function openPalm(side,fingerGoal){
+     const hand=joints[side+'Hand'],forearm=joints[side+'ForeArm'];
      const finger=hand.children.find(b=>b.isBone&&/middle/i.test(b.name))||hand.children.find(b=>b.isBone&&/index/i.test(b.name));
      if(!finger)return;
-     const fingerDirection=direction(side==='Right'?.10:-.10,.91,.26);
+     // Prsty pokračují ve směru předloktí. Malé přizpůsobení cíli
+     // namísto nepřirozeného zalomení zápěstí u nízkého zákroku.
+     const alongForearm=pos(hand).sub(pos(forearm)).normalize();
+     const wanted=fingerGoal||direction(side==='Right'?.10:-.10,.91,.26);
+     const fingerDirection=alongForearm.clone().lerp(wanted,.63).normalize();
      aim(hand,finger,fingerDirection);
      const index=hand.children.find(b=>b.isBone&&/index/i.test(b.name));
      const pinky=hand.children.find(b=>b.isBone&&/pinky|little/i.test(b.name));
      if(!index||!pinky)return;
-     const along=pos(finger).sub(pos(hand)).normalize();
-     const palm=pos(index).sub(pos(pinky)).cross(along).normalize().multiplyScalar(side==='Right'?1:-1);
-     const a=palm.addScaledVector(along,-palm.dot(along)).normalize();
-     const b=front.clone().addScaledVector(along,-front.dot(along)).normalize();
-     if(a.lengthSq()<1e-8||b.lengthSq()<1e-8)return;
-     const angle=Math.atan2(along.dot(a.clone().cross(b)),a.dot(b));
-     const twist=new THREE.Quaternion().setFromAxisAngle(along,angle);
-     setWorld(hand,twist.multiply(hand.getWorldQuaternion(new THREE.Quaternion())));
+     function palmTwist(){
+       const along=pos(finger).sub(pos(hand)).normalize();
+       const palm=pos(index).sub(pos(pinky)).cross(along).normalize().multiplyScalar(side==='Right'?1:-1);
+       const a=palm.addScaledVector(along,-palm.dot(along)).normalize();
+       const b=front.clone().addScaledVector(along,-front.dot(along)).normalize();
+       if(a.lengthSq()<1e-8||b.lengthSq()<1e-8)return {axis:along,angle:0};
+       return {axis:along,angle:Math.atan2(along.dot(a.clone().cross(b)),a.dot(b))};
+     }
+     // Otočení dlaně rozděl mezi předloktí a zápěstí; dlaň míří k míči.
+     const first=palmTwist();
+     const foreTurn=new THREE.Quaternion().setFromAxisAngle(alongForearm,first.angle*.52);
+     setWorld(forearm,foreTurn.multiply(forearm.getWorldQuaternion(new THREE.Quaternion())));
+     aim(hand,finger,fingerDirection);
+     const twist=palmTwist();
+     setWorld(hand,new THREE.Quaternion().setFromAxisAngle(twist.axis,THREE.MathUtils.clamp(twist.angle,-1.25,1.25)).multiply(hand.getWorldQuaternion(new THREE.Quaternion())));
    }
+   let latestReach=0;
    function update(time,flightElapsed){
      for(const [bone,q] of rest)bone.quaternion.copy(q);
      const prediction=ballStart&&ballTarget?pointOnFlightAtZ(-5.18):null;
      const catching=shotOutcome==='caught';
-     // Skutečný čas reakce od okamžiku vypuštění. Neposouvej reakci
-     // automaticky podle cíle k okamžiku dopadu: rychlé střely mají výhodu.
-     const delay=.085+.025*THREE.MathUtils.clamp(Math.abs(prediction?prediction.x:0)/1.34,0,1);
-     const react=catching?1:flightElapsed==null||!prediction?0:
-       THREE.MathUtils.smoothstep(flightElapsed,delay,delay+.27)*
-       (1-THREE.MathUtils.smoothstep(flightElapsed,flightDuration+.045,flightDuration+.43));
-     const px=prediction?prediction.x:0;
-     const low=prediction?1-THREE.MathUtils.smoothstep(prediction.y,.32,.72):0;
-     const sway=Math.sin(time*2.15)*.027*(1-react);
-     const shift=THREE.MathUtils.clamp(px,-.38,.38)*react;
+     const px=prediction?prediction.x:0,py=prediction?prediction.y:1.26;
+     const shotSide=px<0?-1:1;
+     const lateral=THREE.MathUtils.smoothstep(Math.abs(px),.16,1.12);
+     // Plynulé prolínání tří brankářských technik: nízko, u pasu, nahoře.
+     const low=1-THREE.MathUtils.smoothstep(py,.43,.85);
+     const high=THREE.MathUtils.smoothstep(py,1.28,1.72);
+     const middle=Math.max(0,1-low-high);
+     const delay=.075+.022*lateral;
+     const age=flightElapsed==null?0:Math.max(0,flightElapsed-delay);
+     const drive=flightElapsed==null||!prediction?0:THREE.MathUtils.smoothstep(age,0,.225);
+     const recovery=flightElapsed==null?0:THREE.MathUtils.smoothstep(flightElapsed,flightDuration+.075,flightDuration+.44);
+     const hold=catching?THREE.MathUtils.smoothstep(time,savedSceneTime,savedSceneTime+.31):0;
+     if(!catching)latestReach=drive*(1-recovery);
+     const reach=catching?THREE.MathUtils.lerp(latestReach,1,hold):latestReach;
+     const bodyReach=catching?latestReach*(1-hold):reach;
+     // Lehké předpětí kolen už při nápřahu střelce, nikoli odhad cíle.
+     const preload=activeShot&&flightElapsed==null?THREE.MathUtils.smoothstep(activeShot.time,.40,.83):0;
+     // Opačná noha se opře o podlahu: krátký tlak před výpadem do strany.
+     const push=prediction&&!catching&&age>0&&age<.13?Math.sin(Math.PI*age/.13)*(1-recovery):0;
+     const sway=Math.sin(time*2.15)*.024*(1-bodyReach);
+     const shift=THREE.MathUtils.clamp(px,-.49,.49)*bodyReach-shotSide*.045*lateral*push;
      rig.position.copy(base).addScaledVector(right,sway);rig.position.x+=shift;
-     rig.position.y-=.13+.012*(1+Math.sin(time*2.8))+.05*react+.10*low*react;
+     rig.position.y-=.13+.012*(1+Math.sin(time*2.8))+.035*preload+.025*push;
+     // Nízký výpad výrazně pokrčí opěrnou nohu. Vysoký má naopak
+     // malé odlehčení odrazem, nikoli stejný dřep jako nízký.
+     rig.position.y+=bodyReach*(.04*high-.18*low-.055*middle);
      rig.updateMatrixWorld(true);
-     // Mírné předklonění a pružné přenášení váhy, bez poskakování.
      const spine=joints.Spine1||joints.Spine2||joints.Spine;
      if(spine){
-       const lean=new THREE.Quaternion().setFromAxisAngle(right,-(.08+.07*react));
-       setWorld(spine,lean.multiply(spine.getWorldQuaternion(new THREE.Quaternion())));
+       const forwardLean=new THREE.Quaternion().setFromAxisAngle(right,-(.075+.13*low*bodyReach+.045*middle*bodyReach));
+       const sideLean=new THREE.Quaternion().setFromAxisAngle(front,-shotSide*lateral*bodyReach*(.12+.25*low+.08*middle));
+       setWorld(spine,sideLean.multiply(forwardLean).multiply(spine.getWorldQuaternion(new THREE.Quaternion())));
      }
      for(const side of sides){
-       const sign=side==='Right'?1:-1;
+       const sign=side==='Right'?1:-1,worldSide=Math.sign(right.x*sign);
+       const leading=worldSide===shotSide;
        const thigh=joints[side+'UpLeg'],shin=joints[side+'Leg'],foot=joints[side+'Foot'];
        const footTarget=feet[side].position.clone();
-       const leading=Math.sign(footTarget.x)===Math.sign(px);
-       footTarget.x+=THREE.MathUtils.clamp(px,-.55,.55)*react*(leading?.9:.30);
-       if(leading){footTarget.y+=.035*Math.sin(Math.PI*react);footTarget.z+=.17*low*react;}
-       solveLimb(thigh,shin,foot,footTarget,front);
-       setWorld(foot,feet[side].rotation);
+       // V dolním rohu noha klouže po nízké dráze a zatíží se.
+       // U střely k boku se vedoucí noha zvedá, druhá zůstává oporou.
+       const step=THREE.MathUtils.clamp(px,-.69,.69)*bodyReach;
+       if(leading){
+         footTarget.x+=step*(.80+.20*low);
+         footTarget.y+=high*lateral*.065*Math.sin(Math.PI*bodyReach);
+         footTarget.y+=middle*lateral*.45*bodyReach;
+         footTarget.z+=.14*low*bodyReach+.10*middle*lateral*bodyReach;
+       }else{
+         footTarget.x+=step*.22;
+       }
+       const kneeHint=front.clone().addScaledVector(new THREE.Vector3(worldSide,0,0),leading?.22*middle:0);
+       solveLimb(thigh,shin,foot,footTarget,kneeHint);
+       const footTurn=new THREE.Quaternion().setFromAxisAngle(up,worldSide*.22*bodyReach*lateral*(leading?1:.35));
+       setWorld(foot,footTurn.multiply(feet[side].rotation.clone()));
        const arm=joints[side+'Arm'],forearm=joints[side+'ForeArm'],hand=joints[side+'Hand'];
        const a=pos(arm).distanceTo(pos(forearm)),b=pos(forearm).distanceTo(pos(hand));
-       const upper=direction(sign*.87,.32+Math.sin(time*2.8+sign)*.035,.20);
+       const upper=direction(sign*.87,.32+Math.sin(time*2.8+sign)*.023,.20);
        const lower=direction(sign*.26,.90,.34);
        const readyHand=pos(arm).addScaledVector(upper,a).addScaledVector(lower,b);
-       // Rozliš střely nahoře, u těla a k zemi. Vzdálenější paže
-       // nepřekračuje nemožný dosah; vedoucí paže jde směrem k míči.
        const target=prediction?prediction.clone():new THREE.Vector3(0,1.25,-5.18);
-       target.y=THREE.MathUtils.clamp(target.y,.40,1.98);
-       target.addScaledVector(right,sign*.105);target.z=-5.18;
+       target.y=THREE.MathUtils.clamp(py+.065*low,.25,2.01);
+       target.z=-5.15;
+       // Při střele uprostřed pracují obě ruce spolu; u rohu jde hlavní
+       // dlaň přímo k míči a vzdálenější paže vyvažuje celý zákrok.
+       const separation=THREE.MathUtils.lerp(.105,.025,lateral);
+       target.addScaledVector(right,sign*separation);
+       if(!leading&&!catching){
+         const balance=pos(arm).add(direction(sign*.78,.60,.25).multiplyScalar(a)).add(direction(sign*.25,.83,.44).multiplyScalar(b));
+         target.lerp(balance,lateral*.83);
+       }
        if(catching){
-         const hold=THREE.MathUtils.smoothstep(time,savedSceneTime,savedSceneTime+.22);
          const chest=pos(joints.RightArm).add(pos(joints.LeftArm)).multiplyScalar(.5);
          const held=chest.add(new THREE.Vector3(0,-.18,.40)).addScaledVector(right,sign*.105);
          target.lerp(held,hold);
        }
-       const leadingArm=Math.sign(right.x*sign)===Math.sign(px);
-       const support=catching||Math.abs(px)<.40||leadingArm?1:.52;
-       const desired=readyHand.lerp(target,react*support);
-       const bend=upper.clone().lerp(direction(sign*.94,-.25,.04),react).normalize();
+       const desired=readyHand.lerp(target,reach);
+       // Loket vede ven a dopředu, zvlášť u vysokého zákroku.
+       const bend=upper.clone().lerp(direction(sign*.90,-.20+.35*high,.18),reach).normalize();
        solveLimb(arm,forearm,hand,desired,bend);
-       openPalm(side);
+       let fingerGoal=direction(sign*.10,.91,.26);
+       const saveFinger=new THREE.Vector3(shotSide*lateral*(.55+.28*middle),.16+.86*high-.96*low,.22).normalize();
+       if(!leading&&!catching)saveFinger.lerp(fingerGoal,lateral*.9).normalize();
+       if(catching)saveFinger.lerp(direction(sign*.15,.50,.70),hold).normalize();
+       fingerGoal.lerp(saveFinger,reach).normalize();
+       openPalm(side,fingerGoal);
      }
      rig.updateMatrixWorld(true);
    }
