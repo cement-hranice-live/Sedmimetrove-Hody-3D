@@ -147,10 +147,10 @@ body[data-mode] #panel .actions #fullscreenToggle{flex:1.05;line-height:1.1}
 #fullscreenToggle[aria-pressed="true"]{border-color:#9ee3ff;color:#b8eaff}
 #fullscreenNotice{font-size:11px;color:#ffd2a0;margin:3px 2px;line-height:1.3}
 #fullscreenNotice[hidden]{display:none}
-#modePicker,#shotPicker{width:min(440px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;border:1px solid #6b9cbb;border-radius:17px;padding:15px;background:linear-gradient(155deg,#102d48,#091c2e 80%);color:#eaf7ff;box-shadow:0 16px 55px #04111dcc}
-#modePicker::backdrop,#shotPicker::backdrop{background:rgba(4,16,29,.72);backdrop-filter:blur(3px)}
-#modePicker h2,#shotPicker h2{margin:0 0 12px;font-size:19px;letter-spacing:.25px}
-#modeCards,#shotCards{display:grid;grid-template-columns:1fr;gap:8px}
+#modePicker,#shotPicker,#difficultyPicker{width:min(440px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;border:1px solid #6b9cbb;border-radius:17px;padding:15px;background:linear-gradient(155deg,#102d48,#091c2e 80%);color:#eaf7ff;box-shadow:0 16px 55px #04111dcc}
+#modePicker::backdrop,#shotPicker::backdrop,#difficultyPicker::backdrop{background:rgba(4,16,29,.72);backdrop-filter:blur(3px)}
+#modePicker h2,#shotPicker h2,#difficultyPicker h2{margin:0 0 12px;font-size:19px;letter-spacing:.25px}
+#modeCards,#shotCards,#difficultyCards{display:grid;grid-template-columns:1fr;gap:8px}
 .modeCard{display:grid;grid-template-columns:58px minmax(0,1fr) 16px;align-items:center;gap:11px;min-height:77px;padding:10px 11px;text-align:left;background:linear-gradient(145deg,#193c57,#10283c);border:1px solid #517991;border-radius:11px;color:#edfaff}
 .modeCard[aria-pressed="true"]{border-color:#7ed1ff;background:linear-gradient(145deg,#245a80,#143852);box-shadow:inset 3px 0 #72d0ff}
 .modeCard:active:not(:disabled){background:#285b7e}
@@ -164,17 +164,26 @@ body[data-mode] #panel .actions #fullscreenToggle{flex:1.05;line-height:1.1}
 .modeDot{position:absolute;width:9px;height:9px;left:24px;top:31px;border:1px solid #15344b;background:#ffce72;border-radius:50%;box-shadow:0 0 0 2px #cbd9df40}
 .modeCourt.keeper .modeDot{top:12px;background:#a5dc73}
 .modeCourt.free .modeDot{top:35px;left:39px}
-#modeCancel,#shotCancel{display:block;width:100%;font-size:11px;margin-top:11px;padding:10px;background:#18384e;border-color:#65879d}
+#modeCancel,#shotCancel,#difficultyCancel{display:block;width:100%;font-size:11px;margin-top:11px;padding:10px;background:#18384e;border-color:#65879d}
 @media (orientation:landscape) and (max-height:520px){
- #modePicker,#shotPicker{width:min(850px,calc(100% - 24px));padding:12px}
- #modeCards{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #modePicker,#shotPicker,#difficultyPicker{width:min(850px,calc(100% - 24px));padding:12px}
+ #modeCards,#difficultyCards{grid-template-columns:repeat(3,minmax(0,1fr))}
  #shotCards{grid-template-columns:repeat(4,minmax(0,1fr))}
  .modeCard{grid-template-columns:minmax(0,1fr) 12px;gap:5px;min-height:100px;padding:8px}
  .modeCourt{grid-column:1 / -1;margin-bottom:3px}
  .modeCard strong{font-size:12px}
- #modeCancel,#shotCancel{padding:7px}
+ #modeCancel,#shotCancel,#difficultyCancel{padding:7px}
 }
 @media (orientation:landscape) and (max-width:620px){#shotCards{grid-template-columns:repeat(2,minmax(0,1fr))}#shotCards .modeCard{min-height:84px}}
+#difficultyToggle{flex:1.15;line-height:1.15;white-space:normal}
+#difficultyToggle::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;background:#e6c45f}
+#difficultyToggle[data-level="easy"]::before{background:#75d499}#difficultyToggle[data-level="hard"]::before{background:#ed7d79}
+#difficultyNotice{font-size:12px;line-height:1.4;color:#b9daef;margin:0 0 11px}
+.difficultyGraphic{display:flex;align-items:flex-end;justify-content:center;gap:4px;width:58px;height:53px;padding:9px;border:1px solid #7194aa;border-radius:7px;background:#10273c}
+.difficultyGraphic i{width:9px;background:#3d586b;border-radius:3px}
+.difficultyGraphic i:nth-child(1){height:13px}.difficultyGraphic i:nth-child(2){height:24px}.difficultyGraphic i:nth-child(3){height:34px}
+.difficultyGraphic.easy i:nth-child(1){background:#75d499}.difficultyGraphic.medium i:not(:last-child){background:#e6c45f}.difficultyGraphic.hard i{background:#ed7d79}
+@media (orientation:landscape) and (max-height:520px){.difficultyGraphic{grid-column:1 / -1}}
 /* Piktogramy střel ve stejném stylu jako plánky režimů. */
 .shotGraphic .modeDot{top:36px;left:24px;width:8px;height:8px}
 .shotTrail{position:absolute;inset:1px;z-index:1;background:#b8efff;filter:drop-shadow(0 0 2px #84d9ff)}
@@ -271,7 +280,7 @@ body[data-mode]:not([data-mode="keeper"]) #powerRow{justify-content:flex-end}
   <div id="powerRow"><div id="powerFeedback" hidden>Švihni ve směru zákroku</div><button id="soundToggle" type="button" aria-pressed="true" aria-label="Zapnout nebo vypnout zvuk">ZVUK ZAP.</button><a id="soundCredits" href="audio/credits.txt" target="_blank" rel="noopener" title="Zdroje zvuků" aria-label="Zdroje zvukových nahrávek">ⓘ</a><button id="appInstall" type="button" hidden>INSTALOVAT</button><button id="helpToggle" type="button" aria-haspopup="dialog" aria-controls="helpDialog" aria-expanded="false">? NÁVOD</button></div>
   <div id="error"></div>
   <details id="diagnostics"><summary>Technická diagnostika (rozbalit)</summary><div id="diagnostic"></div></details>
-  <div class="actions"><button id="newSeries" class="primary" disabled>NOVÁ SÉRIE</button><button id="modeToggle" type="button" aria-label="Vybrat režim hry" aria-haspopup="dialog" aria-controls="modePicker" aria-expanded="false" disabled>7M HODY ▾</button><button id="turn" disabled>OTOČIT HRÁČE</button><button id="positionButton" type="button" hidden disabled>MÍSTO HODU</button><button id="fullscreenToggle" type="button" aria-pressed="false" title="Celá obrazovka" disabled>CELÁ OBRAZOVKA</button></div>
+  <div class="actions"><button id="newSeries" class="primary" disabled>NOVÁ SÉRIE</button><button id="modeToggle" type="button" aria-label="Vybrat režim hry" aria-haspopup="dialog" aria-controls="modePicker" aria-expanded="false" disabled>7M HODY ▾</button><button id="difficultyToggle" type="button" aria-label="Obtížnost: střední" aria-haspopup="dialog" aria-controls="difficultyPicker" aria-expanded="false" disabled>STŘEDNÍ ▾</button><button id="turn" disabled>OTOČIT HRÁČE</button><button id="positionButton" type="button" hidden disabled>MÍSTO HODU</button><button id="fullscreenToggle" type="button" aria-pressed="false" title="Celá obrazovka" disabled>CELÁ OBRAZOVKA</button></div>
   <div id="fullscreenNotice" role="status" hidden></div>
   <div id="credit">Model Athletic Man a sportovní animace: vinish.dev · CC BY 4.0. Model postavy se načítá z našeho webu; animace je zatím samostatný soubor. Technický test, ne hotová herní animace.</div>
 </section>
@@ -286,6 +295,11 @@ body[data-mode]:not([data-mode="keeper"]) #powerRow{justify-content:flex-end}
  <button class="modeCard" type="button" data-role="keeper" aria-pressed="false"><span class="modeCourt keeper" aria-hidden="true"><i class="modeDot"></i></span><span><strong>Brankář</strong><small>Chytej střely soupeře.</small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
  <button class="modeCard" type="button" data-role="free" aria-pressed="false"><span class="modeCourt free" aria-hidden="true"><i class="modeDot"></i></span><span><strong>Volná střelba</strong><small>Vyber si vlastní místo hodu.</small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
  </div><button id="modeCancel" type="button">ZPĚT DO HRY</button></dialog>
+<dialog id="difficultyPicker" aria-labelledby="difficultyTitle"><h2 id="difficultyTitle">Vyber obtížnost</h2><p id="difficultyNotice"></p><div id="difficultyCards">
+  <button class="modeCard" type="button" data-level="easy" aria-pressed="false"><span class="difficultyGraphic easy" aria-hidden="true"><i></i><i></i><i></i></span><span><strong>Lehká</strong><small></small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
+  <button class="modeCard" type="button" data-level="medium" aria-pressed="true"><span class="difficultyGraphic medium" aria-hidden="true"><i></i><i></i><i></i></span><span><strong>Střední</strong><small></small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
+  <button class="modeCard" type="button" data-level="hard" aria-pressed="false"><span class="difficultyGraphic hard" aria-hidden="true"><i></i><i></i><i></i></span><span><strong>Těžká</strong><small></small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
+ </div><button id="difficultyCancel" type="button">ZPĚT DO HRY</button></dialog>
 <dialog id="shotPicker" aria-labelledby="shotTitle"><h2 id="shotTitle">Vyber typ střely</h2><div id="shotCards">
  <button class="modeCard" type="button" data-shot="normal" aria-pressed="true"><span class="modeCourt shotGraphic normal" aria-hidden="true"><i class="shotTrail"></i><i class="modeDot"></i></span><span><strong>Klasická střela</strong><small>Přímý rychlý hod.</small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
  <button class="modeCard" type="button" data-shot="spinLeft" aria-pressed="false"><span class="modeCourt shotGraphic spinLeft" aria-hidden="true"><i class="shotTrail"></i><i class="shotBounce"></i><i class="modeDot"></i></span><span><strong>Točená vlevo</strong><small>Rotace a odraz vlevo.</small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
@@ -337,6 +351,7 @@ body[data-mode]:not([data-mode="keeper"]) #powerRow{justify-content:flex-end}
    </ol></section>
    <section class="helpCard"><h3>Ovládání a výsledky</h3><ul>
     <li><strong>NOVÁ SÉRIE</strong> vynuluje aktuální sérii.</li>
+    <li><strong>OBTÍŽNOST</strong> (tlačítko LEHKÁ, STŘEDNÍ nebo TĚŽKÁ v horní liště) mění schopnosti soupeře v každém režimu samostatně. Zvol ji před začátkem nebo po dokončení série. Volba se ukládá.</li>
     <li><strong>CELÁ OBRAZOVKA</strong> rozšíří herní pohled; stejným tlačítkem se vrátíš zpět.</li>
     <li><strong>ZVUK</strong> zapíná nebo vypíná ozvučení.</li>
     <li><strong>OTOČIT HRÁČE</strong> změní pohled u sedmimetrových hodů; pro hod musí hráč mířit k bráně.</li>
@@ -1080,6 +1095,31 @@ const seriesLength=5;let roundResults=[],resultShownAt=0,gesture=null,shotDestin
  const requestedRole=new URLSearchParams(location.search).get('mode');
  let gameRole=['shooter','keeper','free'].includes(requestedRole)?requestedRole:'shooter';
  const roleRounds={shooter:[],keeper:[],free:[]};
+ const difficultyNames={easy:'LEHKÁ',medium:'STŘEDNÍ',hard:'TĚŽKÁ'};
+ const difficultyProfiles={
+   easy:{delay:.155,sideDelay:.055,drive:.34,reach:.76,errorX:.34,errorY:.22,lowPower:30,highPower:44,spin:0,lob:0,miss:.17,weights:[1,3,1,2,6,2,1,3,1]},
+   medium:{delay:.080,sideDelay:.025,drive:.225,reach:1,errorX:0,errorY:0,lowPower:43,highPower:63,spin:.12,lob:.05,miss:.12,weights:[1,1,1,1,1,1,1,1,1]},
+   hard:{delay:.025,sideDelay:.012,drive:.135,reach:1.08,errorX:0,errorY:0,lowPower:74,highPower:96,spin:.23,lob:.09,miss:.025,weights:[4,1,4,2,1,2,4,1,4]}
+ };
+ const roleDifficulty={shooter:'medium',keeper:'medium',free:'medium'};
+ try{const saved=JSON.parse(localStorage.getItem('handball-difficulty-v1')||'{}');
+   for(const role of Object.keys(roleDifficulty))if(Object.hasOwn(difficultyProfiles,saved?.[role]))roleDifficulty[role]=saved[role];
+ }catch(e){}
+ const currentDifficulty=()=>difficultyProfiles[roleDifficulty[gameRole]];
+ let keeperAimBiasX=0,keeperAimBiasY=0;
+ function chooseCpuPlan(level,last,rng=Math.random){
+   const profile=difficultyProfiles[level];
+   const weights=profile.weights.map((w,i)=>i===last?0:w);
+   let draw=rng()*weights.reduce((a,b)=>a+b,0),zone=0;
+   for(let i=0;i<weights.length;i++){if(weights[i]&&draw<weights[i]){zone=i;break;}draw-=weights[i];}
+   const col=zone%3-1,row=Math.floor(zone/3);
+   let x=col*(1.12+rng()*.13)+(rng()-.5)*.12,y=keeperHeights[row]+(rng()-.5)*.10;
+   const rare=rng();
+   if(rare<profile.miss*.625)x=(rng()<.5?-1:1)*(1.60+rng()*.27);
+   else if(rare<profile.miss)y=1.94+rng()*.13;
+   const style=rng(),type=style<profile.spin?(rng()<.5?'spinLeft':'spinRight'):style<profile.spin+profile.lob?'lob':'normal';
+   return {zone,x,y,type,power:profile.lowPower+rng()*(profile.highPower-profile.lowPower)};
+ }
  const freePosition=new THREE.Vector2(0,2.8);
  const freeCourtPad=.65,freeAreaRadius=5.12,freeNearGoal=-6.2,freeFarGoal=33.8;
  let penaltyCenter=null,penaltyRoot=null,penaltyYaw=0,penaltyTurned=false;
@@ -1095,6 +1135,7 @@ const newSeriesButton=document.querySelector('#newSeries'),turnButton=document.q
  const modeNames={shooter:'7M HODY',keeper:'BRANKÁŘ',free:'VOLNÁ STŘELBA'};
  const powerSetting=document.querySelector('#powerSetting'),powerRange=document.querySelector('#powerRange'),powerValue=document.querySelector('#powerValue'),shotTypeControl=document.querySelector('#shotType');
  const shotPicker=document.querySelector('#shotPicker'),shotCards=[...shotPicker.querySelectorAll('.modeCard')],shotCancel=document.querySelector('#shotCancel');
+ const difficultyToggle=document.querySelector('#difficultyToggle'),difficultyPicker=document.querySelector('#difficultyPicker'),difficultyCards=[...difficultyPicker.querySelectorAll('.modeCard')],difficultyNotice=document.querySelector('#difficultyNotice');
  const fullscreenToggle=document.querySelector('#fullscreenToggle'),fullscreenNotice=document.querySelector('#fullscreenNotice');
  const helpDialog=document.querySelector('#helpDialog'),helpToggle=document.querySelector('#helpToggle');
  const freeShotDock=document.querySelector('#freeShotDock'),jumpButton=document.querySelector('#jumpButton'),goalAimPad=document.querySelector('#goalAimPad'),aimNet=goalAimPad.querySelector('.aimNet');
@@ -1589,7 +1630,8 @@ function syncKeeperControls(){
   modeToggle.disabled=!ready||!!activeShot||portraitMode!==0;
   helpToggle.disabled=!!activeShot;
   modeToggle.textContent=modeNames[gameRole]+' ▾';
-  modeCards.forEach(card=>{card.setAttribute('aria-pressed',String(card.dataset.role===gameRole));card.disabled=card.dataset.role==='keeper'&&!goalkeeper;});
+  syncDifficultyPicker();
+   modeCards.forEach(card=>{card.setAttribute('aria-pressed',String(card.dataset.role===gameRole));card.disabled=card.dataset.role==='keeper'&&!goalkeeper;});
   powerSetting.hidden=manual;powerFeedback.hidden=!manual;
   freeShotDock.hidden=!(gameRole==='free'||(!manual&&orbit.enabled))||portraitMode!==0;
    jumpButton.hidden=gameRole!=='free';
@@ -1631,7 +1673,7 @@ function syncKeeperControls(){
   }
   framePenaltyCamera();
  }
- function canStartShot(){return portraitMode===0&&!helpDialog.open&&!shotPicker.open&&canThrow()&&!activeShot&&roundResults.length<seriesLength;}
+ function canStartShot(){return portraitMode===0&&!helpDialog.open&&!shotPicker.open&&!difficultyPicker.open&&canThrow()&&!activeShot&&roundResults.length<seriesLength;}
 function classifyAim(p){
  const x=Math.abs(p.x),y=p.y;
  if(x<=1.44-ballRadius&&y>=ballRadius&&y<=1.94-ballRadius)return 'goal';
@@ -1639,7 +1681,7 @@ function classifyAim(p){
     (Math.abs(y-2)<=.06+ballRadius&&x<=1.56+ballRadius))return 'post';
  return 'miss';
 }
-function startSwipeShot(rawPoint,power,cpu=false,aimPad=false){
+function startSwipeShot(rawPoint,power,cpu=false,aimPad=false,cpuType="normal"){
  if(!canStartShot()||!mixer||(gameRole==='keeper')!==cpu)return;
  const useJump=gameRole==='free'&&!cpu&&jumpArmed;
  unlockSportAudio();
@@ -1650,7 +1692,10 @@ function startSwipeShot(rawPoint,power,cpu=false,aimPad=false){
  sportSound('whistle',.70,0);
  shotPower=THREE.MathUtils.clamp(Math.round(power),30,100);
  shotSpeed=THREE.MathUtils.lerp(12,27,(shotPower-30)/70);
- activeShotType=cpu?'normal':selectedShotType;
+ activeShotType=cpu?(Object.hasOwn(shotTypeNames,cpuType)?cpuType:'normal'):selectedShotType;
+  const profile=currentDifficulty();
+  keeperAimBiasX=cpu?0:(Math.random()*2-1)*profile.errorX;
+  keeperAimBiasY=cpu?0:(Math.random()*2-1)*profile.errorY;
  if(isSpin())shotSpeed*=.76;
  shotDestination=classifyAim(rawPoint);
  // Mimo bránu se záměrně nestahuje na platný cíl. Pouze omez
@@ -1670,14 +1715,9 @@ function startSwipeShot(rawPoint,power,cpu=false,aimPad=false){
 // Počítač vybírá směr předem, nezávisle na hráčově zákroku.
  function startCpuShot(){
   if(gameRole!=='keeper'||!goalkeeper||!canStartShot())return;
-  const rng=Math.random;
-  let zone;do{zone=Math.floor(rng()*9);}while(zone===cpuLastZone);
-  cpuLastZone=zone;const col=zone%3-1,row=Math.floor(zone/3);
-  const x=col*(1.12+rng()*.13)+(rng()-.5)*.12,y=keeperHeights[row]+(rng()-.5)*.10;
-  const rare=rng(),target=new THREE.Vector3(x,y,-6.2);
-  if(rare<.075){target.x=(rng()<.5?-1:1)*(1.60+rng()*.27);}
-  else if(rare<.12){target.y=1.94+rng()*.13;}
-  startSwipeShot(target,35+rng()*24,true);
+  const plan=chooseCpuPlan(roleDifficulty.keeper,cpuLastZone);
+   cpuLastZone=plan.zone;
+   startSwipeShot(new THREE.Vector3(plan.x,plan.y,-6.2),plan.power,true,false,plan.type);
  }
  function chooseKeeperSave(screenX,screenY){
   if(gameRole!=='keeper'||!activeShot||manualSave||shotOutcome||portraitMode!==0)return false;
@@ -1707,6 +1747,36 @@ function startSwipeShot(rawPoint,power,cpu=false,aimPad=false){
  modePicker.addEventListener('close',()=>modeToggle.setAttribute('aria-expanded','false'));
  modeCancel.addEventListener('click',()=>modePicker.close());
  modeCards.forEach(card=>card.addEventListener('click',()=>switchGameMode(card.dataset.role)));
+ function difficultyAvailable(){return roundResults.length===0||roundResults.length>=seriesLength;}
+ function syncDifficultyPicker(){
+   const selected=roleDifficulty[gameRole],available=difficultyAvailable();
+   difficultyToggle.disabled=!ready||!!activeShot||portraitMode!==0;
+   difficultyToggle.dataset.level=selected;
+   difficultyToggle.textContent=difficultyNames[selected]+' ▾';
+   difficultyToggle.setAttribute('aria-label','Obtížnost: '+difficultyNames[selected].toLocaleLowerCase('cs'));
+   difficultyToggle.title='Změnit obtížnost';
+   difficultyNotice.textContent=available?'Obtížnost pro režim '+modeNames[gameRole].toLocaleLowerCase('cs')+'. Volba se uloží.':'Dokonči sérii nebo stiskni NOVÁ SÉRIE, potom můžeš obtížnost změnit.';
+   const descriptions=gameRole==='keeper'?{easy:'Pomalejší, častěji středové střely.',medium:'Různé směry a typy střel.',hard:'Rychlé střely do rohů, točené hody a přehozy.'}:{easy:'Brankář reaguje pomaleji a méně přesně.',medium:'Vyvážená rychlost a přesnost brankáře.',hard:'Velmi rychlé a přesné zákroky brankáře.'};
+   difficultyCards.forEach(card=>{
+     card.disabled=!available;card.setAttribute('aria-pressed',String(card.dataset.level===selected));
+     card.querySelector('small').textContent=descriptions[card.dataset.level];
+   });
+ }
+ difficultyToggle.addEventListener('click',()=>{
+   if(difficultyToggle.disabled||difficultyPicker.open||modePicker.open||positionPicker.open||shotPicker.open||helpDialog.open)return;
+   gesture=null;hideTrace();orbit.pointers.clear();syncDifficultyPicker();difficultyPicker.showModal();difficultyToggle.setAttribute('aria-expanded','true');
+ });
+ difficultyPicker.addEventListener('close',()=>difficultyToggle.setAttribute('aria-expanded','false'));
+ document.querySelector('#difficultyCancel').addEventListener('click',()=>difficultyPicker.close());
+ difficultyCards.forEach(card=>card.addEventListener('click',()=>{
+   const level=card.dataset.level;
+   if(!difficultyPicker.open||activeShot||!difficultyAvailable()||!Object.hasOwn(difficultyProfiles,level))return;
+   if(roleDifficulty[gameRole]===level){difficultyPicker.close();return;}
+   roleDifficulty[gameRole]=level;
+   try{localStorage.setItem('handball-difficulty-v1',JSON.stringify(roleDifficulty));}catch(e){}
+   difficultyPicker.close();
+   roundResults=[];roleRounds[gameRole]=[];cpuLastZone=-1;resultShownAt=0;jumpArmed=false;resetThrow();refreshShotControl();
+ }));
  function syncShotPicker(){
    shotTypeControl.textContent=shotTypeNames[selectedShotType]+' ▾';
    shotTypeControl.setAttribute('aria-label','Vybrat typ střely: '+shotTypeNames[selectedShotType].toLocaleLowerCase('cs'));
@@ -1803,7 +1873,7 @@ function hideTrace(){swipeTrace.hidden=true;swipeTrace.style.display='none';}
    if(orbit.enabled){orbit.yaw=.55;orbit.pitch=.20;orbit.radius=4.8;}
    if(activeShot){syncKeeperControls();framePenaltyCamera();}else refreshShotControl();
  });
- function orbitTouchAllowed(){return orbit.enabled&&gameRole!=='keeper'&&!portraitMode&&!helpDialog.open&&!modePicker.open&&!positionPicker.open&&!shotPicker.open;}
+ function orbitTouchAllowed(){return orbit.enabled&&gameRole!=='keeper'&&!portraitMode&&!helpDialog.open&&!modePicker.open&&!positionPicker.open&&!shotPicker.open&&!difficultyPicker.open;}
  function orbitPinchDistance(){
    const [a,b]=orbit.pointers.values();return a&&b?Math.hypot(a.x-b.x,a.y-b.y):0;
  }
@@ -1893,7 +1963,7 @@ renderer.domElement.addEventListener('lostpointercapture',event=>{
 });
 // Klávesnice: šipky / diagonály na numerické klávesnici, Enter spouští střelu.
  document.addEventListener('keydown',event=>{
-  if(gameRole!=='keeper'||helpDialog.open||modePicker.open||positionPicker.open||shotPicker.open||portraitMode||event.repeat||/^(INPUT|A|TEXTAREA)$/.test(event.target?.tagName||''))return;
+  if(gameRole!=='keeper'||helpDialog.open||modePicker.open||positionPicker.open||shotPicker.open||difficultyPicker.open||portraitMode||event.repeat||/^(INPUT|A|TEXTAREA)$/.test(event.target?.tagName||''))return;
   const key=event.key;
   if(key==='Enter'||key===' '){if(!activeShot&&event.target?.tagName!=='BUTTON'){event.preventDefault();startCpuShot();}return;}
   const dirs={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1],'7':[-1,1],'8':[0,1],'9':[1,1],'4':[-1,0],'5':[0,0],'6':[1,0],'1':[-1,-1],'2':[0,-1],'3':[1,-1]};
@@ -2979,6 +3049,8 @@ function createGoalkeeper(source,sourceCenter){
      const manual=gameRole==='keeper';
       // Manuální zákrok se řídí výhradně zvoleným směrem, ne cílem počítače.
       const prediction=manual?(manualSave?.target||null):predictKeeperBall();
+       const profile=currentDifficulty();
+       if(!manual&&prediction&&profile.errorX){prediction.x+=keeperAimBiasX;prediction.y=THREE.MathUtils.clamp(prediction.y+keeperAimBiasY,.14,2.1);}
      const catching=shotOutcome==='caught';
      const px=prediction?prediction.x:0,py=prediction?prediction.y:1.26;
      const shotSide=px<0?-1:1;
@@ -2987,9 +3059,9 @@ function createGoalkeeper(source,sourceCenter){
      const low=1-THREE.MathUtils.smoothstep(py,.43,.85);
      const high=THREE.MathUtils.smoothstep(py,1.28,1.72);
      const middle=Math.max(0,1-low-high);
-     const delay=.080+.025*lateral;
+     const delay=profile.delay+profile.sideDelay*lateral;
      const age=manual?(manualSave?Math.max(0,time-manualSave.time):0):(flightElapsed==null?0:Math.max(0,flightElapsed-delay));
-     const drive=!prediction||(!manual&&flightElapsed==null)?0:THREE.MathUtils.smoothstep(age,0,manual?.165:.225);
+     const drive=!prediction||(!manual&&flightElapsed==null)?0:THREE.MathUtils.smoothstep(age,0,manual?.165:profile.drive);
      const recovery=flightElapsed==null?0:THREE.MathUtils.smoothstep(flightElapsed,flightDuration+.085,flightDuration+.57);
      const hold=catching?THREE.MathUtils.smoothstep(time,savedSceneTime,savedSceneTime+.31):0;
      if(!catching)latestReach=drive*(1-recovery);
@@ -2998,14 +3070,14 @@ function createGoalkeeper(source,sourceCenter){
      const gap=gapProfile(prediction,!manual);
      const gapGuard=THREE.MathUtils.smoothstep(gap,.15,.65);
      // Stažení nohou je kratší a rychlejší než výpad do rohu.
-     const gapClose=catching?0:gapGuard*THREE.MathUtils.smoothstep(age,0,.135)*(1-recovery);
+     const gapClose=catching?0:gapGuard*THREE.MathUtils.smoothstep(age,0,.135*(manual?1:profile.drive/.225))*(1-recovery);
      // Lehké předpětí kolen už při nápřahu střelce, nikoli odhad cíle.
      const preload=activeShot&&flightElapsed==null?THREE.MathUtils.smoothstep(activeShot.time,.40,.83):0;
      // Opačná noha se opře o podlahu: krátký tlak před výpadem do strany.
      const push=prediction&&!catching&&age>0&&age<.13?Math.sin(Math.PI*age/.13)*(1-recovery):0;
      const calm=1-bodyReach;
      const sway=(Math.sin(time*1.83)*.014+Math.sin(time*3.1+.8)*.005)*calm;
-     const shift=THREE.MathUtils.clamp(px,manual?-.60:-.49,manual?.60:.49)*bodyReach-shotSide*.045*lateral*push;
+     const shift=THREE.MathUtils.clamp(px,manual?-.60:-.49*profile.reach,manual?.60:.49*profile.reach)*bodyReach-shotSide*.045*lateral*push;
      rig.position.copy(base).addScaledVector(right,sway);rig.position.x+=shift;
      rig.position.y-=.13+.008*(1+Math.sin(time*2.1))*calm+.044*preload+.027*push;
      // Nízký výpad výrazně pokrčí opěrnou nohu. Vysoký má naopak
@@ -3025,7 +3097,7 @@ function createGoalkeeper(source,sourceCenter){
        const footTarget=feet[side].position.clone();
        // V dolním rohu noha klouže po nízké dráze a zatíží se.
        // U střely k boku se vedoucí noha zvedá, druhá zůstává oporou.
-       const step=THREE.MathUtils.clamp(px,manual?-.80:-.69,manual?.80:.69)*bodyReach;
+       const step=THREE.MathUtils.clamp(px,manual?-.80:-.69*profile.reach,manual?.80:.69*profile.reach)*bodyReach;
        if(leading){
          footTarget.x+=step*(.80+.20*low);
          // Výkrok do rohu jde obloukem: nadzvednutí, došlap, návrat.
@@ -3037,7 +3109,7 @@ function createGoalkeeper(source,sourceCenter){
        // Druhá noha je opěrná a při zákroku se neposouvá po podlaze.
        // Obě chodidla zůstanou nízko, zavřou mezeru a mírně se
        // vystřídají vpředu, aby se navzájem nepřekrývala.
-       const closeStep=catching?0:gapGuard*THREE.MathUtils.smoothstep(age,side==='Right'?0:.026,side==='Right'?.115:.145)*(1-recovery);
+       const closeStep=catching?0:gapGuard*THREE.MathUtils.smoothstep(age,(side==='Right'?0:.026)*(manual?1:profile.drive/.225),(side==='Right'?.115:.145)*(manual?1:profile.drive/.225))*(1-recovery);
        footTarget.x=THREE.MathUtils.lerp(footTarget.x,worldSide*.065,closeStep);
        footTarget.y=THREE.MathUtils.lerp(footTarget.y,feet[side].position.y,closeStep)+.021*Math.sin(Math.PI*closeStep);
        footTarget.z=THREE.MathUtils.lerp(footTarget.z,feet[side].position.z+(side==='Right'?.10:.025),closeStep);
