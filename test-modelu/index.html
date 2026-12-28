@@ -951,6 +951,73 @@ function sleevePrint(withCrest){
  }
  draw({});if(withCrest)loadPrintAssets(['sleeve'],draw);return tex;
 }
+function sportShoeAtlas(keeper){
+ const {g,tex}=makePrintCanvas(512,512);
+ const main=keeper?'#29313a':'#e9edf0',panel=keeper?'#1a222b':'#183e7a';
+ const accent=keeper?'#a6d83f':'#1769bd',lace=keeper?'#c9d3dc':'#f9fcff';
+ const mid=keeper?'#b8c2c6':'#f1f0eb',gum=keeper?'#9d784b':'#b99a67';
+ // Levá polovina: pohled shora (špička nahoře, pata dole).
+ g.fillStyle=main;g.fillRect(0,0,256,512);
+ for(let y=8;y<508;y+=7)for(let x=6;x<256;x+=7){
+   g.fillStyle=(x+y)%3?'rgba(26,35,46,.13)':'rgba(255,255,255,.15)';
+   g.beginPath();g.ellipse(x,y,1.3,1.9,0,0,Math.PI*2);g.fill();
+ }
+ g.fillStyle=panel;
+ for(const mirror of [false,true]){
+   g.save();if(mirror){g.translate(256,0);g.scale(-1,1);}
+   g.beginPath();g.moveTo(0,0);g.lineTo(42,0);g.quadraticCurveTo(55,57,79,80);g.lineTo(89,159);
+   g.lineTo(65,345);g.lineTo(77,470);g.lineTo(0,512);g.closePath();g.fill();
+   g.strokeStyle=accent;g.lineWidth=7;g.beginPath();g.moveTo(42,13);g.quadraticCurveTo(50,66,79,96);g.lineTo(65,343);g.lineTo(78,474);g.stroke();g.restore();
+ }
+ // Odolná špička a zesílená pata s poutkem.
+ g.fillStyle=accent;g.beginPath();g.moveTo(0,0);g.lineTo(256,0);g.lineTo(256,53);g.quadraticCurveTo(128,12,0,53);g.closePath();g.fill();
+ g.fillStyle=panel;g.fillRect(0,446,256,66);g.fillStyle=accent;g.fillRect(111,458,34,54);
+ g.strokeStyle='rgba(255,255,255,.32)';g.lineWidth=2;g.beginPath();g.moveTo(0,449);g.quadraticCurveTo(128,431,256,449);g.stroke();
+ // Jazyk, oka a šněrování ve skutečném místě nártu.
+ g.fillStyle=keeper?'#202934':'#477ba7';g.beginPath();g.moveTo(93,143);g.lineTo(163,143);g.lineTo(188,356);g.lineTo(68,356);g.closePath();g.fill();
+ for(let i=0;i<6;i++){
+   const y=159+i*31,off=38+i*2.7;
+   for(const side of [-1,1]){g.fillStyle='#192532';g.beginPath();g.arc(128+side*off,y,6,0,Math.PI*2);g.fill();g.strokeStyle=accent;g.lineWidth=2;g.stroke();}
+   if(i<5){
+     g.strokeStyle='rgba(0,0,0,.32)';g.lineWidth=8;g.beginPath();g.moveTo(128-off,y+2);g.lineTo(128+off+2.7,y+33);g.moveTo(128+off,y+2);g.lineTo(128-off-2.7,y+33);g.stroke();
+     g.strokeStyle=lace;g.lineWidth=5;g.lineCap='round';g.beginPath();g.moveTo(128-off,y);g.lineTo(128+off+2.7,y+31);g.moveTo(128+off,y);g.lineTo(128-off-2.7,y+31);g.stroke();
+   }
+ }
+ g.strokeStyle=lace;g.lineWidth=5;g.beginPath();g.moveTo(128,322);g.bezierCurveTo(75,287,73,345,128,322);g.bezierCurveTo(183,287,183,345,128,322);g.lineTo(145,359);g.moveTo(128,322);g.lineTo(112,357);g.stroke();
+ // Pravá polovina: bočnice, podešev z nebarvící gumy a pěnová mezipodešev.
+ g.save();g.translate(256,0);
+ g.fillStyle=main;g.fillRect(0,0,256,512);
+ for(let y=4;y<380;y+=11)for(let x=4;x<254;x+=8){g.fillStyle='rgba(30,40,52,.09)';g.fillRect(x,y,2,4);}
+ g.fillStyle=panel;g.beginPath();g.moveTo(0,0);g.lineTo(57,0);g.lineTo(83,188);g.lineTo(189,117);g.lineTo(256,178);g.lineTo(256,326);g.lineTo(176,264);g.lineTo(70,314);g.lineTo(0,280);g.closePath();g.fill();
+ g.fillStyle=accent;g.beginPath();g.moveTo(12,190);g.lineTo(49,190);g.lineTo(103,254);g.lineTo(182,185);g.lineTo(216,204);g.lineTo(110,309);g.lineTo(72,297);g.closePath();g.fill();
+ g.fillStyle=mid;g.fillRect(0,348,256,105);g.fillStyle=accent;g.fillRect(0,350,55,18);
+ g.fillStyle='rgba(45,58,66,.18)';for(let x=0;x<256;x+=20){g.beginPath();g.moveTo(x,402);g.lineTo(x+9,421);g.lineTo(x+16,402);g.closePath();g.fill();}
+ g.fillStyle=gum;g.fillRect(0,453,256,59);g.strokeStyle='rgba(66,46,24,.35)';g.lineWidth=3;
+ for(let x=-15;x<270;x+=19){g.beginPath();g.moveTo(x,456);g.lineTo(x+10,476);g.lineTo(x,503);g.stroke();}
+ g.restore();tex.needsUpdate=true;return tex;
+}
+function shoeFootFrame(joints,side,local){
+ const center=local(joints[side+'Foot'].getWorldPosition(new THREE.Vector3()));
+ const toe=Object.values(joints).find(b=>['ToeBase','Toe','Toes'].some(n=>b.name.toLowerCase()===(side+n).toLowerCase()));
+ const dir=toe?local(toe.getWorldPosition(new THREE.Vector3())).sub(center):new THREE.Vector3(0,0,1);
+ dir.y=0;if(dir.lengthSq()<.0001)dir.set(0,0,1);dir.normalize();
+ return {center,dir,loX:Infinity,hiX:-Infinity,loZ:Infinity,hiZ:-Infinity,loY:Infinity,hiY:-Infinity};
+}
+function sampleShoe(p,frames){
+ const f=frames.reduce((a,b)=>Math.abs(p.x-a.center.x)<=Math.abs(p.x-b.center.x)?a:b);
+ const dx=p.x-f.center.x,dz=p.z-f.center.z;
+ if(p.y>f.center.y+.022||p.y<f.center.y-.22||Math.abs(dx)>.16||Math.abs(dz)>.34)return;
+ const x=dx*f.dir.z-dz*f.dir.x,z=dx*f.dir.x+dz*f.dir.z;
+ f.loX=Math.min(f.loX,x);f.hiX=Math.max(f.hiX,x);f.loZ=Math.min(f.loZ,z);f.hiZ=Math.max(f.hiZ,z);
+ f.loY=Math.min(f.loY,p.y);f.hiY=Math.max(f.hiY,p.y);
+}
+function shoeMeasuredBounds(f){
+ const valid=Number.isFinite(f.loX)&&f.hiX-f.loX>.025&&f.hiZ-f.loZ>.065;
+ return valid?new THREE.Vector4(f.loX-.003,f.hiX+.003,f.loZ-.004,f.hiZ+.004):new THREE.Vector4(-.045,.045,-.065,.16);
+}
+function shoeMeasuredHeight(f){
+ return new THREE.Vector2(Number.isFinite(f.loY)?f.loY:f.center.y-.082,f.center.y+.019);
+}
 function dressRig(rig,joints,keeper){
  const names=['Hips','RightArm','LeftArm','RightForeArm','LeftForeArm','RightHand','LeftHand','RightFoot','LeftFoot'];
  if(names.some(n=>!joints[n]))return;
@@ -963,6 +1030,8 @@ function dressRig(rig,joints,keeper){
  const armR=local(pos('RightArm')),armL=local(pos('LeftArm')),elbowR=local(pos('RightForeArm')),elbowL=local(pos('LeftForeArm'));
  const handR=local(pos('RightHand')),handL=local(pos('LeftHand'));
  const footY=(local(pos('RightFoot')).y+local(pos('LeftFoot')).y)/2;
+ const shoeFrames=[shoeFootFrame(joints,'Right',local),shoeFootFrame(joints,'Left',local)];
+ const shoeAtlas=sportShoeAtlas(keeper);
  const upperY=(armR.y+armL.y)/2+.11;
  const neckY=joints.Neck?local(pos('Neck')).y:upperY;
  const hem=-.085,top=Math.max(upperY,neckY-.02),halfWidth=(Math.abs(armR.x-armL.x)/2)+.07;
@@ -973,6 +1042,10 @@ function dressRig(rig,joints,keeper){
    kitFront:{value:frontPrint},kitBack:{value:backPrint},kitSleeveR:{value:sleeveR},kitSleeveL:{value:sleeveL},kitArmR:{value:armR},kitArmL:{value:armL},
    kitElbowR:{value:elbowR},kitElbowL:{value:elbowL},kitHandR:{value:handR},kitHandL:{value:handL},
    kitShape:{value:new THREE.Vector4(hem,top,halfWidth,chestZ)},kitFoot:{value:footY},
+   kitShoeAtlas:{value:shoeAtlas},kitShoeFrameR:{value:new THREE.Vector4(shoeFrames[0].center.x,shoeFrames[0].center.z,shoeFrames[0].dir.x,shoeFrames[0].dir.z)},
+   kitShoeFrameL:{value:new THREE.Vector4(shoeFrames[1].center.x,shoeFrames[1].center.z,shoeFrames[1].dir.x,shoeFrames[1].dir.z)},
+   kitShoeBoundsR:{value:shoeMeasuredBounds(shoeFrames[0])},kitShoeBoundsL:{value:shoeMeasuredBounds(shoeFrames[1])},
+   kitShoeHeightR:{value:shoeMeasuredHeight(shoeFrames[0])},kitShoeHeightL:{value:shoeMeasuredHeight(shoeFrames[1])},
    kitKeeper:{value:keeper?1:0},kitBlue:{value:new THREE.Color(keeper?0xaccd42:0x0753b7)},
    kitShorts:{value:new THREE.Color(keeper?0x263542:0x151619)},kitWhite:{value:new THREE.Color(0xf0f2f3)},
    kitDark:{value:new THREE.Color(0x243b52)}
@@ -983,7 +1056,7 @@ function dressRig(rig,joints,keeper){
    let ymin=Infinity,ymax=-Infinity;
    for(let i=0;i<count;i++){
      mesh.getVertexPosition(i,scratch).applyMatrix4(mesh.matrixWorld);
-     const p=local(scratch);coords.set([p.x,p.y,p.z],i*3);ymin=Math.min(ymin,p.y);ymax=Math.max(ymax,p.y);
+     const p=local(scratch);sampleShoe(p,shoeFrames);coords.set([p.x,p.y,p.z],i*3);ymin=Math.min(ymin,p.y);ymax=Math.max(ymax,p.y);
    }
    if(ymin>top+.015||ymax<footY-.20)return;
    const geo=mesh.geometry.clone();geo.setAttribute('kitPosition',new THREE.BufferAttribute(coords,3));mesh.geometry=geo;
@@ -996,7 +1069,9 @@ function dressRig(rig,joints,keeper){
        shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvKitPosition=kitPosition;');
        shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
          varying vec3 vKitPosition;
-         uniform sampler2D kitFront,kitBack,kitSleeveR,kitSleeveL;
+         uniform sampler2D kitFront,kitBack,kitSleeveR,kitSleeveL,kitShoeAtlas;
+         uniform vec4 kitShoeFrameR,kitShoeFrameL,kitShoeBoundsR,kitShoeBoundsL;
+         uniform vec2 kitShoeHeightR,kitShoeHeightL;
          uniform vec3 kitArmR,kitArmL,kitElbowR,kitElbowL,kitHandR,kitHandL;
          uniform vec4 kitShape;
          uniform float kitFoot,kitKeeper;
@@ -1037,7 +1112,14 @@ function dressRig(rig,joints,keeper){
          float jersey=max(torso,sleeve);
          float shorts=step(mix(hem-.255,kitFoot+.035,kitKeeper),y)*step(y,hem)*step(xx,hw+.06);
          float socks=(1.0-kitKeeper)*step(kitFoot+.028,y)*step(y,kitFoot+.165)*step(xx,hw+.095);
-         float shoe=step(y,kitFoot+.019)*step(kitFoot-.17,y)*step(xx,hw+.12);
+         float isRight=step(abs(kp.x-kitShoeFrameR.x),abs(kp.x-kitShoeFrameL.x));
+         vec4 sf=mix(kitShoeFrameL,kitShoeFrameR,isRight),sb=mix(kitShoeBoundsL,kitShoeBoundsR,isRight);
+         vec2 sh=mix(kitShoeHeightL,kitShoeHeightR,isRight);
+         vec2 sd=kp.xz-sf.xy;
+         float sx=sd.x*sf.w-sd.y*sf.z,sz=dot(sd,sf.zw);
+         float su=clamp((sx-sb.x)/max(.001,sb.y-sb.x),0.0,1.0),sv=clamp((sz-sb.z)/max(.001,sb.w-sb.z),0.0,1.0);
+         float sy=clamp((y-sh.x)/max(.001,sh.y-sh.x),0.0,1.0);
+         float shoe=step(y,sh.y)*step(sh.x-.004,y)*step(sb.x-.014,sx)*step(sx,sb.y+.014)*step(sb.z-.012,sz)*step(sz,sb.w+.012);
          float u=clamp(.5+kp.x/(2.0*hw),0.0,1.0),v=clamp((y-hem)/max(top-hem,.01),0.0,1.0);
          vec3 front=texture2D(kitFront,vec2(1.0-u,v)).rgb;
          vec3 rear=texture2D(kitBack,vec2(u,v)).rgb;
@@ -1052,7 +1134,14 @@ function dressRig(rig,joints,keeper){
          float collarBand=step(top-.076,y)*step(xx,.105)*(1.0-collar);
          shirt=mix(shirt,kitBlue,(1.0-kitKeeper)*collarBand*torso);
          vec3 sock=mix(kitWhite,kitBlue,step(kitFoot+.141,y)*step(y,kitFoot+.154));
-         vec3 shoeColor=mix(kitDark,kitWhite,step(y,kitFoot-.054));
+         // Atlas sleduje deformovanou plochu boty během pohybu chodidla.
+         vec3 shoeTop=texture2D(kitShoeAtlas,vec2(.005+.49*su,sv)).rgb;
+         vec3 shoeSide=texture2D(kitShoeAtlas,vec2(.505+.49*sv,sy)).rgb;
+         float topBlend=smoothstep(.22,.58,sy)*(1.0-smoothstep(.26,.46,abs(su-.5)));
+         vec3 shoeColor=mix(shoeSide,shoeTop,topBlend);
+         float zig=step(.49,fract(sv*15.0+abs(su-.5)*8.0));
+         vec3 tread=mix(vec3(.32,.23,.13),vec3(.46,.35,.21),zig);
+         shoeColor=mix(shoeColor,tread,1.0-smoothstep(.025,.11,sy));
          float knit=1.0+.022*sin(kp.y*1900.0)*sin(kp.x*1700.0);
          diffuseColor.rgb=mix(diffuseColor.rgb,shoeColor,shoe);
          diffuseColor.rgb=mix(diffuseColor.rgb,sock*knit,socks);
@@ -1060,11 +1149,13 @@ function dressRig(rig,joints,keeper){
          diffuseColor.rgb=mix(diffuseColor.rgb,shirt*knit,jersey);
        `);
      };
-     mat.customProgramCacheKey=()=> 'cement-cloth-v2-'+(keeper?'keeper':'shooter');
+     mat.customProgramCacheKey=()=> 'cement-cloth-v3-'+(keeper?'keeper':'shooter');
      mat.needsUpdate=true;return mat;
    }
    mesh.material=Array.isArray(mesh.material)?mesh.material.map(patch):patch(mesh.material);
  });
+ uniforms.kitShoeBoundsR.value=shoeMeasuredBounds(shoeFrames[0]);uniforms.kitShoeBoundsL.value=shoeMeasuredBounds(shoeFrames[1]);
+ uniforms.kitShoeHeightR.value=shoeMeasuredHeight(shoeFrames[0]);uniforms.kitShoeHeightL.value=shoeMeasuredHeight(shoeFrames[1]);
 }
 function clonePlayerRig(source){
  const copy=source.clone(true),map=new Map();
