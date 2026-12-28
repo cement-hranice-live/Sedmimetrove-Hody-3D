@@ -1434,6 +1434,7 @@ function makeShooterStance(rig,joints){
  const r0=pos(joints.RightArm).sub(pos(joints.LeftArm));r0.y=0;r0.normalize();
  const f0=up.clone().cross(r0).normalize();
  const support={},legRest=new Map();
+ const idleTorso=new Map(['Spine1','Spine2','Neck','Head'].filter(n=>joints[n]).map(n=>[joints[n],joints[n].quaternion.clone()]));
  for(const side of sides){
    const foot=joints[side+'Foot'],sign=side==='Right'?1:-1;
    const point=pos(foot).sub(base).addScaledVector(r0,sign*.028).addScaledVector(f0,side==='Left'?.048:-.049);
@@ -1474,10 +1475,20 @@ function makeShooterStance(rig,joints){
    const drive=time==null?0:smooth(t,.61,.94)*(1-smooth(t,1.12,1.80));
    const brake=time==null?0:smooth(t,.94,1.15)*(1-smooth(t,1.25,1.78));
    const idle=time==null?.004*Math.sin(clock*1.65):0;
+   // Dýchání v klidu má vlastní absolutní základ, aby se rotace nehromadily.
+   if(time==null||t===0){
+     for(const [bone,rest] of idleTorso)bone.quaternion.copy(rest);
+     if(time==null){
+       const breathing=Math.sin(clock*2.15)*.009;
+       for(const bone of [joints.Spine1,joints.Spine2].filter(Boolean)){
+         bone.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),breathing));
+       }
+     }
+   }
    // Pravá zadní noha přijme zatížení, pak pánev přejde nad levou.
    const lateral=.029*load-.043*drive+idle;
    const forward=-.039*load+.066*drive+.017*brake;
-   const vertical=-.035-.036*load+.025*drive-.016*brake+idle*.55;
+   const vertical=-.035-.036*load+.019*drive-.021*brake+idle*.55;
    rig.position.copy(base).addScaledVector(right,lateral).addScaledVector(front,forward);
    rig.position.y+=vertical;
    for(const [bone,rest] of legRest)bone.quaternion.copy(rest);
@@ -1485,8 +1496,21 @@ function makeShooterStance(rig,joints){
    for(const side of sides){
      const sign=side==='Right'?1:-1,top=joints[side+'UpLeg'],mid=joints[side+'Leg'],end=joints[side+'Foot'];
      const footTarget=base.clone().add(support[side].offset.clone().applyQuaternion(q));
+     // Zadní pata se při odhodu lehce odlepí, špička zůstane oporou.
+     const heel=side==='Right'&&time!=null?.048*smooth(t,.69,.94)*(1-smooth(t,1.08,1.51)):0;
+     footTarget.y+=heel;footTarget.addScaledVector(front,heel*.16);
      solveLeg(top,mid,end,footTarget,front.clone().addScaledVector(right,sign*.09));
-     setWorld(end,q.clone().multiply(support[side].rotation));
+     const heelTurn=new THREE.Quaternion().setFromAxisAngle(right,-heel*5.2);
+     setWorld(end,heelTurn.multiply(q.clone().multiply(support[side].rotation)));
+   }
+   // Hlava zůstává zaměřená na bránu i při rotaci hrudníku.
+   if(time!=null&&target&&joints.Head){
+     const gaze=target.clone().sub(pos(joints.Head));
+     const focus=smooth(t,.15,.55)*(1-smooth(t,1.16,1.68));
+     const yaw=THREE.MathUtils.clamp(-Math.atan2(gaze.dot(right),gaze.dot(front)),-.24,.24)*focus;
+     const tilt=THREE.MathUtils.clamp(Math.atan2(gaze.y,Math.hypot(gaze.x,gaze.z)),-.19,.13)*focus;
+     const correction=new THREE.Quaternion().setFromAxisAngle(up,yaw).multiply(new THREE.Quaternion().setFromAxisAngle(right,tilt));
+     setWorld(joints.Head,correction.multiply(joints.Head.getWorldQuaternion(new THREE.Quaternion())));
    }
    // Mírné směrování vypouštějící paže k zamířenému rohu, nikoliv
    // náhlé přetočení zápěstí nebo přesun míče po vypuštění.
@@ -1567,7 +1591,7 @@ function createGoalkeeper(source,sourceCenter){
    function setWorld(bone,q){
      const parent=bone.parent.getWorldQuaternion(new THREE.Quaternion());
      bone.quaternion.copy(parent.invert().multiply(q)).normalize();
-     rig.updateMatrixWorld(true);
+     bone.updateWorldMatrix(true,true);
    }
    function aim(bone,child,targetDirection){
      const current=pos(child).sub(pos(bone)).normalize();
@@ -1633,7 +1657,7 @@ function createGoalkeeper(source,sourceCenter){
      const aimedBetween=ballTarget&&Math.abs(ballTarget.x)<.28&&ballTarget.y<.35?1:0;
      return Math.max(central*nearFloor,aimedBetween);
    }
-   let latestReach=0;
+   let latestReach=0,catchPose=null,returnFromCatch=null;
    function update(time,flightElapsed){
      for(const [bone,q] of rest)bone.quaternion.copy(q);
      const prediction=ballStart&&ballTarget?pointOnFlightAtZ(-5.18):null;
@@ -1645,10 +1669,10 @@ function createGoalkeeper(source,sourceCenter){
      const low=1-THREE.MathUtils.smoothstep(py,.43,.85);
      const high=THREE.MathUtils.smoothstep(py,1.28,1.72);
      const middle=Math.max(0,1-low-high);
-     const delay=.075+.022*lateral;
+     const delay=.080+.025*lateral;
      const age=flightElapsed==null?0:Math.max(0,flightElapsed-delay);
      const drive=flightElapsed==null||!prediction?0:THREE.MathUtils.smoothstep(age,0,.225);
-     const recovery=flightElapsed==null?0:THREE.MathUtils.smoothstep(flightElapsed,flightDuration+.075,flightDuration+.44);
+     const recovery=flightElapsed==null?0:THREE.MathUtils.smoothstep(flightElapsed,flightDuration+.085,flightDuration+.57);
      const hold=catching?THREE.MathUtils.smoothstep(time,savedSceneTime,savedSceneTime+.31):0;
      if(!catching)latestReach=drive*(1-recovery);
      const reach=catching?THREE.MathUtils.lerp(latestReach,1,hold):latestReach;
@@ -1661,17 +1685,18 @@ function createGoalkeeper(source,sourceCenter){
      const preload=activeShot&&flightElapsed==null?THREE.MathUtils.smoothstep(activeShot.time,.40,.83):0;
      // Opačná noha se opře o podlahu: krátký tlak před výpadem do strany.
      const push=prediction&&!catching&&age>0&&age<.13?Math.sin(Math.PI*age/.13)*(1-recovery):0;
-     const sway=Math.sin(time*2.15)*.024*(1-bodyReach);
+     const calm=1-bodyReach;
+     const sway=(Math.sin(time*1.83)*.014+Math.sin(time*3.1+.8)*.005)*calm;
      const shift=THREE.MathUtils.clamp(px,-.49,.49)*bodyReach-shotSide*.045*lateral*push;
      rig.position.copy(base).addScaledVector(right,sway);rig.position.x+=shift;
-     rig.position.y-=.13+.012*(1+Math.sin(time*2.8))+.035*preload+.025*push;
+     rig.position.y-=.13+.008*(1+Math.sin(time*2.1))*calm+.044*preload+.027*push;
      // Nízký výpad výrazně pokrčí opěrnou nohu. Vysoký má naopak
      // malé odlehčení odrazem, nikoli stejný dřep jako nízký.
      rig.position.y+=bodyReach*(.04*high-.18*low-.055*middle)-.035*gapClose;
      rig.updateMatrixWorld(true);
      const spine=joints.Spine1||joints.Spine2||joints.Spine;
      if(spine){
-       const forwardLean=new THREE.Quaternion().setFromAxisAngle(right,-(.075+.13*low*bodyReach+.045*middle*bodyReach));
+       const forwardLean=new THREE.Quaternion().setFromAxisAngle(right,-(.075+.13*low*bodyReach+.045*middle*bodyReach+.035*preload));
        const sideLean=new THREE.Quaternion().setFromAxisAngle(front,-shotSide*lateral*bodyReach*(.12+.25*low+.08*middle));
        setWorld(spine,sideLean.multiply(forwardLean).multiply(spine.getWorldQuaternion(new THREE.Quaternion())));
      }
@@ -1685,25 +1710,27 @@ function createGoalkeeper(source,sourceCenter){
        const step=THREE.MathUtils.clamp(px,-.69,.69)*bodyReach;
        if(leading){
          footTarget.x+=step*(.80+.20*low);
-         footTarget.y+=high*lateral*.065*Math.sin(Math.PI*bodyReach);
-         footTarget.y+=middle*lateral*.45*bodyReach;
+         // Výkrok do rohu jde obloukem: nadzvednutí, došlap, návrat.
+         const stepMotion=Math.sin(Math.PI*THREE.MathUtils.clamp(bodyReach,0,1));
+         footTarget.y+=lateral*(.052*low+.069*high)*stepMotion;
+         footTarget.y+=middle*lateral*.43*bodyReach;
          footTarget.z+=.14*low*bodyReach+.10*middle*lateral*bodyReach;
-       }else{
-         footTarget.x+=step*.22;
        }
+       // Druhá noha je opěrná a při zákroku se neposouvá po podlaze.
        // Obě chodidla zůstanou nízko, zavřou mezeru a mírně se
        // vystřídají vpředu, aby se navzájem nepřekrývala.
-       footTarget.x=THREE.MathUtils.lerp(footTarget.x,worldSide*.065,gapClose);
-       footTarget.y=THREE.MathUtils.lerp(footTarget.y,feet[side].position.y,gapClose);
-       footTarget.z=THREE.MathUtils.lerp(footTarget.z,feet[side].position.z+(side==='Right'?.10:.025),gapClose);
+       const closeStep=catching?0:gapGuard*THREE.MathUtils.smoothstep(age,side==='Right'?0:.026,side==='Right'?.115:.145)*(1-recovery);
+       footTarget.x=THREE.MathUtils.lerp(footTarget.x,worldSide*.065,closeStep);
+       footTarget.y=THREE.MathUtils.lerp(footTarget.y,feet[side].position.y,closeStep)+.021*Math.sin(Math.PI*closeStep);
+       footTarget.z=THREE.MathUtils.lerp(footTarget.z,feet[side].position.z+(side==='Right'?.10:.025),closeStep);
        const kneeHint=front.clone().addScaledVector(new THREE.Vector3(worldSide,0,0),(leading?.22*middle:0)-.16*gapClose);
        solveLimb(thigh,shin,foot,footTarget,kneeHint);
        const footTurn=new THREE.Quaternion().setFromAxisAngle(up,worldSide*.22*bodyReach*lateral*(leading?1:.35));
        setWorld(foot,footTurn.multiply(feet[side].rotation.clone()));
        const arm=joints[side+'Arm'],forearm=joints[side+'ForeArm'],hand=joints[side+'Hand'];
        const a=pos(arm).distanceTo(pos(forearm)),b=pos(forearm).distanceTo(pos(hand));
-       const upper=direction(sign*.87,.32+Math.sin(time*2.8+sign)*.023,.20);
-       const lower=direction(sign*.26,.90,.34);
+       const upper=direction(sign*.87,.30+Math.sin(time*2.1+sign)*.018+.045*preload,.23+.055*preload);
+       const lower=direction(sign*.26,.90,.34+.06*preload);
        const readyHand=pos(arm).addScaledVector(upper,a).addScaledVector(lower,b);
        const target=prediction?prediction.clone():new THREE.Vector3(0,1.25,-5.18);
        target.y=THREE.MathUtils.clamp(py+.065*low,.25,2.01);
@@ -1733,6 +1760,25 @@ function createGoalkeeper(source,sourceCenter){
        fingerGoal.lerp(saveFinger,armReach).normalize();
        openPalm(side,fingerGoal);
      }
+     // Brankář sleduje střelce a pak míč; hlava nereaguje stejnou rotací jako trup.
+     if(joints.Head){
+       const eye=pos(joints.Head),look=flightElapsed!=null&&ball&&!catching&&flightElapsed<flightDuration+.06?ball.position.clone():new THREE.Vector3(0,1.55,0);
+       const delta=look.sub(eye),yaw=THREE.MathUtils.clamp(Math.atan2(delta.x,Math.max(.35,delta.z)),-.31,.31);
+       const pitch=THREE.MathUtils.clamp(-Math.atan2(delta.y,Math.hypot(delta.x,delta.z)),-.22,.25);
+       const lookAmount=catching?0:.65;
+       const aimHead=new THREE.Quaternion().setFromAxisAngle(up,yaw*lookAmount).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),pitch*lookAmount));
+       setWorld(joints.Head,aimHead.multiply(joints.Head.getWorldQuaternion(new THREE.Quaternion())));
+     }
+     // Po chycení míče ruce neklesnou skokem při zahájení dalšího pokusu.
+     if(catching){
+       catchPose={position:rig.position.clone(),bones:rest.map(([b])=>b.quaternion.clone())};returnFromCatch=null;
+     }else if(!activeShot&&catchPose){
+       if(returnFromCatch==null)returnFromCatch=time;
+       const u=THREE.MathUtils.smoothstep(time-returnFromCatch,0,.40);
+       rig.position.lerp(catchPose.position,1-u);
+       rest.forEach(([b],i)=>b.quaternion.slerp(catchPose.bones[i],1-u));
+       if(u>=1){catchPose=null;returnFromCatch=null;}
+     }else if(activeShot){catchPose=null;returnFromCatch=null;}
      groundKeeper();
     }
     // Kontaktní objemy odpovídají skutečné animované kostře. Vzorkování
