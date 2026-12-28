@@ -2789,22 +2789,31 @@ function framePortrait(){
  camera.fov=34;camera.updateProjectionMatrix();return true;
 }
 function frameKeeperCamera(){
-  // Kamera za Mrkvou, uvnitř ochranné sítě haly. Zadní šňůry brány
-  // jsou zde slabě viditelné; fyzika a kolize sítě zůstávají stejné.
+  // Kamera za celým rámem brány, těsně před zadní stěnou haly.
+  // Při změně orientace telefonu se do výřezu musí vejít i paty sloupků.
   const panel=document.querySelector('#panel'),score=document.querySelector('#scoreboard'),H=Math.max(1,innerHeight);
-  const bottom=24,top=Math.max(44,score.getBoundingClientRect().bottom+7,panel.getBoundingClientRect().bottom+7);
-  const lo=THREE.MathUtils.clamp(1-2*bottom/H,.40,.94),hi=THREE.MathUtils.clamp(1-2*top/H,.28,.90);
-  camera.position.set(.38,1.91,-8.60);
+  const bottom=30,top=Math.max(44,score.getBoundingClientRect().bottom+10,panel.getBoundingClientRect().bottom+10);
+  const lo=THREE.MathUtils.clamp(1-2*bottom/H,.40,.92),hi=THREE.MathUtils.clamp(1-2*top/H,.26,.88);
+  camera.position.set(.19,1.79,-9.27);
   const points=[];
-  for(const x of [-1.25,1.25])for(const y of [.08,2.0])for(const z of [-5.62,-5.18])points.push(new THREE.Vector3(x,y,z));
+  // Celá vnější šířka a výška skutečné brány včetně přední a zadní plochy rámu.
+  for(const x of [-1.56,1.56])for(const y of [0,2.06])for(const z of [-6.26,-6.14])points.push(new THREE.Vector3(x,y,z));
+  // Rozsah brankářova výpadu a střelec na sedmimetrové čáře.
+  for(const x of [-1.25,1.25])for(const y of [.05,2.03])for(const z of [-5.62,-5.18])points.push(new THREE.Vector3(x,y,z));
   for(const x of [-.65,.65])for(const y of [.25,2.14])points.push(new THREE.Vector3(x,y,-.15));
-  let best={k:Infinity,y:1};
-  for(let i=0;i<=37;i++){
-    const y=.18+i*.052;
+  const goalMid=new THREE.Vector3(0,1.03,-6.2),desiredCenter=(hi-lo)*.5;
+  let best={cost:Infinity,k:1,y:1};
+  for(let i=0;i<=52;i++){
+    const y=-.35+i*.05;
     camera.lookAt(0,y,-2.0);camera.updateMatrixWorld(true);
     let k=.12;
-    for(const point of points){const p=point.clone().applyMatrix4(camera.matrixWorldInverse),d=-p.z;if(d>.1)k=Math.max(k,Math.abs(p.x)/(d*camera.aspect*.96),p.y/(d*hi),-p.y/(d*lo));}
-    if(k<best.k)best={k,y};
+    for(const point of points){
+      const p=point.clone().applyMatrix4(camera.matrixWorldInverse),d=-p.z;
+      if(d>.1)k=Math.max(k,Math.abs(p.x)/(d*camera.aspect*.90),p.y/(d*hi),-p.y/(d*lo));
+    }
+    const p=goalMid.clone().applyMatrix4(camera.matrixWorldInverse),centerY=p.y/(-p.z*k);
+    const cost=k+.055*Math.abs(centerY-desiredCenter);
+    if(cost<best.cost)best={cost,k,y};
   }
   camera.lookAt(0,best.y,-2.0);camera.updateMatrixWorld(true);
   camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(best.k));camera.updateProjectionMatrix();
@@ -2814,6 +2823,9 @@ function frameKeeperCamera(){
  const keeperView=gameRole==='keeper'&&!portraitMode;
  if(gameRole==='keeper')document.body.style.setProperty('--keeper-panel-top',Math.ceil(document.querySelector('#scoreboard').getBoundingClientRect().bottom+6)+'px');
   netCord.visible=!keeperView;netFine.material.opacity=keeperView?.13:.32;
+  // Ochranná síť haly je před odsunutou kamerou: průhledný herní pohled,
+  // bez změny fyziky či sítě v ostatních režimech.
+  guardNet.visible=!keeperView;
   if(portraitMode&&framePortrait())return;
   if(keeperView){frameKeeperCamera();return;}
  if(!cameraFramingCenter){camera.updateProjectionMatrix();return;}
