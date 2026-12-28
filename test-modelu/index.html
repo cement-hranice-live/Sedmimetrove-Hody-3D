@@ -889,11 +889,12 @@ function keeperPrint(back,keeper){
 // Grafické detaily vyříznuté a očištěné výhradně z fotografií dodaných
 // uživatelem. Obsahují pouze emblémy, nikoli fotografie dresu nebo osobní údaje.
 
-function makePrintCanvas(w,h){
- const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+function makePrintCanvas(w,h,scale=1){
+ const canvas=document.createElement('canvas');canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
  const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;
  tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
- return {canvas,g:canvas.getContext('2d'),tex};
+ const g=canvas.getContext('2d');g.scale(scale,scale);
+ return {canvas,g,tex};
 }
 function loadPrintAssets(keys,draw){
  Promise.all(keys.map(key=>new Promise(resolve=>{
@@ -902,7 +903,7 @@ function loadPrintAssets(keys,draw){
 }
 function jerseyPrint(back,keeper){
  if(keeper)return keeperPrint(back,true);
- const {g,tex}=makePrintCanvas(512,768);
+ const {g,tex}=makePrintCanvas(512,768,1.5);
  function draw(assets){
    const blue='#0753b7',navy='#06449f',white='#f6f7f8';
    g.clearRect(0,0,512,768);
@@ -959,7 +960,7 @@ function jerseyPrint(back,keeper){
  return tex;
 }
 function sleevePrint(withCrest){
- const {g,tex}=makePrintCanvas(512,256);
+ const {g,tex}=makePrintCanvas(512,256,1.5);
  function draw(assets){
    g.fillStyle='#f7f8fa';g.fillRect(0,0,512,256);
    g.fillStyle='#074cab';g.fillRect(0,194,512,62);
@@ -972,7 +973,7 @@ function sleevePrint(withCrest){
  draw({});if(withCrest)loadPrintAssets(['sleeve'],draw);return tex;
 }
 function sportShoeAtlas(keeper){
- const {g,tex}=makePrintCanvas(512,512);
+ const {g,tex}=makePrintCanvas(512,512,1.5);
  const main=keeper?'#29313a':'#e9edf0',panel=keeper?'#1a222b':'#183e7a';
  const accent=keeper?'#a6d83f':'#1769bd',lace=keeper?'#c9d3dc':'#f9fcff';
  const mid=keeper?'#b8c2c6':'#f1f0eb',gum=keeper?'#9d784b':'#b99a67';
@@ -1014,7 +1015,13 @@ function sportShoeAtlas(keeper){
  g.fillStyle='rgba(45,58,66,.18)';for(let x=0;x<256;x+=20){g.beginPath();g.moveTo(x,402);g.lineTo(x+9,421);g.lineTo(x+16,402);g.closePath();g.fill();}
  g.fillStyle=gum;g.fillRect(0,453,256,59);g.strokeStyle='rgba(66,46,24,.35)';g.lineWidth=3;
  for(let x=-15;x<270;x+=19){g.beginPath();g.moveTo(x,456);g.lineTo(x+10,476);g.lineTo(x,503);g.stroke();}
- g.restore();tex.needsUpdate=true;return tex;
+ g.restore();
+ // Jemné prošití svrchních panelů a výztuh po stranách.
+ g.save();g.strokeStyle='rgba(230,239,244,.42)';g.lineWidth=1.5;g.setLineDash([3,5]);
+ for(const flip of [false,true]){g.save();if(flip){g.translate(256,0);g.scale(-1,1);}
+   g.beginPath();g.moveTo(48,22);g.quadraticCurveTo(55,64,84,108);g.lineTo(72,342);g.lineTo(86,449);g.stroke();g.restore();}
+ g.translate(256,0);g.beginPath();g.moveTo(12,285);g.lineTo(70,322);g.lineTo(174,272);g.lineTo(245,322);g.stroke();g.restore();
+ tex.needsUpdate=true;return tex;
 }
 function shoeFootFrame(joints,side,local){
  const center=local(joints[side+'Foot'].getWorldPosition(new THREE.Vector3()));
@@ -1038,6 +1045,21 @@ function shoeMeasuredBounds(f){
 function shoeMeasuredHeight(f){
  return new THREE.Vector2(Number.isFinite(f.loY)?f.loY:f.center.y-.082,f.center.y+.019);
 }
+// Reliéf zůstává v klidových souřadnicích materiálu a deformuje se s kostrou.
+const athleteReliefGLSL=`
+ float athleteBand(float x,float middle,float width){float d=(x-middle)/width;return exp(-d*d);}
+ float athleteThread(float phase){
+   return sin(phase)*(1.0-smoothstep(1.0,3.8,fwidth(phase)));
+ }
+ vec3 athleteRelief(vec3 n,vec3 p,float height){
+   vec3 dx=dFdx(p),dy=dFdy(p);
+   vec3 rx=cross(dy,n),ry=cross(n,dx);
+   float det=dot(dx,rx);
+   vec3 grad=sign(det)*(dFdx(height)*rx+dFdy(height)*ry)/max(abs(det),1e-10);
+   grad*=min(1.0,.22/max(length(grad),.0001));
+   return normalize(n-grad);
+ }
+`;
 function dressRig(rig,joints,keeper){
  const names=['Hips','RightArm','LeftArm','RightForeArm','LeftForeArm','RightHand','LeftHand','RightFoot','LeftFoot'];
  if(names.some(n=>!joints[n]))return;
@@ -1096,6 +1118,7 @@ function dressRig(rig,joints,keeper){
          uniform vec4 kitShape;
          uniform float kitFoot,kitKeeper;
          uniform vec3 kitBlue,kitShorts,kitWhite,kitDark;
+         ${athleteReliefGLSL}
          float kitDistance(vec3 p,vec3 a,vec3 b,float endPoint){
            vec3 ab=b-a;float t=clamp(dot(p-a,ab)/max(dot(ab,ab),0.00001),0.0,endPoint);
            return length(p-a-ab*t);
@@ -1162,14 +1185,60 @@ function dressRig(rig,joints,keeper){
          float zig=step(.49,fract(sv*15.0+abs(su-.5)*8.0));
          vec3 tread=mix(vec3(.32,.23,.13),vec3(.46,.35,.21),zig);
          shoeColor=mix(shoeColor,tread,1.0-smoothstep(.025,.11,sy));
-         float knit=1.0+.022*sin(kp.y*1900.0)*sin(kp.x*1700.0);
+         // Tkaná struktura s potlačením moaré při vzdáleném pohledu.
+         float clothMask=max(jersey,max(shorts,socks))*(1.0-shoe);
+         float wrap=kp.x+abs(kp.z-kitShape.w)*.48;
+         float fiberX=athleteThread(wrap*1770.0+kp.y*45.0);
+         float fiberY=athleteThread(kp.y*1950.0);
+         float meshKnit=.60*fiberX+.40*fiberX*fiberY;
+         float ribs=athleteThread(wrap*1150.0);
+         // Mělké sklady látky pod rameny, u boků a v pase.
+         float waist=athleteBand(v,.18,.22);
+         float shoulder=athleteBand(v,.77,.24)*smoothstep(.10,.24,xx);
+         float folds=sin(y*96.0+xx*33.0+kp.z*19.0)*waist*.55+
+                     sin(y*49.0-xx*40.0+kp.z*32.0)*shoulder*.45;
+         float shirtHem=athleteBand(y,hem+.012,.004)+.62*athleteBand(y,hem+.021,.0025);
+         float sleeveHem=(1.0-kitKeeper)*max(sleeveR*athleteBand(tr,.545,.018),sleeveL*athleteBand(tl,.545,.018));
+         float jerseySeam=clamp(shirtHem*torso+sleeveHem,0.0,1.0)*jersey;
+         float pantsSeam=shorts*athleteBand(xx,hw*.54,.0035)*(1.0-smoothstep(.04,.12,abs(kp.z-kitShape.w)));
+         float pantsHem=shorts*(1.0-kitKeeper)*athleteBand(y,hem-.25,.004);
+         float sockRib=socks*ribs;
+         float clothRelief=clothMask*(.000065*meshKnit+.00040*folds*jersey)+
+                           .00034*jerseySeam+.00025*(pantsSeam+pantsHem)+.000082*sockRib;
+         float clothShade=1.0+.026*meshKnit+.062*folds*jersey-.11*jerseySeam;
+         vec3 shortColor=kitShorts*(1.0+.13*folds+.036*meshKnit-.16*pantsSeam-.12*pantsHem);
+         vec3 sockColor=sock*(1.0+.043*sockRib+.012*meshKnit);
+         // Pogumovaná špička, tkaný svršek a matná pěnová mezipodešev.
+         float shoeWeave=athleteThread(sx*2500.0)*athleteThread(sz*1600.0);
+         float shoeUpper=smoothstep(.45,.65,sy);
+         shoeColor*=1.0+.022*shoeWeave*shoeUpper;
+         float shoeRelief=shoe*(.00005*shoeWeave*shoeUpper+.00018*zig*(1.0-smoothstep(.08,.14,sy)));
+         // Původní odstín kůže zůstane; přidáme jen jemnou nepravidelnost.
+         float baseLight=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
+         float bodySkin=(1.0-max(clothMask,shoe))*smoothstep(.025,.11,diffuseColor.r-diffuseColor.b)*
+            smoothstep(.045,.15,baseLight)*(1.0-smoothstep(.76,.97,baseLight))*(1.0-smoothstep(top-.030,top+.035,y));
+         float poreBody=athleteThread(kp.x*2350.0+kp.z*620.0)*athleteThread(y*2260.0+kp.z*460.0);
+         float skinVariation=sin(y*61.0+sin(kp.x*81.0))*sin(kp.z*75.0+kp.x*23.0);
+         diffuseColor.rgb*=1.0+bodySkin*(.020*poreBody+.023*skinVariation);
          diffuseColor.rgb=mix(diffuseColor.rgb,shoeColor,shoe);
-         diffuseColor.rgb=mix(diffuseColor.rgb,sock*knit,socks);
-         diffuseColor.rgb=mix(diffuseColor.rgb,kitShorts*knit,shorts);
-         diffuseColor.rgb=mix(diffuseColor.rgb,shirt*knit,jersey);
+         diffuseColor.rgb=mix(diffuseColor.rgb,sockColor,socks*(1.0-shoe));
+         diffuseColor.rgb=mix(diffuseColor.rgb,shortColor,shorts*(1.0-shoe));
+         diffuseColor.rgb=mix(diffuseColor.rgb,shirt*clothShade,jersey);
+         float kitSurfaceHeight=clothRelief+shoeRelief+bodySkin*.000030*poreBody;
+       `);
+       shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+         roughnessFactor=mix(roughnessFactor,.60,bodySkin*.8);
+         roughnessFactor=mix(roughnessFactor,.86,clothMask);
+         roughnessFactor=mix(roughnessFactor,mix(.86,.67,shoeUpper),shoe);
+       `);
+       shader.fragmentShader=shader.fragmentShader.replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
+         metalnessFactor=mix(metalnessFactor,0.0,max(bodySkin,max(clothMask,shoe)));
+       `);
+       shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+         normal=athleteRelief(normal,-vViewPosition,kitSurfaceHeight);
        `);
      };
-     mat.customProgramCacheKey=()=> 'cement-cloth-v3-'+(keeper?'keeper':'shooter');
+     mat.customProgramCacheKey=()=> 'cement-cloth-v4-'+(keeper?'keeper':'shooter');
      mat.needsUpdate=true;return mat;
    }
    mesh.material=Array.isArray(mesh.material)?mesh.material.map(patch):patch(mesh.material);
@@ -1321,7 +1390,7 @@ function refineFace(rig,joints,keeper){
      const mat=old.clone(),previous=old.onBeforeCompile.bind(old),oldKey=old.customProgramCacheKey();
      const label=(old.name+' '+mesh.name).toLowerCase();
      const explicitEye=/(?:iris|sclera|cornea|eyeball|\beye\b)/i.test(label)&&!/brow|lash/i.test(label);
-     if(explicitEye){mat.roughness=Math.min(mat.roughness,.35);mat.envMapIntensity=.55;}
+     if(explicitEye){mat.roughness=Math.min(mat.roughness,.28);mat.metalness=0;mat.envMapIntensity=.70;}
      mat.onBeforeCompile=(shader,renderer)=>{
        previous(shader,renderer);
        shader.uniforms.faceHair={value:hair};shader.uniforms.faceKeeper={value:keeper?1:0};shader.uniforms.faceNapeTone={value:napeTone};
@@ -1349,6 +1418,14 @@ function refineFace(rig,joints,keeper){
          varying vec3 vFaceCoord;
          uniform vec3 faceHair,faceNapeTone; uniform float faceKeeper; uniform vec4 faceMotion; uniform vec2 faceEye;
          float faceBell(float x,float mid,float width){float t=(x-mid)/width;return exp(-t*t);}
+         float faceDetail(float phase){return sin(phase)*(1.0-smoothstep(1.1,3.9,fwidth(phase)));}
+         vec3 faceRelief(vec3 n,vec3 p,float h){
+           vec3 dx=dFdx(p),dy=dFdy(p),rx=cross(dy,n),ry=cross(n,dx);
+           float det=dot(dx,rx);
+           vec3 grad=sign(det)*(dFdx(h)*rx+dFdy(h)*ry)/max(abs(det),1e-10);
+           grad*=min(1.0,.12/max(length(grad),.0001));
+           return normalize(n-grad);
+         }
        `);
        shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
          vec3 fc=vFaceCoord;
@@ -1359,7 +1436,7 @@ function refineFace(rig,joints,keeper){
          float cheeks=faceBell(abs(fc.x),.54,.23)*faceBell(fc.y,.40,.12)*frontMask;
          float eyes=faceBell(abs(fc.x),.42,.19)*faceBell(fc.y,.60,.09)*frontMask;
          float nose=faceBell(fc.x,0.0,.13)*faceBell(fc.y,.45,.17)*frontMask;
-         float pores=sin(fc.x*390.0+sin(fc.y*225.0))*sin(fc.y*487.0+fc.z*280.0);
+         float pores=faceDetail(fc.x*390.0+sin(fc.y*225.0))*faceDetail(fc.y*487.0+fc.z*280.0);
          vec3 complexion=diffuseColor.rgb*(1.0+skinMask*(.025*pores-.055*eyes+.037*nose));
          complexion+=skinMask*cheeks*vec3(.046,-.009,-.017);
          complexion*=mix(vec3(1.035,1.005,.982),vec3(.98,.965,.948),faceKeeper)*skinMask+vec3(1.0-skinMask);
@@ -1382,8 +1459,9 @@ function refineFace(rig,joints,keeper){
          // Drobné vlasové skupiny a nepravidelně měkký okraj střihu.
          float fleck=fract(sin(dot(floor(fc*vec3(240.0,210.0,260.0)),vec3(12.9898,78.233,39.3468)))*43758.5453);
          float locks=sin(fc.x*64.0+fc.y*83.0+sin(fc.z*33.0)*2.0);
-         float strands=sin(fc.x*287.0+fc.y*115.0+fc.z*115.0+locks*.9);
-         float grain=.86+.16*locks+.12*strands+.13*(fleck-.5);
+         float strands=faceDetail(fc.x*287.0+fc.y*115.0+fc.z*115.0+locks*.9);
+         float groups=faceDetail(fc.x*145.0+fc.y*73.0+fc.z*52.0+locks*1.35);
+         float grain=.88+.16*locks+.12*strands+.07*groups+.07*(fleck-.5);
          float edge=roundBack+(locks*.004+strands*.003);
          float rearCoverage=backOnly*faceMask*smoothstep(edge-.014,edge+.020,fc.y);
          vec3 hairTone=faceHair*max(.43,grain)+vec3(.007,.005,.003)*max(0.0,locks)*.45;
@@ -1411,13 +1489,20 @@ function refineFace(rig,joints,keeper){
          diffuseColor.rgb=mix(diffuseColor.rgb,lidSkin,lidCover*.88);
          float lash=eyeArea*faceMotion.x*smoothstep(.58,.93,faceMotion.x)*faceBell(fc.y,faceEye.y-.01,.014);
          diffuseColor.rgb=mix(diffuseColor.rgb,lidSkin*.45,lash*.38);
+         float hairCoverage=max(max(cap*skinMask,oldHair),rearCoverage);
+         float faceSurfaceHeight=(1.0-hairCoverage)*skinMask*.000020*pores+
+           hairCoverage*(.000085*strands+.000065*groups);
        `);
        shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-         roughnessFactor=mix(roughnessFactor,.64,skinMask*.6);
-         roughnessFactor=mix(roughnessFactor,.71,max(max(cap*skinMask,oldHair),rearCoverage)*.7);
+         float faceSkinRoughness=.61-.10*nose-.035*cheeks;
+         roughnessFactor=mix(roughnessFactor,faceSkinRoughness,skinMask*.8);
+         roughnessFactor=mix(roughnessFactor,.65+.12*strands,hairCoverage*.85);
+       `);
+       shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+         normal=faceRelief(normal,-vViewPosition,faceSurfaceHeight);
        `);
      };
-     mat.customProgramCacheKey=()=>oldKey+'-face-v5-'+(keeper?'keeper':'shooter');
+     mat.customProgramCacheKey=()=>oldKey+'-face-v6-'+(keeper?'keeper':'shooter');
      mat.needsUpdate=true;return mat;
    }
    mesh.material=Array.isArray(mesh.material)?mesh.material.map(patch):patch(mesh.material);
