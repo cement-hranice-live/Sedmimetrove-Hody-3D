@@ -378,7 +378,7 @@ const contactCanvas=document.createElement('canvas');contactCanvas.width=contact
 let activeShot=null,ball=null,ballHand=null,ballAnchor=null,ballStart=null,ballTarget=null,applyReadyPose=null;
 const ballRadius=.087,releaseTime=.93;
 let shotPower=70,shotSpeed=20,flightDuration=.36,releaseSceneTime=null;
-let gripJoints=[],playerFacingLocal=null,groundShooter=null,ballShadow=null;
+let gripJoints=[],playerFacingLocal=null,groundShooter=null,shooterStance=null,ballShadow=null;
  let freeMotion=null,netImpact=null;
 let goalkeeper=null,keeperTime=0,keeperTick=0;
 const aimPoint=new THREE.Vector3(0,1.25,-6.2);
@@ -438,7 +438,7 @@ try{
    // Ztlumení přehnaných výkyvů: trup zůstává nosnou osou, paže a ruce
    // mají menší rozsah a nohy jen jemně přenášejí váhu. Tím se omezí
    // dojem, že končetiny volně vlají nezávisle na těle.
-   const intensity = name.startsWith('Spine') || name==='Hips' ? 0.88
+   const intensity = name==='Hips' ? .96 : name.startsWith('Spine') ? .97
      // Ramena a nadloktí dostanou větší, ale stále kontrolovaný rozsah:
      // paže se při přípravě viditelně otevřou od trupu, místo aby visely u boků.
      : name.includes('Shoulder') ? 0.96
@@ -534,13 +534,13 @@ try{
      [0,    null,null,null,null],
      [.18,  [.34,-.77,.27],[.18,.66,.73],[-.30,-.76,.28],[-.12,.60,.78]],
      [.38,  [.77,-.15,-.35],[.22,.81,.39],[-.47,-.25,.84],[-.12,.39,.91]],
-     [.58,  [.87,.22,-.44],[.08,.82,-.56],[-.37,-.13,.91],[.20,.36,.91]],
-     [.72,  [.85,.27,-.46],[-.11,.81,-.58],[-.27,-.38,.88],[.33,.58,.67]],
-     [.80,  [.79,.39,.12],[.14,.86,-.47],[-.18,-.73,.40],[.44,.58,.54]],
-     [.87,  [.54,.47,.70],[.23,.71,.67],[-.23,-.88,.16],[.27,.45,.84]],
-     [.93,  [.27,.43,.86],[.17,.40,.90],[-.27,-.91,.09],[.20,.26,.95]],
+     [.58,  [.83,.34,-.45],[.03,.72,-.70],[-.39,-.15,.88],[.19,.33,.92]],
+     [.72,  [.82,.36,-.45],[-.10,.70,-.70],[-.20,-.47,.84],[.32,.42,.81]],
+     [.80,  [.75,.45,.16],[.09,.79,-.61],[-.16,-.76,.36],[.31,.45,.68]],
+     [.87,  [.49,.49,.72],[.18,.66,.72],[-.23,-.90,.12],[.23,.39,.89]],
+     [.93,  [.23,.40,.89],[.13,.29,.95],[-.26,-.94,.04],[.14,.10,.98]],
      [1.01, [.04,.17,.98],[-.14,.05,.99],[-.26,-.92,.13],[.12,.07,.99]],
-     [1.14, [-.23,-.29,.93],[-.46,-.24,.85],[-.30,-.92,.04],[-.07,-.45,.89]],
+     [1.14, [-.29,-.32,.90],[-.47,-.27,.84],[-.27,-.95,.05],[-.07,-.51,.85]],
      [1.32, [-.18,-.82,.52],[-.26,-.64,.72],[-.23,-.96,.07],[-.05,-.86,.50]],
      [1.55, [.23,-.96,.10],[.12,-.91,.26],[-.23,-.96,.06],[-.13,-.94,.18]],
      [1.82, null,null,null,null]
@@ -602,15 +602,24 @@ try{
        const p=poses[region],q=poses[region+1];
        const u=THREE.MathUtils.clamp((t-p[0])/(q[0]-p[0]),0,1);
        // Malé zaoblení přechodů bez zastavování v každé mezipozici.
-       const f=u*.55+u*u*(3-2*u)*.45;
+       const f=u;
        {
          const dirs=neutral.map((n,k)=>{
            const va=p[k+1]?vec(p[k+1]):n;
            const vb=q[k+1]?vec(q[k+1]):n;
-           return toWorld(va.clone().lerp(vb,f).normalize());
+           // Kubická spojitá dráha mezi klíči, bez robotického zlomu rychlosti.
+           const pp=poses[Math.max(0,region-1)],qq=poses[Math.min(poses.length-1,region+2)];
+           const prev=pp[k+1]?vec(pp[k+1]):n,next=qq[k+1]?vec(qq[k+1]):n;
+           const span=q[0]-p[0],m0=vb.clone().sub(prev).multiplyScalar(.82*span/Math.max(.001,q[0]-pp[0])),
+             m1=next.clone().sub(va).multiplyScalar(.82*span/Math.max(.001,qq[0]-p[0]));
+           if(region===0)m0.set(0,0,0);if(region===poses.length-2)m1.set(0,0,0);
+           const u2=f*f,u3=u2*f;
+           const interpolated=va.clone().multiplyScalar(2*u3-3*u2+1).addScaledVector(m0,u3-2*u2+f)
+             .addScaledVector(vb,-2*u3+3*u2).addScaledVector(m1,u3-u2);
+           return toWorld(interpolated.normalize());
          });
-         const wristPulse=Math.exp(-Math.pow((t-1.04)/.135,2));
-         solve('Right',dirs[0],dirs[1],.04+.30*wristPulse);
+         const wristPulse=Math.exp(-Math.pow((t-.97)/.105,2));
+         solve('Right',dirs[0],dirs[1],.035+.32*wristPulse);
          solve('Left',dirs[2],dirs[3],.04);
        }
        for(const n of names){
@@ -638,6 +647,7 @@ try{
    error.style.display='block';error.textContent='Brankáře se nepodařilo načíst: '+keeperError.message;
  }
  dressRig(model,bones,false);refineFace(model,bones,false);
+ shooterStance=makeShooterStance(model,bones);
  // Stejná výchozí pozice při načtení, stisku klidu i na začátku a konci hodu.
  applyReadyPose=()=>{
    for(const track of armTracks){
@@ -1413,6 +1423,87 @@ function refineFace(rig,joints,keeper){
    mesh.material=Array.isArray(mesh.material)?mesh.material.map(patch):patch(mesh.material);
  }
 }
+// Střelec: chodidla mají pevné prostorové cíle. Přenášení hmotnosti
+// řeší dvoučlánková IK v koleni, nikoli otáčení celých nohou ve vzduchu.
+function makeShooterStance(rig,joints){
+ const sides=['Right','Left'],required=['Hips','RightArm','LeftArm',...sides.flatMap(s=>['UpLeg','Leg','Foot'].map(n=>s+n))];
+ if(required.some(n=>!joints[n]))return null;
+ const pos=b=>b.getWorldPosition(new THREE.Vector3()),up=new THREE.Vector3(0,1,0);
+ rig.updateMatrixWorld(true);
+ const base=rig.position.clone(),baseQ=rig.getWorldQuaternion(new THREE.Quaternion()),baseInv=baseQ.clone().invert();
+ const r0=pos(joints.RightArm).sub(pos(joints.LeftArm));r0.y=0;r0.normalize();
+ const f0=up.clone().cross(r0).normalize();
+ const support={},legRest=new Map();
+ for(const side of sides){
+   const foot=joints[side+'Foot'],sign=side==='Right'?1:-1;
+   const point=pos(foot).sub(base).addScaledVector(r0,sign*.028).addScaledVector(f0,side==='Left'?.048:-.049);
+   support[side]={offset:point.applyQuaternion(baseInv),rotation:baseInv.clone().multiply(foot.getWorldQuaternion(new THREE.Quaternion()))};
+   for(const name of ['UpLeg','Leg','Foot']){const bone=joints[side+name];legRest.set(bone,bone.quaternion.clone());}
+ }
+ function setWorld(bone,q){
+   const parent=bone.parent.getWorldQuaternion(new THREE.Quaternion());
+   bone.quaternion.copy(parent.invert().multiply(q)).normalize();
+   bone.updateWorldMatrix(true,true);
+ }
+ function aim(bone,child,dir){
+   const current=pos(child).sub(pos(bone)).normalize();
+   if(current.lengthSq()<1e-8||dir.lengthSq()<1e-8)return;
+   const delta=new THREE.Quaternion().setFromUnitVectors(current,dir.clone().normalize());
+   setWorld(bone,delta.multiply(bone.getWorldQuaternion(new THREE.Quaternion())));
+ }
+ function solveLeg(top,mid,end,target,hint){
+   const p=pos(top),m=pos(mid),e=pos(end),a=p.distanceTo(m),b=m.distanceTo(e);
+   if(a<.0001||b<.0001)return;
+   const axis=target.clone().sub(p),raw=axis.length();if(raw<.0001)return;
+   axis.divideScalar(raw);
+   const d=THREE.MathUtils.clamp(raw,Math.abs(a-b)+.0001,a+b-.00015);
+   const bend=hint.clone().addScaledVector(axis,-hint.dot(axis));
+   if(bend.lengthSq()<1e-8)bend.copy(up).addScaledVector(axis,-up.dot(axis));
+   if(bend.lengthSq()<1e-8)return;
+   bend.normalize();
+   const along=(a*a-b*b+d*d)/(2*d),height=Math.sqrt(Math.max(0,a*a-along*along));
+   const knee=p.clone().addScaledVector(axis,along).addScaledVector(bend,height);
+   aim(top,mid,knee.clone().sub(p));
+   aim(mid,end,p.clone().addScaledVector(axis,d).sub(pos(mid)));
+ }
+ const smooth=(t,a,b)=>THREE.MathUtils.smoothstep(t,a,b);
+ return (time,clock,target)=>{
+   const q=rig.getWorldQuaternion(new THREE.Quaternion()),right=r0.clone().applyQuaternion(baseInv).applyQuaternion(q),front=f0.clone().applyQuaternion(baseInv).applyQuaternion(q);
+   const t=time==null?0:time;
+   const load=time==null?0:smooth(t,.06,.57)*(1-smooth(t,.65,.88));
+   const drive=time==null?0:smooth(t,.61,.94)*(1-smooth(t,1.12,1.80));
+   const brake=time==null?0:smooth(t,.94,1.15)*(1-smooth(t,1.25,1.78));
+   const idle=time==null?.004*Math.sin(clock*1.65):0;
+   // Pravá zadní noha přijme zatížení, pak pánev přejde nad levou.
+   const lateral=.029*load-.043*drive+idle;
+   const forward=-.039*load+.066*drive+.017*brake;
+   const vertical=-.035-.036*load+.025*drive-.016*brake+idle*.55;
+   rig.position.copy(base).addScaledVector(right,lateral).addScaledVector(front,forward);
+   rig.position.y+=vertical;
+   for(const [bone,rest] of legRest)bone.quaternion.copy(rest);
+   rig.updateMatrixWorld(true);
+   for(const side of sides){
+     const sign=side==='Right'?1:-1,top=joints[side+'UpLeg'],mid=joints[side+'Leg'],end=joints[side+'Foot'];
+     const footTarget=base.clone().add(support[side].offset.clone().applyQuaternion(q));
+     solveLeg(top,mid,end,footTarget,front.clone().addScaledVector(right,sign*.09));
+     setWorld(end,q.clone().multiply(support[side].rotation));
+   }
+   // Mírné směrování vypouštějící paže k zamířenému rohu, nikoliv
+   // náhlé přetočení zápěstí nebo přesun míče po vypuštění.
+   if(time!=null&&target&&joints.RightArm&&joints.RightForeArm&&joints.RightHand){
+     const align=smooth(t,.77,.94)*(1-smooth(t,1.04,1.28));
+     if(align>0.0001){
+       const arm=joints.RightArm,elbow=joints.RightForeArm,hand=joints.RightHand;
+       const goal=target.clone().sub(pos(hand)).normalize();
+       const upper=pos(elbow).sub(pos(arm)).normalize().lerp(goal,.10*align).normalize();
+       aim(arm,elbow,upper);
+       const lower=pos(hand).sub(pos(elbow)).normalize().lerp(goal,.28*align).normalize();
+       aim(elbow,hand,lower);
+     }
+   }
+   rig.updateMatrixWorld(true);
+ };
+}
 function clonePlayerRig(source){
  const copy=source.clone(true),map=new Map();
  function pair(a,b){map.set(a,b);for(let i=0;i<a.children.length;i++)pair(a.children[i],b.children[i]);}
@@ -1903,6 +1994,7 @@ function pointOnFlightAtZ(z){
    const t=activeShot?activeShot.time:0;
    const open=activeShot?THREE.MathUtils.smoothstep(t,releaseTime-.015,releaseTime+.12):0;
    for(const joint of gripJoints)joint.bone.quaternion.copy(joint.grip).slerp(joint.rest,open);
+   if(shooterStance)shooterStance(activeShot?activeShot.time:null,keeperTime,shotAim);
    if(groundShooter)groundShooter();else model.updateMatrixWorld(true);
    const inHand=ballHand.localToWorld(ballAnchor.clone());
    if(!activeShot||t<releaseTime){
