@@ -55,7 +55,7 @@ const net=new THREE.GridHelper(3,10,0xeaf3f5,0xa9c2ca);net.position.set(0,1,-6.1
 let mixer=null,model=null,shotAction=null,ready=false,turned=false;
 let activeShot=null,ball=null,ballHand=null,ballAnchor=null,ballStart=null,ballTarget=null,applyReadyPose=null;
 const ballRadius=.087,releaseTime=.93,flightTime=.36;
-let gripJoints=[];
+let gripJoints=[],playerFacingLocal=null;
 const loader=new GLTFLoader();
 const idleButton=document.querySelector('#idle'),shotButton=document.querySelector('#shot');
 try{
@@ -309,6 +309,13 @@ try{
    model.updateMatrixWorld(true);
  };
  applyReadyPose();
+ // Urči skutečný předek modelu z anatomické pravé a levé paže.
+ // Ulož směr do lokálních souřadnic modelu, aby jej otočení postavy
+ // automaticky otočilo také, nezávisle na tom, jak byl GLB orientován.
+ const shoulderRight=bones.RightArm.getWorldPosition(new THREE.Vector3()).sub(bones.LeftArm.getWorldPosition(new THREE.Vector3()));
+ shoulderRight.y=0;shoulderRight.normalize();
+ const anatomicalForward=new THREE.Vector3(0,1,0).cross(shoulderRight).normalize();
+ playerFacingLocal=anatomicalForward.applyQuaternion(model.getWorldQuaternion(new THREE.Quaternion()).invert());
  ballHand=bones.RightHand;
  const wrist=ballHand.getWorldPosition(new THREE.Vector3());
  const fre= bones.RightForeArm.getWorldPosition(new THREE.Vector3());
@@ -484,8 +491,26 @@ function updateBall(){
    return;
  }
  if(!ballStart){
+   // Zachyť míč v místě vypuštění. Směr je odvozen ze skutečného
+   // předku hráče v okamžiku hodu, nikoli z příznaku tlačítka OTOČIT.
    ballStart=inHand.clone();
-   ballTarget=new THREE.Vector3(turned?-.4:.4,1.25,turned?6.2:-6.2);
+   const forward=playerFacingLocal.clone().applyQuaternion(model.getWorldQuaternion(new THREE.Quaternion()));
+   forward.y=0;forward.normalize();
+   const player=model.getWorldPosition(new THREE.Vector3());
+   const goalCenter=new THREE.Vector3(0,1.25,-6.12);
+   const towardGoal=goalCenter.clone().sub(player);towardGoal.y=0;
+   if(forward.dot(towardGoal)>0){
+     ballTarget=goalCenter;
+   }else{
+     // Při pohledu do kamery míč proletí před kamerou a pokračuje
+     // za její rovinu, takže přirozeně zmizí z obrazovky.
+     ballTarget=camera.position.clone().addScaledVector(forward,2.5);
+     ballTarget.y=ballStart.y;
+   }
+   // Žádný cíl nesmí být za místem vypuštění vůči směru hráče.
+   if(ballTarget.clone().sub(ballStart).dot(forward)<=0){
+     ballTarget=ballStart.clone().addScaledVector(forward,7);
+   }
  }
  const elapsed=t-releaseTime;
  const p=THREE.MathUtils.clamp(elapsed/flightTime,0,1);
