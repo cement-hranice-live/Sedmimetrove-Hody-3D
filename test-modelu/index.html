@@ -160,11 +160,14 @@ paintedLine([[-.22,-2.65],[.22,-2.65]],.055,courtWhite);
 const frameBlue=new THREE.MeshStandardMaterial({color:0x1265b4,roughness:.36,metalness:.08});
 const frameWhite=new THREE.MeshStandardMaterial({color:0xf4f2e7,roughness:.35,metalness:.06});
 const parts=[[],[]];
+// Sloupky končí přesně na spodní hraně břevna (y=1.94),
+// žádné překrývání povrchů. Oba horní rohy mají shodnou bílou barvu.
 for(const x of [-1.5,1.5]){
- for(let i=0;i<8;i++)parts[i%2].push({x,y:(i+.5)*.25,z:-6.2,w:.12,h:.25,d:.12});
+ const h=1.94/8;
+ for(let i=0;i<8;i++)parts[i%2].push({x,y:(i+.5)*h,z:-6.2,w:.12,h,d:.12});
 }
-for(let i=0;i<12;i++){
- const w=3.12/12;parts[(i+1)%2].push({x:-1.56+(i+.5)*w,y:2,z:-6.2,w,h:.12,d:.12});
+for(let i=0;i<13;i++){
+ const w=3.12/13;parts[(i+1)%2].push({x:-1.56+(i+.5)*w,y:2,z:-6.2,w,h:.12,d:.12});
 }
 parts.forEach((list,i)=>{
  const inst=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),i?frameWhite:frameBlue,list.length);
@@ -221,34 +224,38 @@ for(const x of [-5.5,5.5]){
  for(const dx of [-1.22,1.22])hallBox(.065,.46,.30,x+dx,.23,-8.70,matMetal,true);
 }
 // Klubové pozadí s existujícím originálním znakem z klubového webu.
+// Nízká klubová cedule přímo nad břevnem, místo velkého panelu
+// na zadní stěně. Logo a slogan zůstávají mimo prostor brány.
 function cementBackdrop(){
- const c=document.createElement('canvas');c.width=1024;c.height=460;
+ const c=document.createElement('canvas');c.width=1024;c.height=160;
  const g=c.getContext('2d');
  const texture=new THREE.CanvasTexture(c);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
  function draw(logo){
-   const grad=g.createLinearGradient(0,0,1024,460);grad.addColorStop(0,'#183b62');grad.addColorStop(1,'#0c2543');
-   g.fillStyle=grad;g.fillRect(0,0,1024,460);
-   g.fillStyle='#f1f5f7';g.beginPath();g.moveTo(0,0);g.lineTo(382,0);g.lineTo(316,460);g.lineTo(0,460);g.closePath();g.fill();
+   const grad=g.createLinearGradient(0,0,1024,160);grad.addColorStop(0,'#133b64');grad.addColorStop(1,'#0a2644');
+   g.fillStyle=grad;g.fillRect(0,0,1024,160);
+   g.fillStyle='#459cde';g.fillRect(0,0,1024,4);
+   g.fillStyle='#f2f6f7';g.beginPath();g.arc(104,80,61,0,Math.PI*2);g.fill();
    if(logo){
-     const fit=Math.min(276/logo.width,310/logo.height);
-     const w=logo.width*fit,h=logo.height*fit;
-     g.drawImage(logo,171-w/2,230-h/2,w,h);
+     const fit=Math.min(110/logo.width,110/logo.height),w=logo.width*fit,h=logo.height*fit;
+     g.drawImage(logo,104-w/2,80-h/2,w,h);
    }else{
-     g.textAlign='center';g.fillStyle='#173b62';g.font='800 44px system-ui';g.fillText('TJ CEMENT',170,215);
-     g.font='800 32px system-ui';g.fillText('HRANICE',170,260);
+     g.textAlign='center';g.fillStyle='#17436d';g.font='800 16px system-ui';g.fillText('TJ CEMENT',104,77);
+     g.font='800 13px system-ui';g.fillText('HRANICE',104,94);
    }
-   g.textAlign='left';g.textBaseline='alphabetic';g.fillStyle='#f1f5f7';
-   g.font='700 63px system-ui';g.fillText('spojuje nás',402,200);
-   g.font='900 110px system-ui';g.fillText('Cement',391,315);
-   g.fillStyle='#79c4f6';g.fillRect(402,345,486,9);
+   g.textBaseline='middle';g.textAlign='left';
+   g.font='600 62px system-ui';g.fillStyle='#ffffff';
+   const first='spojuje nás ';g.fillText(first,192,82);
+   const shift=g.measureText(first).width;
+   g.font='850 74px system-ui';g.fillStyle='#91d4ff';g.fillText('Cement',192+shift,82);
    texture.needsUpdate=true;
  }
  draw(null);
- const logo=new Image();
- logo.onload=()=>draw(logo);
+ const logo=new Image();logo.onload=()=>draw(logo);
  logo.src='/Cement-Hranice-Live/znak-tj-cement-hranice-1.png?v=3';
- const banner=new THREE.Mesh(new THREE.PlaneGeometry(4.4,2.0),new THREE.MeshBasicMaterial({map:texture,toneMapped:false}));
- banner.position.set(0,1.60,-9.60);scene.add(banner);
+ hallBox(3.12,.48,.07,0,2.31,-6.34,matMetal);
+ for(const x of [-1.25,1.25])hallBox(.055,.025,.055,x,2.065,-6.24,matMetal);
+ const banner=new THREE.Mesh(new THREE.PlaneGeometry(3.12,.48),new THREE.MeshBasicMaterial({map:texture,toneMapped:false}));
+ banner.position.set(0,2.31,-6.299);scene.add(banner);
 }
 cementBackdrop();
 // Nenápadná zadní konstrukce, která drží síť v prostoru.
@@ -1219,8 +1226,8 @@ function framePenaltyCamera(){
      for(const z of [c.z-.5,c.z+.5])points.push(new THREE.Vector3(x,y,z));
  for(const x of [-1.56,1.56])
    for(const y of [0,2.06])points.push(new THREE.Vector3(x,y,-6.2));
- for(const x of [-2.2,2.2])
-   for(const y of [.60,2.60])points.push(new THREE.Vector3(x,y,-9.60));
+ for(const x of [-1.56,1.56])
+   for(const y of [2.07,2.55])points.push(new THREE.Vector3(x,y,-6.30));
  let best={cost:Infinity,y:.1,halfTan:1};
  const goalMid=new THREE.Vector3(0,1.03,-6.2);
  for(let i=-25;i<=30;i++){
