@@ -188,7 +188,7 @@ body[data-mode] #panel .actions #fullscreenToggle{flex:1.05;line-height:1.1}
 body[data-mode] #powerRow{flex-wrap:wrap}
 #jerseyPicker{width:min(480px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;border:1px solid #6b9cbb;border-radius:17px;padding:15px;background:linear-gradient(155deg,#102d48,#091c2e 80%);color:#eaf7ff;box-shadow:0 16px 55px #04111dcc}
 #jerseyPicker::backdrop{background:rgba(4,16,29,.72);backdrop-filter:blur(3px)}
-#jerseyPicker h2{margin:0 0 12px;font-size:19px}
+#jerseyPicker h2{margin:0 0 12px;font-size:19px;letter-spacing:.25px}
 #jerseyFields{display:grid;grid-template-columns:1fr;gap:8px}
 .jerseyField{display:grid;grid-template-columns:minmax(0,1fr) 76px;gap:8px;padding:12px;border:1px solid #517991;border-radius:11px;background:linear-gradient(145deg,#193c57,#10283c)}
 .jerseyField h3{grid-column:1/-1;margin:0;font-size:14px;display:flex;align-items:center;gap:8px}
@@ -196,14 +196,23 @@ body[data-mode] #powerRow{flex-wrap:wrap}
 .jerseySwatch.keeper{background:linear-gradient(115deg,#a7d33e 68%,#263a43 68%)}
 .jerseySwatch[data-kit="alternate"]{background:linear-gradient(115deg,#f3f5f8 52%,#c52237 52%)}
 .jerseySwatch.keeper[data-kit="alternate"]{background:linear-gradient(115deg,#ff9c31 68%,#263a43 68%)}
-.jerseyField .jerseyColor{grid-column:1/-1}
+.jerseyField .jerseyColor{grid-column:1/-1;min-width:0}
+.jerseyColorTitle{display:block;color:#c7e4f3;font-size:11px;font-weight:750;margin:2px 0 6px}
+.jerseyCards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.jerseyCards .modeCard{grid-template-columns:38px minmax(0,1fr) 12px;gap:6px;min-height:62px;padding:8px}
+.jerseyCards .modeCard strong{font-size:12px;letter-spacing:0}
+.jerseyGraphic{display:grid;place-items:center;width:38px;height:40px;border:1px solid #7194aa;border-radius:7px;background:#10273c}
+.jerseyGraphic .jerseySwatch{width:30px;height:31px}
+.jerseyCards .modeCard:focus-visible{outline:2px solid #70c4f4;outline-offset:2px}
+@media(max-width:390px) and (orientation:portrait){.jerseyCards{grid-template-columns:1fr}}
+@media(orientation:landscape) and (max-width:620px){.jerseyCards .modeCard{grid-template-columns:minmax(0,1fr) 12px;min-height:82px}.jerseyGraphic{grid-column:1/-1}}
 .jerseyField label{display:grid;gap:5px;font-size:11px;font-weight:750;color:#c7e4f3;min-width:0}
 .jerseyField input,.jerseyField select{width:100%;min-width:0;padding:9px 7px;border:1px solid #638ca6;border-radius:8px;background:#091e2f;color:#f3fbff;font:650 16px system-ui}
 .jerseyField input:focus,.jerseyField select:focus{outline:2px solid #70c4f4;outline-offset:1px}
 #jerseyButtons{display:flex;gap:8px;margin-top:12px}#jerseyButtons button{padding:11px 6px;font-size:11px}
 #jerseySave{background:linear-gradient(135deg,#2377c2,#45b0f2);color:white;border:0}
 #jerseySaveNotice{color:#ffd099;font-size:12px;margin:9px 0 0}
-@media (orientation:landscape) and (max-height:520px){#jerseyPicker{width:min(720px,calc(100% - 24px));padding:10px}#jerseyFields{grid-template-columns:repeat(2,minmax(0,1fr))}#jerseyToggle{padding:5px 6px;font-size:9px;min-width:44px}}
+@media (orientation:landscape) and (max-height:520px){#jerseyPicker{width:min(850px,calc(100% - 24px));padding:12px}#jerseyFields{grid-template-columns:repeat(2,minmax(0,1fr))}#jerseyToggle{padding:5px 6px;font-size:9px;min-width:44px}}
 /* Piktogramy střel ve stejném stylu jako plánky režimů. */
 .shotGraphic .modeDot{top:36px;left:24px;width:8px;height:8px}
 .shotTrail{position:absolute;inset:1px;z-index:1;background:#b8efff;filter:drop-shadow(0 0 2px #84d9ff)}
@@ -318,10 +327,10 @@ body[data-mode]:not([data-mode="keeper"]) #powerRow{justify-content:flex-end}
 <dialog id="jerseyPicker" aria-labelledby="jerseyTitle"><h2 id="jerseyTitle">Nastavení dresů</h2>
  <form id="jerseyForm">
   <div id="jerseyFields">
-   <section class="jerseyField"><h3><span id="shooterJerseySwatch" class="jerseySwatch" aria-hidden="true"></span>Střelec</h3><label>Jméno na dresu<input id="shooterJerseyName" type="text" maxlength="24" required autocomplete="off"></label><label>Číslo<input id="shooterJerseyNumber" type="number" inputmode="numeric" min="1" max="99" step="1" required></label><label class="jerseyColor">Barva dresu<select id="shooterJerseyColor"><option value="original">Bílá / modrá</option><option value="alternate">Bílá / červená</option></select></label></section>
-   <section class="jerseyField"><h3><span id="keeperJerseySwatch" class="jerseySwatch keeper" aria-hidden="true"></span>Brankář</h3><label>Jméno na dresu<input id="keeperJerseyName" type="text" maxlength="24" required autocomplete="off"></label><label>Číslo<input id="keeperJerseyNumber" type="number" inputmode="numeric" min="1" max="99" step="1" required></label><label class="jerseyColor">Barva dresu<select id="keeperJerseyColor"><option value="original">Zelená</option><option value="alternate">Oranžová</option></select></label></section>
+   <section class="jerseyField"><h3><span id="shooterJerseySwatch" class="jerseySwatch" aria-hidden="true"></span>Střelec</h3><label>Jméno na dresu<input id="shooterJerseyName" type="text" maxlength="24" required autocomplete="off"></label><label>Číslo<input id="shooterJerseyNumber" type="number" inputmode="numeric" min="1" max="99" step="1" required></label><div class="jerseyColor"><span class="jerseyColorTitle" id="shooterColorTitle">Barva dresu</span><input id="shooterJerseyColor" type="hidden" value="original"><div class="jerseyCards" id="shooterJerseyCards" role="group" aria-labelledby="shooterColorTitle"><button class="modeCard" type="button" data-kit="original" aria-pressed="true"><span class="jerseyGraphic" aria-hidden="true"><i class="jerseySwatch" data-kit="original"></i></span><strong>Bílá / modrá</strong><span class="modeCheck" aria-hidden="true">✓</span></button><button class="modeCard" type="button" data-kit="alternate" aria-pressed="false"><span class="jerseyGraphic" aria-hidden="true"><i class="jerseySwatch" data-kit="alternate"></i></span><strong>Bílá / červená</strong><span class="modeCheck" aria-hidden="true">✓</span></button></div></div></section>
+   <section class="jerseyField"><h3><span id="keeperJerseySwatch" class="jerseySwatch keeper" aria-hidden="true"></span>Brankář</h3><label>Jméno na dresu<input id="keeperJerseyName" type="text" maxlength="24" required autocomplete="off"></label><label>Číslo<input id="keeperJerseyNumber" type="number" inputmode="numeric" min="1" max="99" step="1" required></label><div class="jerseyColor"><span class="jerseyColorTitle" id="keeperColorTitle">Barva dresu</span><input id="keeperJerseyColor" type="hidden" value="original"><div class="jerseyCards" id="keeperJerseyCards" role="group" aria-labelledby="keeperColorTitle"><button class="modeCard" type="button" data-kit="original" aria-pressed="true"><span class="jerseyGraphic" aria-hidden="true"><i class="jerseySwatch keeper" data-kit="original"></i></span><strong>Zelená</strong><span class="modeCheck" aria-hidden="true">✓</span></button><button class="modeCard" type="button" data-kit="alternate" aria-pressed="false"><span class="jerseyGraphic" aria-hidden="true"><i class="jerseySwatch keeper" data-kit="alternate"></i></span><strong>Oranžová</strong><span class="modeCheck" aria-hidden="true">✓</span></button></div></div></section>
   </div>
-  <div id="jerseyButtons"><button id="jerseyCancel" type="button">ZPĚT</button><button id="jerseySave" type="submit">ULOŽIT DRESY</button></div>
+  <div id="jerseyButtons"><button id="jerseyCancel" type="button">ZPĚT DO HRY</button><button id="jerseySave" type="submit">ULOŽIT DRESY</button></div>
   <p id="jerseySaveNotice" role="status" hidden></p>
  </form></dialog>
 <dialog id="difficultyPicker" aria-labelledby="difficultyTitle"><h2 id="difficultyTitle">Vyber obtížnost</h2><p id="difficultyNotice"></p><div id="difficultyCards">
@@ -383,7 +392,7 @@ body[data-mode]:not([data-mode="keeper"]) #powerRow{justify-content:flex-end}
     <li><strong>OBTÍŽNOST</strong> (tlačítko LEHKÁ, STŘEDNÍ nebo TĚŽKÁ v horní liště) mění schopnosti soupeře v každém režimu samostatně. Zvol ji před začátkem nebo po dokončení série. Volba se ukládá.</li>
     <li><strong>CELÁ OBRAZOVKA</strong> rozšíří herní pohled; stejným tlačítkem se vrátíš zpět.</li>
     <li><strong>ZVUK</strong> zapíná nebo vypíná ozvučení.</li>
-    <li><strong>DRESY</strong> umožní nastavit jméno, číslo 1–99 a jednu ze dvou barevných variant střelce a brankáře. Změny se ihned zobrazí na dresech a uloží v tomto zařízení.</li>
+    <li><strong>DRESY</strong> umožní nastavit jméno, číslo 1–99 a jednu ze dvou barevných variant střelce a brankáře pomocí přehledných karet. Změny se ihned zobrazí na dresech a uloží v tomto zařízení.</li>
     <li><strong>OTOČIT HRÁČE</strong> změní pohled u sedmimetrových hodů; pro hod musí hráč mířit k bráně.</li>
    </ul><div class="helpScore" aria-label="Výsledky střel"><span><b class="helpGoal">✓</b> Gól</span><span><b class="helpSave">■</b> Zákrok</span><span><b class="helpMiss">×</b> Mimo / tyč</span></div><p>V režimu brankáře se zeleně zvýrazňují úspěšné zákroky.</p></section>
   </div>
@@ -1186,8 +1195,8 @@ const newSeriesButton=document.querySelector('#newSeries'),turnButton=document.q
  const helpDialog=document.querySelector('#helpDialog'),helpToggle=document.querySelector('#helpToggle');
  const jerseyToggle=document.querySelector('#jerseyToggle'),jerseyPicker=document.querySelector('#jerseyPicker'),jerseyForm=document.querySelector('#jerseyForm'),jerseySaveNotice=document.querySelector('#jerseySaveNotice');
  const jerseyInputs={
-   shooter:{name:document.querySelector('#shooterJerseyName'),number:document.querySelector('#shooterJerseyNumber'),kit:document.querySelector('#shooterJerseyColor'),swatch:document.querySelector('#shooterJerseySwatch')},
-   keeper:{name:document.querySelector('#keeperJerseyName'),number:document.querySelector('#keeperJerseyNumber'),kit:document.querySelector('#keeperJerseyColor'),swatch:document.querySelector('#keeperJerseySwatch')}
+   shooter:{name:document.querySelector('#shooterJerseyName'),number:document.querySelector('#shooterJerseyNumber'),kit:document.querySelector('#shooterJerseyColor'),swatch:document.querySelector('#shooterJerseySwatch'),cards:[...document.querySelectorAll('#shooterJerseyCards .modeCard')]},
+   keeper:{name:document.querySelector('#keeperJerseyName'),number:document.querySelector('#keeperJerseyNumber'),kit:document.querySelector('#keeperJerseyColor'),swatch:document.querySelector('#keeperJerseySwatch'),cards:[...document.querySelectorAll('#keeperJerseyCards .modeCard')]}
  };
  const freeShotDock=document.querySelector('#freeShotDock'),jumpButton=document.querySelector('#jumpButton'),goalAimPad=document.querySelector('#goalAimPad'),aimNet=goalAimPad.querySelector('.aimNet');
  document.body.dataset.mode=gameRole;modeToggle.textContent=modeNames[gameRole]+' ▾';
@@ -1799,6 +1808,11 @@ function startSwipeShot(rawPoint,power,cpu=false,aimPad=false,cpuType="normal"){
  modePicker.addEventListener('close',()=>modeToggle.setAttribute('aria-expanded','false'));
  modeCancel.addEventListener('click',()=>modePicker.close());
  modeCards.forEach(card=>card.addEventListener('click',()=>switchGameMode(card.dataset.role)));
+ function syncJerseyCards(fields,kit){
+   fields.kit.value=kit;
+   fields.swatch.dataset.kit=kit;
+   fields.cards.forEach(card=>card.setAttribute('aria-pressed',String(card.dataset.kit===kit)));
+ }
  jerseyToggle.addEventListener('click',()=>{
    if(jerseyToggle.disabled||jerseyPicker.open||modePicker.open||difficultyPicker.open||positionPicker.open||shotPicker.open||helpDialog.open)return;
    gesture=null;hideTrace();orbit.pointers.clear();jerseySaveNotice.hidden=true;
@@ -1806,7 +1820,7 @@ function startSwipeShot(rawPoint,power,cpu=false,aimPad=false,cpuType="normal"){
      jerseyInputs[role].name.setCustomValidity('');
      jerseyInputs[role].name.value=jerseys[role].name;
      jerseyInputs[role].number.value=String(jerseys[role].number);
-      jerseyInputs[role].kit.value=jerseys[role].kit;jerseyInputs[role].swatch.dataset.kit=jerseys[role].kit;
+     syncJerseyCards(jerseyInputs[role],jerseys[role].kit);
    }
    jerseyPicker.showModal();jerseyToggle.setAttribute('aria-expanded','true');
  });
@@ -1814,7 +1828,7 @@ function startSwipeShot(rawPoint,power,cpu=false,aimPad=false,cpuType="normal"){
  document.querySelector('#jerseyCancel').addEventListener('click',()=>jerseyPicker.close());
  for(const fields of Object.values(jerseyInputs)){
    fields.name.addEventListener('input',()=>fields.name.setCustomValidity(''));
-   fields.kit.addEventListener('change',()=>fields.swatch.dataset.kit=fields.kit.value);
+   fields.cards.forEach(card=>card.addEventListener('click',()=>syncJerseyCards(fields,card.dataset.kit)));
  }
  jerseyForm.addEventListener('submit',event=>{
    event.preventDefault();
