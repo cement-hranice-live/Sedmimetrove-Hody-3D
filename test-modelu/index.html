@@ -114,6 +114,15 @@ body[data-mode="keeper"] #status[data-result="miss"],body[data-mode="keeper"] #s
  body[data-mode] #powerRow{margin:0}
  #keeperShoot{width:108px;min-height:44px;font-size:12px}
 }
+/* Volná střelba: výběr režimu a místa přímo z plánku hřiště. */
+body[data-mode] #panel .actions select{flex:1.35;min-width:0;min-height:32px;padding:5px 3px;border:1px solid rgba(151,192,209,.56);border-radius:8px;background:#15364e;color:#f3fbff;font:800 9px system-ui;pointer-events:auto}
+body[data-mode] #panel .actions select:disabled{opacity:.45}
+#positionPicker{padding:14px 16px;width:min(420px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;border:1px solid #688fa5;border-radius:16px;background:#0b2238;color:#edfaff;box-shadow:0 12px 48px #071827b0}
+#positionPicker::backdrop{background:rgba(4,16,29,.78)}
+#positionPicker h2{font-size:17px;margin:0 0 4px}#positionPicker p{font-size:12px;color:#bedce9;margin:0 0 10px}
+#positionCourt{display:block;width:auto;height:min(65dvh,520px);max-width:100%;margin:0 auto 10px;touch-action:manipulation;cursor:crosshair;border-radius:8px}
+#cancelPosition{display:block;width:100%;padding:10px;font-size:12px}
+@media (orientation:landscape) and (max-height:520px){#positionPicker{width:min(610px,calc(100% - 24px));padding:10px 15px}#positionPicker form{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;align-items:center}#positionCourt{grid-column:2;grid-row:1 / span 3;height:min(76dvh,350px);margin:0 auto}#cancelPosition{grid-column:1}}
 </style>
 </head>
 <body>
@@ -132,10 +141,11 @@ body[data-mode="keeper"] #status[data-result="miss"],body[data-mode="keeper"] #s
   <div id="powerRow"><div id="powerFeedback">Síla hodu —</div><button id="soundToggle" type="button" aria-pressed="true" aria-label="Zapnout nebo vypnout zvuk">ZVUK ZAP.</button><a id="soundCredits" href="audio/credits.txt" target="_blank" rel="noopener" title="Zdroje zvuků" aria-label="Zdroje zvukových nahrávek">ⓘ</a></div>
   <div id="error"></div>
   <details id="diagnostics"><summary>Technická diagnostika (rozbalit)</summary><div id="diagnostic"></div></details>
-  <div class="actions"><button id="newSeries" class="primary" disabled>NOVÁ SÉRIE</button><button id="modeToggle" type="button" disabled>HRÁT BRANKÁŘE</button><button id="turn" disabled>OTOČIT HRÁČE</button><button id="portrait" disabled>DETAIL TVÁŘE</button></div>
+  <div class="actions"><button id="newSeries" class="primary" disabled>NOVÁ SÉRIE</button><select id="modeToggle" aria-label="Režim hry" disabled><option value="shooter">7M HODY</option><option value="keeper">BRANKÁŘ</option><option value="free">VOLNÁ STŘELBA</option></select><button id="turn" disabled>OTOČIT HRÁČE</button><button id="positionButton" type="button" hidden disabled>MÍSTO HODU</button><button id="portrait" disabled>DETAIL TVÁŘE</button></div>
   <div id="credit">Model Athletic Man a sportovní animace: vinish.dev · CC BY 4.0. Model postavy se načítá z našeho webu; animace je zatím samostatný soubor. Technický test, ne hotová herní animace.</div>
 </section>
 <div id="keeperShotDock" hidden><button id="keeperShoot" type="button" aria-label="Spustit střelu" disabled>STŘELA</button></div>
+<dialog id="positionPicker" aria-labelledby="positionTitle"><form method="dialog"><div><h2 id="positionTitle">Odkud chceš střílet?</h2><p>Klepni na místo na hřišti. Střílíš do označené brány nahoře.</p></div><canvas id="positionCourt" width="360" height="700" aria-label="Plánek házenkářského hřiště"></canvas><button id="cancelPosition" value="cancel">ZPĚT DO HRY</button></form></dialog>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
@@ -579,8 +589,11 @@ let ballSpin=new THREE.Vector3(),flightGroundT=Infinity,lastFlightTime=0,flightF
 let goalkeeper=null,keeperTime=0,keeperTick=0;
 const aimPoint=new THREE.Vector3(0,1.25,-6.2);
 const seriesLength=5;let roundResults=[],resultShownAt=0,gesture=null,shotDestination='goal';
- let gameRole=new URLSearchParams(location.search).get('mode')==='keeper'?'keeper':'shooter';
- const roleRounds={shooter:[],keeper:[]};
+ const requestedRole=new URLSearchParams(location.search).get('mode');
+ let gameRole=['shooter','keeper','free'].includes(requestedRole)?requestedRole:'shooter';
+ const roleRounds={shooter:[],keeper:[],free:[]};
+ const freePosition=new THREE.Vector2(0,2.8);
+ let penaltyCenter=null,penaltyRoot=null,penaltyYaw=0,penaltyTurned=false;
  let manualSave=null,cpuLastZone=-1;
  const keeperHeights=[.23,1.06,1.79],keeperReachHeights=[.43,1.28,1.92];
 let shotAim=null,shotOutcome=null,flightSegment=null,goalPending=false,savedAt=0,savedSceneTime=0,savedPoint=null,savedVelocity=null;
@@ -588,7 +601,8 @@ const referenceLogos={"chest":"data:image/webp;base64,UklGRpARAABXRUJQVlA4WAoAAA
 const loader=new GLTFLoader();
 const newSeriesButton=document.querySelector('#newSeries'),turnButton=document.querySelector('#turn'),portraitButton=document.querySelector('#portrait');
  const modeToggle=document.querySelector('#modeToggle'),keeperShotDock=document.querySelector('#keeperShotDock'),keeperShoot=document.querySelector('#keeperShoot'),goalsLabel=document.querySelector('#goalsLabel');
- document.body.dataset.mode=gameRole;
+ const positionButton=document.querySelector('#positionButton'),positionPicker=document.querySelector('#positionPicker'),positionCourt=document.querySelector('#positionCourt');
+ document.body.dataset.mode=gameRole;modeToggle.value=gameRole;
 const roundDots=document.querySelector('#roundDots'),goalsVal=document.querySelector('#goalsVal'),savesVal=document.querySelector('#savesVal'),missesVal=document.querySelector('#missesVal'),powerFeedback=document.querySelector('#powerFeedback'),swipeTrace=document.querySelector('#swipeTrace');
 renderRound();
 try{
@@ -618,7 +632,7 @@ try{
  const finalBounds=new THREE.Box3().setFromObject(model);
  const center=finalBounds.getCenter(new THREE.Vector3());
  // Penaltový pohled: brána v horní střední části, hráč vlevo v popředí.
- cameraFramingCenter=center.clone();
+ cameraFramingCenter=center.clone();penaltyCenter=center.clone();penaltyRoot=model.position.clone();
  framePenaltyCamera();
  const finalSize=finalBounds.getSize(new THREE.Vector3());
  const partBounds=[];model.traverse(o=>{if(o.isMesh){const b=new THREE.Box3().setFromObject(o);partBounds.push((o.name||'část')+': Y '+b.min.y.toFixed(3)+' až '+b.max.y.toFixed(3));}});
@@ -897,9 +911,71 @@ try{
  shotAction=new THREE.AnimationClip('Zakladni_hazenkarsky_hod',1.82,tracks);
  // Herní pohled po načtení vždy směřuje k brance.
  if(!canThrow()){turned=true;model.rotation.y=Math.PI;applyReadyPose();updateBall();}
+ penaltyYaw=model.rotation.y;penaltyTurned=turned;
  if(gameRole==='keeper'&&!goalkeeper)gameRole='shooter';
- refreshShotControl();
+ applyShooterLocation();refreshShotControl();
+ if(gameRole==='free')openPositionPicker();
 }catch(e){console.error(e);error.style.display='block';error.textContent='Technický problém při načítání postavy: '+(e.message||'neznámá chyba');status.textContent='Test se nepodařilo dokončit. Hlavní hra zůstává nedotčená.'}
+// Nová poloha je základ celé kostry i opěrných chodidel, ne jen posun viditelného modelu.
+function clampFreePosition(x,z){
+ x=THREE.MathUtils.clamp(x,-9.45,9.45);z=THREE.MathUtils.clamp(z,-5.35,33.20);
+ // U brankáře ponech prostor na postoj a nápřah; na křídlech lze k brankové čáře.
+ if(Math.abs(x)<2.05)z=Math.max(z,-3.85);
+ return new THREE.Vector2(x,z);
+}
+function applyShooterLocation(){
+ if(!model||!penaltyCenter||!playerFacingLocal)return;
+ const free=gameRole==='free',x=free?freePosition.x:penaltyCenter.x,z=free?freePosition.y:penaltyCenter.z;
+ const dx=x-penaltyCenter.x,dz=z-penaltyCenter.z;
+ if(shooterStance?.setPosition)shooterStance.setPosition(dx,dz,free);
+ else {model.position.x=penaltyRoot.x+dx;model.position.z=penaltyRoot.z+dz;}
+ if(free){
+   const desired=Math.atan2(-x,-6.2-z);
+   model.rotation.y=desired-Math.atan2(playerFacingLocal.x,playerFacingLocal.z);
+   turned=false;
+ }else{model.rotation.y=penaltyYaw;turned=penaltyTurned;}
+ cameraFramingCenter.copy(penaltyCenter);cameraFramingCenter.x=x;cameraFramingCenter.z=z;
+ key.position.set(-4.2+dx,8.5,2.5+dz);key.target.position.set(dx,0,-3.3+dz);
+ key.updateMatrixWorld(true);key.target.updateMatrixWorld(true);
+ model.updateMatrixWorld(true);if(applyReadyPose)applyReadyPose();updateBall();
+}
+function drawPositionCourt(){
+ const c=positionCourt,g=c.getContext('2d'),X=x=>180+x*15,Z=z=>50+(z+6.2)*15;
+ g.fillStyle='#132b43';g.fillRect(0,0,c.width,c.height);
+ g.fillStyle='#718395';g.fillRect(30,50,300,600);
+ // Hřiště má poměr 20 × 40 m, obě brankoviště i středovou čáru.
+ for(const reverse of [false,true]){
+   const path=r=>goalArc(r).map(([x,z])=>[X(x),Z(reverse?27.6-z:z)]);
+   const area=path(5.12);g.beginPath();g.moveTo(...area[0]);for(const p of area.slice(1))g.lineTo(...p);g.closePath();g.fillStyle='#274b79';g.fill();
+   for(const [r,dash] of [[5.12,[]],[7.7,[5,6]]]){
+     const pts=path(r);g.beginPath();g.moveTo(...pts[0]);for(const p of pts.slice(1))g.lineTo(...p);
+     g.strokeStyle='#e7eaf0';g.lineWidth=1.5;g.setLineDash(dash);g.stroke();g.setLineDash([]);
+   }
+ }
+ g.strokeStyle='#edf5fa';g.lineWidth=2;g.strokeRect(30,50,300,600);
+ g.beginPath();g.moveTo(30,350);g.lineTo(330,350);g.stroke();
+ g.beginPath();g.moveTo(172.5,155);g.lineTo(187.5,155);g.moveTo(172.5,545);g.lineTo(187.5,545);g.stroke();
+ g.fillStyle='#76d4ff';g.fillRect(157.5,42,45,8);g.fillStyle='#adbac4';g.fillRect(157.5,650,45,8);
+ g.font='800 16px system-ui';g.textAlign='center';g.fillStyle='#b8e4ff';g.fillText('CÍLOVÁ BRÁNA',180,25);
+ const px=X(freePosition.x),py=Z(freePosition.y);g.strokeStyle='#ffdc8a';g.lineWidth=2;g.setLineDash([6,6]);g.beginPath();g.moveTo(px,py);g.lineTo(180,50);g.stroke();g.setLineDash([]);
+ g.beginPath();g.arc(px,py,9,0,Math.PI*2);g.fillStyle='#ffd46b';g.fill();g.strokeStyle='#152a42';g.lineWidth=2;g.stroke();
+}
+function openPositionPicker(){
+ if(gameRole!=='free'||activeShot||!ready||portraitMode)return;
+ gesture=null;hideTrace();drawPositionCourt();if(!positionPicker.open)positionPicker.showModal();
+}
+function selectFreePosition(x,z){
+ if(gameRole!=='free'||activeShot||portraitMode||!ready)return false;
+ freePosition.copy(clampFreePosition(x,z));
+ if(positionPicker.open)positionPicker.close();
+ applyShooterLocation();resetThrow();powerFeedback.textContent='Síla hodu —';refreshShotControl();
+ return true;
+}
+positionButton.addEventListener('click',openPositionPicker);
+positionCourt.addEventListener('click',event=>{
+ const rect=positionCourt.getBoundingClientRect(),px=(event.clientX-rect.left)*360/rect.width,py=(event.clientY-rect.top)*700/rect.height;
+ if(px>=30&&px<=330&&py>=50&&py<=650)selectFreePosition((px-180)/15,(py-50)/15-6.2);
+});
 // Hod je povolen jen tehdy, když skutečný předek hráče míří na bránu.
 function canThrow(){
  if(!ready||!model||!shotAction||!playerFacingLocal)return false;
@@ -938,9 +1014,10 @@ function renderRound(){
 }
 function syncKeeperControls(){
   const manual=gameRole==='keeper',complete=roundResults.length>=seriesLength;
-  document.body.dataset.mode=gameRole;keeperShotDock.hidden=!manual||portraitMode!==0;turnButton.hidden=manual;
-  modeToggle.disabled=!ready||!goalkeeper||!!activeShot||portraitMode!==0;
-  modeToggle.textContent=manual?'HRÁT STŘELCE':'HRÁT BRANKÁŘE';
+  document.body.dataset.mode=gameRole;keeperShotDock.hidden=!manual||portraitMode!==0;turnButton.hidden=manual||gameRole==='free';
+  positionButton.hidden=gameRole!=='free';positionButton.disabled=!ready||!!activeShot||portraitMode!==0;
+  modeToggle.disabled=!ready||!!activeShot||portraitMode!==0;
+  modeToggle.value=gameRole;modeToggle.options[1].disabled=!goalkeeper;
   keeperShoot.disabled=!manual||!goalkeeper||!canStartShot();
   keeperShoot.textContent=complete?'HOTOVO':activeShot?'STŘELA…':'STŘELA';
  }
@@ -962,7 +1039,7 @@ function syncKeeperControls(){
   }else if(!allowed){
     status.textContent='Pohled zepředu · otoč hráče k bráně.';
   }else if(!activeShot){
-    status.textContent='Hod '+(roundResults.length+1)+' z 5 · švihni prstem od míče k bráně.';
+    status.textContent=gameRole==='free'?'Hod '+(roundResults.length+1)+' z 5 · '+Math.hypot(freePosition.x,freePosition.y+6.2).toFixed(1).replace('.',',')+' m · švihni k bráně.':'Hod '+(roundResults.length+1)+' z 5 · švihni prstem od míče k bráně.';
   }
   framePenaltyCamera();
  }
@@ -1018,17 +1095,20 @@ function startSwipeShot(rawPoint,power,cpu=false){
  }
  keeperShoot.addEventListener('click',startCpuShot);
  // Směr zákroku se nyní vybírá přímo gestem na herní ploše.
- modeToggle.addEventListener('click',()=>{
-  if(!ready||!goalkeeper||activeShot||portraitMode!==0)return;
-  roleRounds[gameRole]=roundResults.slice();gameRole=gameRole==='keeper'?'shooter':'keeper';
-  roundResults=roleRounds[gameRole].slice();resultShownAt=0;resetThrow();
-  if(!canThrow()){turned=!turned;model.rotation.y=turned?Math.PI:0;applyReadyPose();updateBall();}
-  goalkeeper.update(keeperTime,null);powerFeedback.textContent='Síla hodu —';refreshShotControl();
+ modeToggle.addEventListener('change',()=>{
+  const next=modeToggle.value;
+  if(!ready||activeShot||portraitMode!==0||!Object.hasOwn(roleRounds,next)||(next==='keeper'&&!goalkeeper)){modeToggle.value=gameRole;return;}
+  if(next===gameRole)return;
+  roleRounds[gameRole]=roundResults.slice();gameRole=next;
+  roundResults=roleRounds[gameRole].slice();resultShownAt=0;
+  applyShooterLocation();resetThrow();
+  if(goalkeeper)goalkeeper.update(keeperTime,null);powerFeedback.textContent='Síla hodu —';refreshShotControl();
+  if(gameRole==='free')openPositionPicker();
  });
  newSeriesButton.addEventListener('click',()=>{
  if(!ready||!shotAction||activeShot)return;
  roundResults=[];cpuLastZone=-1;resultShownAt=0;resetThrow();
- if(!canThrow()){turned=!turned;model.rotation.y=turned?Math.PI:0;applyReadyPose();updateBall();}
+ if(!canThrow()){applyShooterLocation();resetThrow();}
  powerFeedback.textContent='Síla hodu —';refreshShotControl();
 });
 turnButton.addEventListener('click',()=>{
@@ -1070,7 +1150,7 @@ renderer.domElement.addEventListener('pointerdown',event=>{
  const bx=rect.left+(ballScreen.x+1)*rect.width/2,by=rect.top+(1-ballScreen.y)*rect.height/2;
  const tolerance=Math.max(58,rect.height*.095);
  const nearBall=Math.hypot(event.clientX-bx,event.clientY-by)<=tolerance;
- if(!nearBall&&event.clientY<rect.top+rect.height*.48)return;
+ if(!nearBall&&(gameRole==='free'||event.clientY<rect.top+rect.height*.48))return;
  gesture={id:event.pointerId,x:event.clientX,y:event.clientY,time:performance.now(),height:rect.height,scale:Math.min(rect.width,rect.height)};
  renderer.domElement.setPointerCapture(event.pointerId);
  event.preventDefault();
@@ -1095,8 +1175,8 @@ renderer.domElement.addEventListener('pointerup',event=>{
     const size=Math.hypot(dx,dy);
     chooseKeeperSave(Math.abs(dx)/size>.39?Math.sign(dx):0,Math.abs(dy)/size>.39?-Math.sign(dy):0);return;
  }
- if(Math.hypot(dx,dy)<Math.max(25,g.height*.035)||dy>-Math.max(10,g.height*.016)){
-   powerFeedback.textContent='Síla hodu —';status.textContent='Švihni prstem směrem nahoru k bráně.';return;
+ if(Math.hypot(dx,dy)<Math.max(25,g.height*.035)||(gameRole!=='free'&&dy>-Math.max(10,g.height*.016))){
+   powerFeedback.textContent='Síla hodu —';status.textContent=gameRole==='free'?'Švihni prstem od míče k bráně.':'Švihni prstem směrem nahoru k bráně.';return;
  }
  const rect=renderer.domElement.getBoundingClientRect();
  const ndc=new THREE.Vector2((event.clientX-rect.left)/rect.width*2-1,-((event.clientY-rect.top)/rect.height)*2+1);
@@ -1922,7 +2002,8 @@ function makeShooterStance(rig,joints){
  if(required.some(n=>!joints[n]))return null;
  const pos=b=>b.getWorldPosition(new THREE.Vector3()),up=new THREE.Vector3(0,1,0);
  rig.updateMatrixWorld(true);
- const base=rig.position.clone(),baseQ=rig.getWorldQuaternion(new THREE.Quaternion()),baseInv=baseQ.clone().invert();
+ const base=rig.position.clone(),originalBase=base.clone(),baseQ=rig.getWorldQuaternion(new THREE.Quaternion()),baseInv=baseQ.clone().invert();
+ let isFreeStance=false;
  const r0=pos(joints.RightArm).sub(pos(joints.LeftArm));r0.y=0;r0.normalize();
  const f0=up.clone().cross(r0).normalize();
  const support={},legRest=new Map();
@@ -1960,7 +2041,7 @@ function makeShooterStance(rig,joints){
    aim(mid,end,p.clone().addScaledVector(axis,d).sub(pos(mid)));
  }
  const smooth=(t,a,b)=>THREE.MathUtils.smoothstep(t,a,b);
- return (time,clock,target)=>{
+ const pose=(time,clock,target)=>{
    const q=rig.getWorldQuaternion(new THREE.Quaternion()),right=r0.clone().applyQuaternion(baseInv).applyQuaternion(q),front=f0.clone().applyQuaternion(baseInv).applyQuaternion(q);
    const t=time==null?0:time;
    const load=time==null?0:smooth(t,.06,.57)*(1-smooth(t,.65,.88));
@@ -1989,7 +2070,7 @@ function makeShooterStance(rig,joints){
      const sign=side==='Right'?1:-1,top=joints[side+'UpLeg'],mid=joints[side+'Leg'],end=joints[side+'Foot'];
      const footTarget=base.clone().add(support[side].offset.clone().applyQuaternion(q));
      // Při pohledu k brance je levá špička těsně za sedmimetrovou čárou.
-     if(front.z<-.8){
+     if(!isFreeStance&&front.z<-.8){
        footTarget.z=side==='Left'?-.10:.29;
      }
      // Zadní pata se při odhodu lehce odlepí, špička zůstane oporou.
@@ -2023,6 +2104,8 @@ function makeShooterStance(rig,joints){
    }
    rig.updateMatrixWorld(true);
  };
+ pose.setPosition=(dx,dz,free)=>{base.copy(originalBase);base.x+=dx;base.z+=dz;isFreeStance=free;};
+ return pose;
 }
 function clonePlayerRig(source){
  const copy=source.clone(true),map=new Map();
@@ -2669,6 +2752,8 @@ function pointOnFlightAtZ(z){
        // Ochranná síť za brankou pohltí chybnou střelu.
        if(p.z<-8.88+ballRadius){if(v.z<-.5)sportSound('net',Math.min(.65,Math.abs(v.z)*.045),p.x);p.z=-8.88+ballRadius;v.z=Math.abs(v.z)*.18;v.x*=.52;v.y*=.72;}
        if(Math.abs(p.x)>10.0-ballRadius){p.x=Math.sign(p.x)*(10.0-ballRadius);v.x=-v.x*.35;sportSound('body',.22,p.x);}
+       if(gameRole==='free'&&p.y>6.85-ballRadius){p.y=6.85-ballRadius;v.y=-Math.abs(v.y)*.45;}
+       if(gameRole==='free'&&p.z>35.5-ballRadius){p.z=35.5-ballRadius;v.z=-Math.abs(v.z)*.30;}
      }
      if(p.y<=ballRadius+.003&&Math.abs(v.y)<.23){
        const rolling=new THREE.Vector3(v.z/ballRadius,0,-v.x/ballRadius);ballSpin.lerp(rolling,1-Math.exp(-14*dt));
@@ -2743,6 +2828,11 @@ function resolveShot(){
    const {from,to,progress}=flightSegment;
    const hit=goalkeeper?goalkeeper.intersectBall(from,to):null,frame=hitFrame(from,to);
    const velocity=flightVelocity(progress);
+   if(gameRole==='free'&&to.y>6.85-ballRadius){
+     const y=6.85-ballRadius,f=THREE.MathUtils.clamp((y-from.y)/(to.y-from.y),0,1);
+     const p=from.clone().lerp(to,f);p.y=y;velocity.y=-Math.abs(velocity.y)*.45;
+     sportSound('post',.46,p.x);startFree(p,velocity);finishShot('miss','MÍČ DO STROPU!');return;
+   }
    if(hit&&(!frame||hit.fraction<=frame.fraction)){
      savedPoint=hit.point.clone();savedAt=activeShot.time;savedSceneTime=keeperTime;ball.position.copy(hit.point);
      const leg=hit.kind==='foot'||hit.kind==='leg';
@@ -2837,6 +2927,57 @@ function frameKeeperCamera(){
   camera.lookAt(0,best.y,-2.0);camera.updateMatrixWorld(true);
   camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(best.k));camera.updateProjectionMatrix();
  }
+ // Volná střelba: kamera hledá záběr pro libovolnou pozici v celé hale.
+ function frameFreeCamera(){
+   const c=cameraFramingCenter,H=Math.max(1,innerHeight);
+   const panel=document.querySelector('#panel'),score=document.querySelector('#scoreboard');
+   const top=Math.max(44,score.getBoundingClientRect().bottom+10,panel.getBoundingClientRect().bottom+10);
+   const hi=THREE.MathUtils.clamp(1-2*top/H,.26,.88),lo=THREE.MathUtils.clamp(1-2*28/H,.40,.94);
+   const goal=new THREE.Vector3(0,1.03,-6.2),player=new THREE.Vector3(c.x,1.08,c.z);
+   const back=new THREE.Vector3(c.x,0,c.z+6.2).normalize(),side=new THREE.Vector3(back.z,0,-back.x);
+   const points=[];
+   for(const x of [c.x-.82,c.x+.82])for(const y of [0,2.14])for(const z of [c.z-.62,c.z+.62])points.push(new THREE.Vector3(x,y,z));
+   for(const x of [-1.56,1.56])for(const y of [0,2.06])points.push(new THREE.Vector3(x,y,-6.2));
+   // Kandidáti se drží uvnitř stěn a stropu i při střelbě od postranní čáry.
+   let best=null;const limit=THREE.MathUtils.clamp((camera.aspect-.55)/1.2,0,1);
+   const distances=[3.5,5.5,8,11];
+   for(const d of distances)for(const lateral of [-3.6,-1.8,0,1.8,3.6])for(const height of [2.65,3.85,4.95]){
+     camera.position.copy(player).addScaledVector(back,d+limit*1.6).addScaledVector(side,lateral);
+     camera.position.x=THREE.MathUtils.clamp(camera.position.x,-10.65,10.65);
+     camera.position.z=THREE.MathUtils.clamp(camera.position.z,-5.0,35.65);
+     camera.position.y=height;
+     const a=player.clone().sub(camera.position);a.y=0;a.normalize();
+     const b=goal.clone().sub(camera.position);b.y=0;b.normalize();
+     const heading=a.add(b).normalize();if(heading.lengthSq()<.001)continue;
+     // Střed vodorovného záběru mezi střelcem a bránou. Při výběru
+     // náklonu bereme v úvahu horní ovládací lištu i celou postavu.
+     for(let i=-16;i<=8;i++){
+       const pitch=i*.055,look=camera.position.clone().add(heading).add(new THREE.Vector3(0,Math.tan(pitch),0));
+       camera.lookAt(look);camera.updateMatrixWorld(true);
+       let k=.12,valid=true;
+       const bounds=[{l:Infinity,r:-Infinity,t:Infinity,b:-Infinity},{l:Infinity,r:-Infinity,t:Infinity,b:-Infinity}];
+       for(let j=0;j<points.length;j++){
+         const v=points[j].clone().applyMatrix4(camera.matrixWorldInverse),depth=-v.z;
+         if(depth<.23){valid=false;break;}
+         const x=v.x/depth,y=v.y/depth,e=bounds[j<8?0:1];
+         e.l=Math.min(e.l,x);e.r=Math.max(e.r,x);e.t=Math.min(e.t,y);e.b=Math.max(e.b,y);
+         k=Math.max(k,Math.abs(x)/(camera.aspect*.91),y/hi,-y/lo);
+       }
+       if(!valid)continue;
+       const pp=player.clone().applyMatrix4(camera.matrixWorldInverse),gp=goal.clone().applyMatrix4(camera.matrixWorldInverse);
+       const playerHeight=2.14/(-pp.z*k),goalHeight=2.06/(-gp.z*k);
+       // Nejen aby se vešly, ale i aby střelec nezmizel v dálce a
+       // brána měla použitelnou plochu k míření.
+       const [pbox,gbox]=bounds;
+       const overlap=Math.max(0,Math.min(pbox.r,gbox.r)-Math.max(pbox.l,gbox.l))*Math.max(0,Math.min(pbox.b,gbox.b)-Math.max(pbox.t,gbox.t))/Math.max(.000001,(gbox.r-gbox.l)*(gbox.b-gbox.t));
+       const cost=k+.18*Math.abs(playerHeight-.65)+.10*Math.max(0,.17-goalHeight)+1.85*overlap+(d===11?.025:0);
+       if(!best||cost<best.cost)best={cost,k,position:camera.position.clone(),look};
+     }
+   }
+   if(best){camera.position.copy(best.position);camera.lookAt(best.look);camera.updateMatrixWorld(true);camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(best.k*1.04));}
+   else{camera.position.set(c.x,4.8,Math.min(35.65,c.z+4.5));camera.lookAt(0,1,-6.2);camera.fov=100;}
+   camera.updateProjectionMatrix();
+ }
  function framePenaltyCamera(){
  camera.aspect=innerWidth/Math.max(1,innerHeight);
  const keeperView=gameRole==='keeper'&&!portraitMode;
@@ -2844,7 +2985,7 @@ function frameKeeperCamera(){
  // Pohled na stejný reklamní konec z obou rolí: při střelbě se hraje
  // na opačnou skutečnou polovinu haly. Otáčí se jen architektura kolem
  // středu hřiště (z=13.8), nikoli hráči, brány, míč, čáry nebo kolize.
- const oppositeEnd=gameRole==='shooter';
+ const oppositeEnd=gameRole!=='keeper';
  hallDecor.rotation.y=oppositeEnd?Math.PI:0;hallDecor.position.z=oppositeEnd?27.6:0;hallDecor.updateMatrixWorld(true);
   netCord.visible=!keeperView;netFine.material.opacity=keeperView?.13:.32;
   // Ochranná síť haly je před odsunutou kamerou: průhledný herní pohled,
@@ -2853,6 +2994,7 @@ function frameKeeperCamera(){
   if(portraitMode&&framePortrait())return;
   if(keeperView){frameKeeperCamera();return;}
  if(!cameraFramingCenter){camera.updateProjectionMatrix();return;}
+ if(gameRole==='free'){frameFreeCamera();return;}
  const c=cameraFramingCenter;
  const wide=THREE.MathUtils.clamp((camera.aspect-.60)/1.20,0,1);
  // Delší ohnisko opticky přiblíží bránu a ořízne zbytečné okolí.
