@@ -131,22 +131,22 @@ const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.se
    const bump=document.createElement('canvas');bump.width=bump.height=512;
    const g=canvas.getContext('2d'),h=bump.getContext('2d');let seed=4417;
    const rand=()=>((seed=(1664525*seed+1013904223)>>>0)/4294967296);
-   g.fillStyle='#688d9f';g.fillRect(0,0,512,512);h.fillStyle='#808080';h.fillRect(0,0,512,512);
+   g.fillStyle='#e2ded8';g.fillRect(0,0,512,512);h.fillStyle='#808080';h.fillRect(0,0,512,512);
    for(let i=0;i<32000;i++){
      const x=rand()*512,y=rand()*512,size=.5+rand()*1.4,dark=rand()>.5;
-     g.fillStyle=dark?'rgba(26,54,67,.105)':'rgba(224,239,243,.12)';g.fillRect(x,y,size,size);
+     g.fillStyle=dark?'rgba(65,49,38,.085)':'rgba(255,248,237,.11)';g.fillRect(x,y,size,size);
      h.fillStyle=dark?'rgba(51,51,51,.20)':'rgba(198,198,198,.20)';h.fillRect(x,y,size,size);
    }
    for(let i=0;i<70;i++){
      const x=rand()*512,y=rand()*512,len=8+rand()*29;
-     g.strokeStyle='rgba(25,49,61,.045)';g.lineWidth=.5+rand()*1.4;g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+len*.6,y+4,x+len,y+(rand()-.5)*8);g.stroke();
+     g.strokeStyle='rgba(65,45,33,.05)';g.lineWidth=.5+rand()*1.4;g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+len*.6,y+4,x+len,y+(rand()-.5)*8);g.stroke();
    }
    const map=new THREE.CanvasTexture(canvas),height=new THREE.CanvasTexture(bump);map.colorSpace=THREE.SRGBColorSpace;
    for(const t of [map,height]){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(10,10);t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());}
    return {map,height};
  }
  const sport=surfaceTextures();
- const floorMat=new THREE.MeshPhysicalMaterial({map:sport.map,bumpMap:sport.height,bumpScale:.0018,color:0xffffff,roughness:.65,metalness:0,clearcoat:.13,clearcoatRoughness:.65,envMapIntensity:.43});
+ const floorMat=new THREE.MeshPhysicalMaterial({map:sport.map,bumpMap:sport.height,bumpScale:.0018,color:0xd9a16c,roughness:.65,metalness:0,clearcoat:.13,clearcoatRoughness:.65,envMapIntensity:.43});
  const floor=new THREE.Mesh(new THREE.PlaneGeometry(30,30),floorMat);
  floor.rotation.x=-Math.PI/2;floor.position.y=0;floor.receiveShadow=true;scene.add(floor);
  // Čáry mají skutečnou šířku, nikoli jednobodový barevný grid.
@@ -182,7 +182,7 @@ function goalArc(radius){
  const zoneGeo=new THREE.ShapeGeometry(zoneShape);
  const zuv=zoneGeo.attributes.uv,zpos=zoneGeo.attributes.position;
  for(let i=0;i<zuv.count;i++)zuv.setXY(i,(zpos.getX(i)+15)/30,(zpos.getY(i)+15)/30);
- const zoneMat=floorMat.clone();zoneMat.color.set(0x94b9c3);
+ const zoneMat=floorMat.clone();zoneMat.color.set(0xb85b45);
  const zone=new THREE.Mesh(zoneGeo,zoneMat);zone.rotation.x=-Math.PI/2;zone.position.y=.00065;zone.receiveShadow=true;scene.add(zone);
  // Značky jsou přizpůsobené rozměrům existující testovací scény.
 paintedLine([[-10,-6.2],[10,-6.2]],.055,courtWhite);
@@ -635,6 +635,7 @@ try{
    console.error('Brankář:',keeperError);
    error.style.display='block';error.textContent='Brankáře se nepodařilo načíst: '+keeperError.message;
  }
+ dressRig(model,bones,false);
  // Stejná výchozí pozice při načtení, stisku klidu i na začátku a konci hodu.
  applyReadyPose=()=>{
    for(const track of armTracks){
@@ -823,6 +824,145 @@ renderer.domElement.addEventListener('lostpointercapture',event=>{
 });
 // Nezávislá kopie skinned meshe — každá kost brankáře musí náležet
 // jeho vlastní kostře. Pouhé Object3D.clone by sdílelo kosti se střelcem.
+// Autorská sada dresů vychází z klubových barev; potisk je skutečně
+// svázán s původní sítí a deformuje se spolu s pohyby kostry.
+function jerseyPrint(back,keeper){
+ const c=document.createElement('canvas');c.width=512;c.height=768;const g=c.getContext('2d');
+ const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+ function draw(crest){
+   const grad=g.createLinearGradient(0,0,512,768);
+   grad.addColorStop(0,keeper?'#a7d33e':'#f8fafc');grad.addColorStop(1,keeper?'#8fbd31':'#e9edf3');
+   g.fillStyle=grad;g.fillRect(0,0,512,768);
+   const accent=keeper?'#263a43':'#1356a4',dark=keeper?'#20343d':'#164b87';
+   // Sportovní střih, modré boční panely, ramenní sedlo a úzký lem.
+   g.fillStyle=accent;
+   for(const flip of [false,true]){
+     g.save();if(flip){g.translate(512,0);g.scale(-1,1);}
+     g.beginPath();g.moveTo(0,0);g.lineTo(156,0);g.lineTo(145,62);g.lineTo(84,127);g.lineTo(79,280);g.lineTo(47,537);g.lineTo(84,768);g.lineTo(0,768);g.closePath();g.fill();
+     g.strokeStyle=keeper?'#d7ed9b':'#75aee5';g.lineWidth=7;g.beginPath();g.moveTo(84,127);g.lineTo(77,280);g.lineTo(48,537);g.lineTo(81,768);g.stroke();g.restore();
+   }
+   g.fillStyle=dark;g.fillRect(0,746,512,22);
+   // Tištěný název a čitelné číslo; bez vymyšlených osobních jmen.
+   g.textAlign='center';g.textBaseline='middle';
+   g.fillStyle=dark;
+   if(back){
+     g.font='800 28px Arial';g.fillText('CEMENT HRANICE',256,132,320);
+     g.font='900 260px Arial';g.fillText(keeper?'1':'7',256,371,300);
+     g.fillStyle=accent;g.font='800 22px Arial';g.fillText('TJ CEMENT',256,615,240);
+   }else{
+     g.font='800 27px Arial';g.fillText('TJ CEMENT',256,210,310);
+     g.font='800 22px Arial';g.fillText('HRANICE',256,242,300);
+     g.font='900 134px Arial';g.fillText(keeper?'1':'7',256,398,220);
+     if(crest){const w=57,h=w*crest.height/crest.width;g.drawImage(crest,314,94,w,h);}
+     else {g.fillStyle=accent;g.beginPath();g.arc(341,120,23,0,Math.PI*2);g.fill();g.fillStyle='#fff';g.font='bold 14px Arial';g.fillText('TJ',341,120);}
+   }
+   // Mikrostruktura polyesteru, jemné švy a přirozeně matný potisk.
+   g.fillStyle='rgba(20,35,45,.027)';
+   for(let y=0;y<768;y+=4)for(let x=(y%8)/2;x<512;x+=4)g.fillRect(x,y,1,1);
+   tex.needsUpdate=true;
+ }
+ draw(null);
+ if(!back){const crest=new Image();crest.onload=()=>draw(crest);crest.src='/Cement-Hranice-Live/znak-tj-cement-hranice-1.png?v=3';}
+ return tex;
+}
+function dressRig(rig,joints,keeper){
+ const names=['Hips','RightArm','LeftArm','RightForeArm','LeftForeArm','RightHand','LeftHand','RightFoot','LeftFoot'];
+ if(names.some(n=>!joints[n]))return;
+ rig.updateMatrixWorld(true);
+ const pos=n=>joints[n].getWorldPosition(new THREE.Vector3());
+ const origin=pos('Hips'),right=pos('RightArm').sub(pos('LeftArm'));right.y=0;right.normalize();
+ if(right.lengthSq()<.5)return;
+ const forward=new THREE.Vector3(0,1,0).cross(right).normalize();
+ function local(p){p.sub(origin);return new THREE.Vector3(p.dot(right),p.y,p.dot(forward));}
+ const armR=local(pos('RightArm')),armL=local(pos('LeftArm')),elbowR=local(pos('RightForeArm')),elbowL=local(pos('LeftForeArm'));
+ const handR=local(pos('RightHand')),handL=local(pos('LeftHand'));
+ const footY=(local(pos('RightFoot')).y+local(pos('LeftFoot')).y)/2;
+ const upperY=(armR.y+armL.y)/2+.11;
+ const neckY=joints.Neck?local(pos('Neck')).y:upperY;
+ const hem=-.085,top=Math.max(upperY,neckY-.02),halfWidth=(Math.abs(armR.x-armL.x)/2)+.07;
+ const chestZ=(armR.z+armL.z)*.5;
+ const frontPrint=jerseyPrint(false,keeper),backPrint=jerseyPrint(true,keeper);
+ const uniforms={
+   kitFront:{value:frontPrint},kitBack:{value:backPrint},kitArmR:{value:armR},kitArmL:{value:armL},
+   kitElbowR:{value:elbowR},kitElbowL:{value:elbowL},kitHandR:{value:handR},kitHandL:{value:handL},
+   kitShape:{value:new THREE.Vector4(hem,top,halfWidth,chestZ)},kitFoot:{value:footY},
+   kitKeeper:{value:keeper?1:0},kitBlue:{value:new THREE.Color(keeper?0xaccd42:0x1556a3)},
+   kitShorts:{value:new THREE.Color(keeper?0x263542:0x174c91)},kitWhite:{value:new THREE.Color(0xf0f2f3)},
+   kitDark:{value:new THREE.Color(0x243b52)}
+ };
+ rig.traverse(mesh=>{
+   if(!mesh.isMesh||!mesh.geometry?.attributes.position)return;
+   const count=mesh.geometry.attributes.position.count,coords=new Float32Array(count*3),scratch=new THREE.Vector3();
+   let ymin=Infinity,ymax=-Infinity;
+   for(let i=0;i<count;i++){
+     mesh.getVertexPosition(i,scratch).applyMatrix4(mesh.matrixWorld);
+     const p=local(scratch);coords.set([p.x,p.y,p.z],i*3);ymin=Math.min(ymin,p.y);ymax=Math.max(ymax,p.y);
+   }
+   if(ymin>top+.015||ymax<footY-.20)return;
+   const geo=mesh.geometry.clone();geo.setAttribute('kitPosition',new THREE.BufferAttribute(coords,3));mesh.geometry=geo;
+   function patch(old){
+     if(!old?.isMeshStandardMaterial)return old;
+     const mat=old.clone();
+     mat.onBeforeCompile=shader=>{
+       Object.assign(shader.uniforms,uniforms);
+       shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 kitPosition; varying vec3 vKitPosition;');
+       shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvKitPosition=kitPosition;');
+       shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
+         varying vec3 vKitPosition;
+         uniform sampler2D kitFront,kitBack;
+         uniform vec3 kitArmR,kitArmL,kitElbowR,kitElbowL,kitHandR,kitHandL;
+         uniform vec4 kitShape;
+         uniform float kitFoot,kitKeeper;
+         uniform vec3 kitBlue,kitShorts,kitWhite,kitDark;
+         float kitDistance(vec3 p,vec3 a,vec3 b,float endPoint){
+           vec3 ab=b-a;float t=clamp(dot(p-a,ab)/max(dot(ab,ab),0.00001),0.0,endPoint);
+           return length(p-a-ab*t);
+         }
+       `);
+       shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+         vec3 kp=vKitPosition;float hem=kitShape.x,top=kitShape.y,hw=kitShape.z;
+         float y=kp.y,xx=abs(kp.x);
+         float sleeveLength=mix(.59,1.0,kitKeeper);
+         vec3 ur=kitElbowR-kitArmR,ul=kitElbowL-kitArmL;
+         float tr=dot(kp-kitArmR,ur)/max(dot(ur,ur),.00001);
+         float tl=dot(kp-kitArmL,ul)/max(dot(ul,ul),.00001);
+         float sleeveR=step(kitDistance(kp,kitArmR,kitElbowR,sleeveLength),.105)*step(tr,sleeveLength+.025);
+         float sleeveL=step(kitDistance(kp,kitArmL,kitElbowL,sleeveLength),.105)*step(tl,sleeveLength+.025);
+         vec3 lr=kitHandR-kitElbowR,ll=kitHandL-kitElbowL;
+         float fr=dot(kp-kitElbowR,lr)/max(dot(lr,lr),.00001);
+         float fl=dot(kp-kitElbowL,ll)/max(dot(ll,ll),.00001);
+         float lowerR=step(kitDistance(kp,kitElbowR,kitHandR,.94),.072)*step(fr,.97);
+         float lowerL=step(kitDistance(kp,kitElbowL,kitHandL,.94),.072)*step(fl,.97);
+         float collar=step(top-.045,y)*step(xx,.064);
+         float torso=step(hem,y)*step(y,top)*step(xx,hw)*step(abs(kp.z-kitShape.w),.29)*(1.0-collar);
+         float sleeve=max(sleeveR,sleeveL);
+         // Krátký rukáv končí před loktem, brankář má dlouhý rukáv.
+         sleeve=max(sleeve,kitKeeper*max(lowerR,lowerL));
+         sleeve*=step(y,top+.018);
+         float jersey=max(torso,sleeve);
+         float shorts=step(mix(hem-.255,kitFoot+.035,kitKeeper),y)*step(y,hem)*step(xx,hw+.06);
+         float socks=(1.0-kitKeeper)*step(kitFoot+.028,y)*step(y,kitFoot+.165)*step(xx,hw+.095);
+         float shoe=step(y,kitFoot+.019)*step(kitFoot-.17,y)*step(xx,hw+.12);
+         float u=clamp(.5+kp.x/(2.0*hw),0.0,1.0),v=clamp((y-hem)/max(top-hem,.01),0.0,1.0);
+         vec3 front=texture2D(kitFront,vec2(1.0-u,v)).rgb;
+         vec3 rear=texture2D(kitBack,vec2(u,v)).rgb;
+         vec3 printColor=mix(rear,front,smoothstep(kitShape.w-.018,kitShape.w+.018,kp.z));
+         vec3 shirt=mix(kitBlue,printColor,torso);
+         vec3 sock=mix(kitWhite,kitBlue,step(kitFoot+.141,y)*step(y,kitFoot+.154));
+         vec3 shoeColor=mix(kitDark,kitWhite,step(y,kitFoot-.054));
+         float knit=1.0+.022*sin(kp.y*1900.0)*sin(kp.x*1700.0);
+         diffuseColor.rgb=mix(diffuseColor.rgb,shoeColor,shoe);
+         diffuseColor.rgb=mix(diffuseColor.rgb,sock*knit,socks);
+         diffuseColor.rgb=mix(diffuseColor.rgb,kitShorts*knit,shorts);
+         diffuseColor.rgb=mix(diffuseColor.rgb,shirt*knit,jersey);
+       `);
+     };
+     mat.customProgramCacheKey=()=> 'cement-cloth-v1-'+(keeper?'keeper':'shooter');
+     mat.needsUpdate=true;return mat;
+   }
+   mesh.material=Array.isArray(mesh.material)?mesh.material.map(patch):patch(mesh.material);
+ });
+}
 function clonePlayerRig(source){
  const copy=source.clone(true),map=new Map();
  function pair(a,b){map.set(a,b);for(let i=0;i<a.children.length;i++)pair(a.children[i],b.children[i]);}
@@ -870,6 +1010,7 @@ function createGoalkeeper(source,sourceCenter){
    rig.position.x-=middle.x;
    rig.position.z+=-5.62-middle.z;
    rig.updateMatrixWorld(true);
+   dressRig(rig,joints,true);
    const right=pos(joints.RightArm).sub(pos(joints.LeftArm));right.y=0;right.normalize();
    const direction=(x,y,z)=>right.clone().multiplyScalar(x).addScaledVector(up,y).addScaledVector(front,z).normalize();
    const rest=Object.values(joints).map(b=>[b,b.quaternion.clone()]);
