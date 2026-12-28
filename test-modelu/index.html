@@ -199,12 +199,18 @@ const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.se
      const x=rand()*512,y=rand()*512,len=8+rand()*29;
      g.strokeStyle='rgba(65,45,33,.05)';g.lineWidth=.5+rand()*1.4;g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+len*.6,y+4,x+len,y+(rand()-.5)*8);g.stroke();
    }
+   // Nepravidelné tmavé oděrky starší šedé sportovní plochy.
+   for(let i=0;i<290;i++){
+     const x=rand()*512,y=rand()*512,l=1.3+rand()*5,w=.6+rand()*1.5;
+     g.save();g.translate(x,y);g.rotate(rand()*Math.PI);g.fillStyle='rgba(65,62,54,'+(.055+rand()*.16)+')';
+     g.beginPath();g.ellipse(0,0,l,w,0,0,Math.PI*2);g.fill();g.restore();
+   }
    const map=new THREE.CanvasTexture(canvas),height=new THREE.CanvasTexture(bump);map.colorSpace=THREE.SRGBColorSpace;
    for(const t of [map,height]){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(10,10);t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());}
    return {map,height};
  }
  const sport=surfaceTextures();
- const floorMat=new THREE.MeshPhysicalMaterial({map:sport.map,bumpMap:sport.height,bumpScale:.0018,color:0xb3b9bf,roughness:.39,metalness:0,clearcoat:.24,clearcoatRoughness:.46,envMapIntensity:.47});
+ const floorMat=new THREE.MeshPhysicalMaterial({map:sport.map,bumpMap:sport.height,bumpScale:.0018,color:0xbbbdbb,roughness:.48,metalness:0,clearcoat:.24,clearcoatRoughness:.46,envMapIntensity:.47});
  const floor=new THREE.Mesh(new THREE.PlaneGeometry(30,52),floorMat);
  floor.rotation.x=-Math.PI/2;floor.position.set(0,0,11.6);floor.receiveShadow=true;scene.add(floor);
  // Čáry mají skutečnou šířku, nikoli jednobodový barevný grid.
@@ -240,7 +246,7 @@ function goalArc(radius){
  const zoneGeo=new THREE.ShapeGeometry(zoneShape);
  const zuv=zoneGeo.attributes.uv,zpos=zoneGeo.attributes.position;
  for(let i=0;i<zuv.count;i++)zuv.setXY(i,(zpos.getX(i)+15)/30,(zpos.getY(i)+15)/30);
- const zoneMat=floorMat.clone();zoneMat.color.set(0x293d75);
+ const zoneMat=floorMat.clone();zoneMat.color.set(0x344e79);
  const zone=new THREE.Mesh(zoneGeo,zoneMat);zone.rotation.x=-Math.PI/2;zone.position.y=.00065;zone.receiveShadow=true;scene.add(zone);
  // Hranice: oba modré brankové prostory a modré okraje celého hřiště.
  const farZone=zone.clone();farZone.rotateOnWorldAxis(new THREE.Vector3(0,1,0),Math.PI);farZone.position.z=27.6;scene.add(farZone);
@@ -325,7 +331,7 @@ const netGeo=new THREE.BufferGeometry();netGeo.setAttribute('position',new THREE
    netCord.instanceMatrix.needsUpdate=true;
  }
  syncNet();
- // Hala inspirovaná fotografií z pasportu ČUS: https://iscus.cz/web/pasport/14125
+ // Hala SH Žáčkova – rekonstrukce podle čtyř fotografií interiéru od uživatele (28. 12. 2026).
  // Rozměry herní brány a stávající kolizní geometrie zůstávají stejné.
  function hallTexture(){
    const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
@@ -370,9 +376,22 @@ const netGeo=new THREE.BufferGeometry();netGeo.setAttribute('position',new THREE
  const matGalleryWire=new THREE.MeshStandardMaterial({color:0xc2bdbb,roughness:.68,metalness:.15});
  const matDoor=new THREE.MeshStandardMaterial({color:0x684627,roughness:.8});
  const matBlueWall=new THREE.MeshStandardMaterial({color:0x24447f,roughness:.74});
+ const matRoof=new THREE.MeshStandardMaterial({color:0x303d43,roughness:.9});
+ const matAcoustic=new THREE.MeshStandardMaterial({color:0xa65737,roughness:.94});
+ const matPanelJoint=new THREE.MeshStandardMaterial({color:0x807d72,roughness:.9});
+ const matDarkWindow=new THREE.MeshStandardMaterial({color:0x202c30,roughness:.66});
+ const matSeatFrame=new THREE.MeshStandardMaterial({color:0x594457,roughness:.65,metalness:.18});
+ function curtainTexture(){
+   const c=document.createElement('canvas');c.width=512;c.height=256;const g=c.getContext('2d');
+   g.fillStyle='#a03c4b';g.fillRect(0,0,512,256);
+   for(let x=0;x<512;x+=32){const fold=g.createLinearGradient(x,0,x+32,0);fold.addColorStop(0,'rgba(63,15,28,.30)');fold.addColorStop(.42,'rgba(239,131,129,.11)');fold.addColorStop(.78,'rgba(95,21,34,.10)');fold.addColorStop(1,'rgba(63,15,28,.30)');g.fillStyle=fold;g.fillRect(x,0,32,256);}
+   const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
+ }
+ const matCurtain=new THREE.MeshStandardMaterial({map:curtainTexture(),roughness:.96,side:THREE.DoubleSide});
+ const matWindowPillar=new THREE.MeshStandardMaterial({color:0xbec2bd,roughness:.75});
  const matGlass=new THREE.MeshStandardMaterial({color:0xa9bbc3,emissive:0xa5bcce,emissiveIntensity:.42,roughness:.36,envMapIntensity:.6});
- const matBench=new THREE.MeshStandardMaterial({color:0xb68146,roughness:.68,envMapIntensity:.29});
- const matPurple=new THREE.MeshStandardMaterial({color:0x813b71,roughness:.52,metalness:.18,envMapIntensity:.45});
+ const matBench=new THREE.MeshStandardMaterial({color:0xb18855,roughness:.68,envMapIntensity:.29});
+ const matPurple=new THREE.MeshStandardMaterial({color:0x784c78,roughness:.52,metalness:.18,envMapIntensity:.45});
  const matMetal=new THREE.MeshStandardMaterial({color:0x42474d,roughness:.54,metalness:.38,envMapIntensity:.62});
  const matRubber=new THREE.MeshStandardMaterial({color:0x393638,roughness:.92});
  const matLight=new THREE.MeshBasicMaterial({color:0xf5f8ff,toneMapped:false});
@@ -387,8 +406,7 @@ const netGeo=new THREE.BufferGeometry();netGeo.setAttribute('position',new THREE
    items.forEach((v,i)=>{o.scale.set(v[0],v[1],v[2]);o.position.set(v[3],v[4],v[5]);o.updateMatrix();mesh.setMatrixAt(i,o.matrix);});
    mesh.castShadow=shadow;mesh.receiveShadow=true;parent.add(mesh);return mesh;
  }
- // SH TJ Cement Hranice, Žáčkova – rekonstrukce podle pasportu ČUS a
- // náhledu domácího utkání z 9. 5. 2026 na TVCOM. Vlastní geometrie a textury.
+ // SH TJ Cement Hranice, Žáčkova – vlastní 3D geometrie a materiály podle dodaných fotografií.
  hallBox(23.2,2.77,.22,0,1.385,-9.62,matWood);
  hallBox(23.2,.10,.20,0,.05,-9.48,matRubber);
  hallBox(23.2,.18,.27,0,2.77,-9.48,matBeam);
@@ -407,7 +425,7 @@ const netGeo=new THREE.BufferGeometry();netGeo.setAttribute('position',new THREE
  // Sedm strmějších řad; samotné schody a jejich zábradlí nezobrazujeme.
  for(let row=0;row<7;row++){
    const y=2.94+row*.355,z=-9.89-row*.45;
-   for(const [x,w] of [[-7.9,6.45],[0,6.45],[7.9,6.45]]){
+   for(const [x,w] of [[-9.83,2.1],[-4.15,7.85],[4.9,8.75]]){
      riser.push([w,.34,.46,x,y+.10,z]);benches.push([w,.075,.32,x,y+.40,z-.02]);
      benchBacks.push([w,.17,.055,x,y+.57,z-.17]);rails.push([w,.038,.038,x,y+.68,z-.18]);
      for(const dx of [-w*.46,0,w*.46])posts.push([.038,.37,.038,x+dx,y+.49,z-.18]);
@@ -420,6 +438,14 @@ const netGeo=new THREE.BufferGeometry();netGeo.setAttribute('position',new THREE
    items.forEach((v,i)=>{a.fromArray(v.a);b.fromArray(v.b);axis.subVectors(b,a);o.position.copy(a).lerp(b,.5);o.scale.set(v.width,axis.length(),v.depth);o.quaternion.setFromUnitVectors(up,axis.normalize());o.updateMatrix();inst.setMatrixAt(i,o.matrix);});
    inst.receiveShadow=true;hallDecor.add(inst);
  }
+ // Čelo pod hlavní tribunou: tmavá okna, vyšší ochraná síť a modré nosníky.
+ for(const [x,w] of [[-2.85,2.05],[.7,1.9]]){
+   hallBox(w,.83,.045,x,1.40,-9.485,matDarkWindow);
+   hallBox(w+.12,.045,.055,x,1.84,-9.45,matBeam);
+ }
+ for(const x of [-10.5,-4.7,4.7,10.5])hallBox(.20,4.45,.24,x,5.08,-12.76,matNavySteel);
+ for(let y=5.28;y<7.3;y+=.85)hallBox(25.9,.033,.03,0,y,-12.86,matPanelJoint);
+ for(let x=-12;x<=12;x+=1.75)hallBox(.028,4.66,.025,x,5.06,-12.86,matPanelJoint);
  // Dřevěné boční stěny, odsazený ochoz, fialové zábradlí, ocelové vzpěry.
  for(const side of [-1,1]){
    const x=side*11.6,outer=side*13.15,inner=side*11.38;
@@ -427,15 +453,37 @@ const netGeo=new THREE.BufferGeometry();netGeo.setAttribute('position',new THREE
    hallBox(.22,2.77,46.2,x,1.385,13.43,sideWood);hallBox(.23,.095,46.2,inner,.05,13.43,matRubber);
    hallBox(.25,4.88,49.5,outer,5.22,11.72,matWall);
    sideDecks.push([1.86,.22,46.2,side*12.23,2.78,13.43]);sideFascias.push([.25,.34,46.2,inner,2.92,13.43]);
-   hallBox(.51,1.28,46.2,side*11.74,5.82,13.43,matWall);
+   if(side===1)hallBox(.51,1.28,46.2,side*11.74,5.82,13.43,matWall);
+   // Naproti reklamnímu ochozu jsou červené okenní závěsy a horní lavice.
+   if(side===-1){
+     for(let z=-7.65;z<33;z+=5.2){
+       hallBox(.08,3.55,4.95,side*13.0,5.20,z+2.6,matGlass);
+       hallBox(.075,3.21,4.58,side*12.89,5.17,z+2.6,matCurtain);
+       hallBox(.11,3.65,.10,side*12.82,5.16,z+.13,matWindowPillar);
+       hallBox(.12,.06,4.65,side*12.82,6.78,z+2.6,matGalvanized);
+       for(let row=0;row<2;row++){
+         benches.push([.33,.075,4.55,side*(11.84+row*.53),3.08+row*.24,z+2.6]);
+         benchBacks.push([.065,.16,4.55,side*(12.05+row*.53),3.27+row*.24,z+2.6]);
+       }
+     }
+   }
+   // Dlouhé dřevěné lavice při podlaze v obou částech haly.
+   for(let z=-7.6;z<33;z+=5.2){
+     const xBench=side*11.12;
+     hallBox(.55,.30,4.58,xBench,.15,z+2.6,matSeatFrame);
+     for(const y of [.34,.40])benches.push([.49,.045,4.58,xBench,y,z+2.6]);
+     for(const y of [.62,.78,.94])benchBacks.push([.055,.115,4.58,side*11.38,y,z+2.6]);
+   }
    for(let z=-9.2;z<=36.2;z+=1.34)posts.push([.048,.91,.048,inner,3.40,z]);
    for(const y of [2.99,3.84])rails.push([.055,.055,45.7,inner,y,13.43]);
    for(const y of [3.19,3.39,3.60])wires.push([.015,.015,45.7,inner,y,13.43]);
    for(let z=-7.65;z<36;z+=5.2){
      upperColumns.push([.23,4.42,.24,side*12.64,5.03,z]);woodColumns.push([.135,2.72,.14,inner,1.39,z]);
      if(z+4.2<36){
-       beamItem(upperBraces,[side*12.62,3.05,z+.36],[side*12.62,5.32,z+2.55],.10,.10);
-       beamItem(upperBraces,[side*12.62,5.32,z+2.55],[side*12.62,3.05,z+4.72],.10,.10);
+       if(side===1){
+         beamItem(upperBraces,[side*12.62,3.05,z+.36],[side*12.62,5.32,z+2.55],.10,.10);
+         beamItem(upperBraces,[side*12.62,5.32,z+2.55],[side*12.62,3.05,z+4.72],.10,.10);
+       }
        if(Math.round((z+7.65)/5.2)%2===0){
          beamItem(lowerBraces,[side*11.42,.11,z+.45],[side*11.42,2.7,z+2.58],.145,.145);
          beamItem(lowerBraces,[side*11.42,2.7,z+2.58],[side*11.42,.11,z+4.68],.145,.145);
@@ -462,46 +510,90 @@ const netGeo=new THREE.BufferGeometry();netGeo.setAttribute('position',new THREE
  function signAt(w,h,x,y,z,rotation,material){
    const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),material);m.position.set(x,y,z);m.rotation.y=rotation;hallDecor.add(m);return m;
  }
- const sideSigns=[[-5.3,'ZEAL','#e4e6ec','#285083',1.8],[-1.9,'SSI SCHÄFER','#e6ce60','#b32628',2.4],[3.8,'MĚSTO HRANICE','#e9ecf0','#244c7e',2.65],[11.3,'Cement Hranice','#f3f4f2','#1b4776',2.85],[18.1,'OLOMOUCKÝ KRAJ','#eaeaea','#193c66',2.8],[26.7,'Alpacem','#e6eff5','#224c7e',2.4]];
- for(const side of [-1,1]){
-   for(const [z,name,bg,fg,w] of sideSigns)signAt(w,.64,side*11.39,1.8,z,side>0?-Math.PI/2:Math.PI/2,hallSign(name,bg,fg));
-   signAt(2.4,.74,side*11.27,3.36,-5.7,side>0?-Math.PI/2:Math.PI/2,hallSign('LEVELPRO','#4c3441','#f5eff2'));
-   signAt(2.10,.74,side*11.27,3.36,29.4,side>0?-Math.PI/2:Math.PI/2,hallSign('SELECT','#24252b','#f4f4f0'));
+ // Reklamní strana s klubovým nápisem a zavěšenými dresy, podle fotografie.
+ const sideSigns=[[-5.3,'Alpacem','#e6eff5','#224c7e',2.4],[-1.9,'PANDÝSEK','#f5ede6','#623b42',2.5],[3.8,'IDEÁLNÍ MÍSTO','#191c21','#f0c84b',2.65],[11.3,'MIJOKA','#28704e','#f3f5e9',2.85],[18.1,'Cement Hranice','#f3f4f2','#1b4776',2.8],[26.7,'Nixski','#eef0ee','#373c3c',2.4]];
+ for(const [z,name,bg,fg,w] of sideSigns)signAt(w,.64,11.475,5.76,z,-Math.PI/2,hallSign(name,bg,fg));
+ for(const z of [-3,8.6,20.2,31.0])signAt(10.9,.78,11.205,3.36,z,-Math.PI/2,hallSign('SPOJUJE NÁS CEMENT','#e4e0d9','#3a3b3a'));
+ signAt(3.35,.8,11.475,1.82,13.8,-Math.PI/2,hallSign('TJ Cement Hranice','#ecebea','#244475'));
+ function jerseyMaterial(number,red=false){
+   const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
+   g.beginPath();g.moveTo(77,30);g.lineTo(106,18);g.quadraticCurveTo(128,49,150,18);g.lineTo(179,30);g.lineTo(234,74);g.lineTo(207,122);g.lineTo(180,105);g.lineTo(180,231);g.lineTo(76,231);g.lineTo(76,105);g.lineTo(49,122);g.lineTo(22,74);g.closePath();g.fillStyle=red?'#b65764':'#277bad';g.fill();
+   g.textAlign='center';g.fillStyle='#f0eee3';g.font='700 18px Arial';g.fillText('Cement Hranice',128,78,100);g.font='900 83px Arial';g.fillText(number,128,164);
+   const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;
+   return new THREE.MeshStandardMaterial({map:t,transparent:true,alphaTest:.25,roughness:.92,side:THREE.DoubleSide});
  }
- // Druhé čelo: modré obložení až nad břevno, bílá klubová plachta výše.
+ for(const [i,n] of [8,3,10,1,7].entries())signAt(1.48,1.48,12.99,6.65,6+i*3.4,-Math.PI/2,jerseyMaterial(n,n===1));
+ signAt(2.5,.66,-3.15,.64,-9.42,0,hallSign('Olomoucký kraj','#edede5','#244475'));
+ signAt(3.4,.36,5.6,5.55,-12.73,0,hallSign('FAN CLUB CEMENT HRANICE','#c5c6bc','#263742'));
+ // Druhé čelo: skutečná velká bílomodrá plachta a tabule nad ní.
  hallBox(26.5,7.35,.25,0,3.675,36.55,matWall);
  hallBox(23.2,2.85,.18,0,1.425,36.37,matBlueWall);
  hallBox(23.2,.19,.19,0,.095,36.26,new THREE.MeshStandardMaterial({color:0x9b3736,roughness:.8}));
- const cBanner=document.createElement('canvas');cBanner.width=4096;cBanner.height=320;
+ const cBanner=document.createElement('canvas');cBanner.width=3072;cBanner.height=384;
  const cb=cBanner.getContext('2d');
  const bTex=new THREE.CanvasTexture(cBanner);bTex.colorSpace=THREE.SRGBColorSpace;bTex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
  function paintCementBanner(crest){
-   cb.fillStyle='#f5f4f1';cb.fillRect(0,0,cBanner.width,cBanner.height);
-   // Jemné záhyby skutečné plachty; kompaktní střed čitelný i na mobilu.
-   for(let i=0;i<16;i++){const x=i*256,gr=cb.createLinearGradient(x,0,x+256,0);gr.addColorStop(0,'rgba(87,75,82,.055)');gr.addColorStop(.42,'rgba(255,255,255,.18)');gr.addColorStop(1,'rgba(87,75,82,.035)');cb.fillStyle=gr;cb.fillRect(x,0,256,320);}
-   cb.textAlign='center';cb.textBaseline='middle';cb.fillStyle='#203a6c';cb.font='800 61px Arial,sans-serif';
-   cb.fillText('Spojuje nás',1723,110,330);
-   cb.fillText('Kdo vyhraje,',2373,110,330);
-   cb.font='900 83px Arial,sans-serif';
-   cb.fillText('Cement',1723,207,330);
-   cb.fillText('Cement',2373,207,330);
+   cb.fillStyle='#f3eee7';cb.fillRect(0,0,cBanner.width,cBanner.height);
+   for(let i=0;i<24;i++){const x=i*128,gr=cb.createLinearGradient(x,0,x+128,0);gr.addColorStop(0,'rgba(87,75,82,.07)');gr.addColorStop(.42,'rgba(255,255,255,.16)');gr.addColorStop(1,'rgba(87,75,82,.045)');cb.fillStyle=gr;cb.fillRect(x,0,128,384);}
+   cb.textAlign='center';cb.textBaseline='middle';cb.fillStyle='#282a2d';cb.font='900 87px Arial,sans-serif';
+   cb.fillText('SPOJUJE NÁS CEMENT',735,86,1250);
+   cb.fillText('KDO VYHRAJE, CEMENT',2337,86,1250);
+   cb.fillStyle='#19477c';cb.font='800 79px Arial,sans-serif';
+   cb.fillText('Cement Hranice',735,257,1050);
+   cb.fillText('Cement Hranice',2337,257,1050);
    if(crest&&crest.naturalWidth&&crest.naturalHeight){
-     const scale=Math.min(268/crest.naturalWidth,268/crest.naturalHeight);
-     const w=crest.naturalWidth*scale,h=crest.naturalHeight*scale;
-     cb.drawImage(crest,2048-w/2,160-h/2,w,h);
+     const scale=Math.min(326/crest.naturalWidth,326/crest.naturalHeight),w=crest.naturalWidth*scale,h=crest.naturalHeight*scale;
+     cb.drawImage(crest,1536-w/2,192-h/2,w,h);
    }else{
-     cb.font='800 39px Arial,sans-serif';cb.fillText('TJ',2048,102,230);
-     cb.fillText('CEMENT',2048,160,230);cb.fillText('HRANICE',2048,218,230);
+     cb.font='800 46px Arial,sans-serif';cb.fillText('TJ',1536,111,290);cb.fillText('CEMENT',1536,192,290);cb.fillText('HRANICE',1536,273,290);
    }
    bTex.needsUpdate=true;
  }
  paintCementBanner(null);
  const cementCrest=new Image();
- cementCrest.onload=()=>paintCementBanner(cementCrest);
+ // Kruhové klubové znaky na dřevěné stěně a na reklamním ochozu.
+ const crestCanvas=document.createElement('canvas');crestCanvas.width=crestCanvas.height=256;
+ const crestContext=crestCanvas.getContext('2d'),crestTexture=new THREE.CanvasTexture(crestCanvas);crestTexture.colorSpace=THREE.SRGBColorSpace;
+ const crestMat=new THREE.MeshStandardMaterial({map:crestTexture,transparent:true,alphaTest:.1,roughness:.88,side:THREE.DoubleSide});
+ signAt(.93,.93,-11.46,1.95,13.8,Math.PI/2,crestMat);
+ signAt(.87,.87,11.18,3.33,13.8,-Math.PI/2,crestMat);
+ function paintWallCrest(img){
+   crestContext.clearRect(0,0,256,256);crestContext.save();crestContext.beginPath();crestContext.arc(128,128,126,0,Math.PI*2);crestContext.clip();
+   crestContext.fillStyle='#34578c';crestContext.fillRect(0,0,256,256);
+   if(img&&img.naturalWidth)crestContext.drawImage(img,0,0,256,256);
+   else{crestContext.textAlign='center';crestContext.fillStyle='#f3eee1';crestContext.font='900 30px Arial';crestContext.fillText('TJ',128,80);crestContext.fillText('CEMENT',128,130);crestContext.fillText('HRANICE',128,180);}
+   crestContext.restore();crestTexture.needsUpdate=true;
+ }
+ paintWallCrest(null);
+ cementCrest.onload=()=>{paintCementBanner(cementCrest);paintWallCrest(cementCrest);};
  cementCrest.src='/Cement-Hranice-Live/znak-tj-cement-hranice-1.png?v=3';
- const cementBanner=signAt(22.4,1.70,0,3.71,36.245,Math.PI,new THREE.MeshStandardMaterial({map:bTex,roughness:.91,side:THREE.DoubleSide}));cementBanner.name='SPOJUJE NÁS CEMENT';
- for(const x of [-7.3,7.3])signAt(6.35,1.43,x,.98,36.245,Math.PI,hallSign(['KVALITA OD','ZÁKLADŮ'],'#24427a','#f0f3f6'));
+ const cementBanner=signAt(22.4,2.17,0,3.40,36.20,Math.PI,new THREE.MeshStandardMaterial({map:bTex,roughness:.91,side:THREE.DoubleSide}));cementBanner.name='SPOJUJE NÁS CEMENT';
+ for(const x of [-7.3,0,7.3])signAt(6.35,1.55,x,1.05,36.19,Math.PI,hallSign(['KVALITA OD','ZÁKLADŮ'],'#24427a','#f0f3f6'));
+ // Výsledková tabule a sponzorská deska na čelní stěně nad plachtou.
+ hallBox(4.0,1.13,.14,0,6.54,36.21,matNavySteel);
+ signAt(3.82,.99,0,6.54,36.126,Math.PI,hallSign(['DOMÁCÍ                 HOSTÉ','—  :  —'],'#101a20','#d6d9d4'));
+ signAt(2.55,1.16,0,5.27,36.15,Math.PI,hallSign(['Cement Hranice','Olomoucký kraj'],'#e7e8df','#234571'));
+ for(let x=-12;x<=12;x+=1.75)hallBox(.028,2.82,.025,x,5.89,36.36,matPanelJoint);
+ for(let y=4.8;y<=7.3;y+=.85)hallBox(25.9,.033,.03,0,y,36.36,matPanelJoint);
  for(let x=-10;x<=10;x+=3.35)upperColumns.push([.23,2.81,.22,x,5.965,36.35]);
+ // Malovaný středový znak podle fotografie podlahy: modrý prstenec,
+ // světlé písmo a geometrická značka domů. Ne mění žádné čáry ani kolize.
+ const centerCanvas=document.createElement('canvas');centerCanvas.width=centerCanvas.height=1024;
+ const centerPaint=centerCanvas.getContext('2d');centerPaint.translate(512,512);
+ const paintCourtCircle=(r,color)=>{centerPaint.beginPath();centerPaint.arc(0,0,r,0,Math.PI*2);centerPaint.fillStyle=color;centerPaint.fill();};
+ paintCourtCircle(500,'#e1ddc9');paintCourtCircle(486,'#536c8a');paintCourtCircle(471,'#d7d3c4');paintCourtCircle(458,'#506c91');paintCourtCircle(347,'#dcd7c8');paintCourtCircle(332,'#506c91');paintCourtCircle(322,'#dedace');
+ function paintCourtRingText(str,r,start,end,size,reverse=false){
+   centerPaint.font='bold '+size+'px Georgia,serif';centerPaint.textAlign='center';centerPaint.textBaseline='middle';centerPaint.fillStyle='#e7e1ca';
+   [...str].forEach((letter,i)=>{const a=start+(end-start)*i/Math.max(1,str.length-1);centerPaint.save();centerPaint.rotate(a);centerPaint.translate(0,-r);if(reverse)centerPaint.rotate(Math.PI);centerPaint.fillText(letter,0,0);centerPaint.restore();});
+ }
+ paintCourtRingText('TJ CEMENT HRANICE',402,-1.23,1.23,55);paintCourtRingText('1957',401,3.50,2.78,62,true);
+ centerPaint.fillStyle='#ac7941';centerPaint.beginPath();centerPaint.moveTo(-256,21);centerPaint.lineTo(-115,-91);centerPaint.lineTo(-115,-142);centerPaint.lineTo(-64,-142);centerPaint.lineTo(-64,-52);centerPaint.lineTo(0,-6);centerPaint.lineTo(-114,64);centerPaint.closePath();centerPaint.fill();
+ centerPaint.fillStyle='#555451';centerPaint.beginPath();centerPaint.moveTo(0,-6);centerPaint.lineTo(115,-91);centerPaint.lineTo(115,-142);centerPaint.lineTo(166,-142);centerPaint.lineTo(166,-53);centerPaint.lineTo(256,20);centerPaint.lineTo(142,64);centerPaint.closePath();centerPaint.fill();
+ for(const x of [-23,5])for(const y of [62,90])centerPaint.fillRect(x,y,21,21);
+ centerPaint.fillStyle='#54534d';centerPaint.font='600 43px Arial';centerPaint.textAlign='center';centerPaint.fillText('MORAVSKÉ DOMY',0,174);
+ const centerTex=new THREE.CanvasTexture(centerCanvas);centerTex.colorSpace=THREE.SRGBColorSpace;centerTex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+ const centerDecal=new THREE.Mesh(new THREE.PlaneGeometry(6.7,6.7),new THREE.MeshStandardMaterial({map:centerTex,transparent:true,alphaTest:.08,opacity:.91,roughness:.64,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
+ centerDecal.rotation.x=-Math.PI/2;centerDecal.rotation.z=Math.PI/2;centerDecal.position.set(0,.0010,13.8);centerDecal.receiveShadow=true;hallDecor.add(centerDecal);
  const farFrame=[[],[]];parts.forEach((list,k)=>list.forEach(p=>farFrame[k].push([p.w,p.h,p.d,p.x,p.y,33.8])));
  hallInstances(farFrame[0],frameBlue,false,scene);hallInstances(farFrame[1],frameWhite,false,scene);
  const farNetPoints=[];for(let i=0;i<netRest.length;i+=3)farNetPoints.push(netRest[i],netRest[i+1],27.6-netRest[i+2]);
@@ -516,17 +608,29 @@ const netGeo=new THREE.BufferGeometry();netGeo.setAttribute('position',new THREE
  signAt(.58,.22,7.1,2.45,-9.41,0,hallSign('EXIT','#276e4f','#fff'));
  // Zadní ochranná síť haly je samostatná: nesouvisí s brankovou sítí ani skórováním.
  const guardSegments=[],guardZ=-8.88;
- for(let x=-11.2;x<=11.21;x+=.185)guardSegments.push(x,.055,guardZ,x,3.03,guardZ);
- for(let y=.055;y<=3.06;y+=.185)guardSegments.push(-11.2,y,guardZ,11.2,y,guardZ);
+ for(let x=-11.2;x<=11.21;x+=.185)guardSegments.push(x,.055,guardZ,x,3.65,guardZ);
+ for(let y=.055;y<=3.66;y+=.185)guardSegments.push(-11.2,y,guardZ,11.2,y,guardZ);
  const guardGeo=new THREE.BufferGeometry();guardGeo.setAttribute('position',new THREE.Float32BufferAttribute(guardSegments,3));
- const guardNet=new THREE.LineSegments(guardGeo,new THREE.LineBasicMaterial({color:0xd4b68c,transparent:true,opacity:.26,depthWrite:false}));scene.add(guardNet);
- // Strop a svítidla; přesná konstrukce stropu není z předloh vidět.
- hallBox(26.5,.20,50,0,7.4,11.6,matWall);
- for(const z of [-11,-6,-1,4,9,14,19,24,29,34]){
-   roofBeams.push([26.1,.25,.25,0,7.11,z]);
-   for(const x of [-7,-2.5,2.5,7])roofLamps.push([1.62,.08,.28,x,6.9,z]);
+ const guardNet=new THREE.Group(),guardMaterial=new THREE.LineBasicMaterial({color:0xd4c9ac,transparent:true,opacity:.20,depthWrite:false});
+ const nearGuard=new THREE.LineSegments(guardGeo,guardMaterial),farGuard=nearGuard.clone();
+ farGuard.rotation.y=Math.PI;farGuard.position.z=27.6;guardNet.add(nearGuard,farGuard);scene.add(guardNet);
+ // Pohled na skutečný strop: tmavá profilovaná ocel a terakotové
+ // akustické závěsné desky v hustém rastru. Instancing šetří výkon telefonu.
+ hallBox(26.5,.20,50,0,7.40,11.6,matRoof);
+ const acoustic=[],ceilingRibs=[],ceilingHangers=[];
+ for(let x=-12.8;x<13.1;x+=.48)ceilingRibs.push([.055,.045,49.5,x,7.27,11.6]);
+ for(const x of [-11.9,11.9])roofBeams.push([.50,.50,49.4,x,6.86,11.6]);
+ for(let z=-10.6;z<36.4;z+=5.2){
+   roofBeams.push([26.1,.28,.22,0,7.05,z]);
+   for(const x of [-10.75,10.75])roofLamps.push([1.13,.10,.55,x,6.61,z+.40]);
  }
- hallInstances(roofBeams,matNavySteel);hallInstances(roofLamps,matLight);
+ for(let z=-10.1;z<36.0;z+=1.67)for(let x=-9.65;x<=9.7;x+=1.72){
+   acoustic.push([1.29,.49,.115,x,6.77,z]);
+   acoustic.push([.115,.49,1.22,x+.72,6.77,z+.73]);
+   ceilingHangers.push([.026,.22,.026,x-.38,7.11,z],[.026,.22,.026,x+.38,7.11,z]);
+ }
+ hallInstances(ceilingRibs,matRoof);hallInstances(ceilingHangers,matMetal);
+ hallInstances(acoustic,matAcoustic);hallInstances(roofBeams,matNavySteel);hallInstances(roofLamps,matLight);
  // Nenápadná zadní konstrukce, která drží síť v prostoru.
 for(const x of [-1.5,1.5]){
  hallBox(.045,2,.045,x,1,backZ,matMetal,false,scene);
