@@ -344,12 +344,46 @@ try{
 
  if(!tracks.length)throw new Error('Na kostře nebyly nalezeny potřebné kosti pro základní hod.');
  shotAction=new THREE.AnimationClip('Zakladni_hazenkarsky_hod',1.82,tracks);
- idleButton.disabled=false;shotButton.disabled=false;
- status.textContent='Hráč je připravený. Test hodu s míčem a přirozeným postojem.';
+ idleButton.disabled=false;
+ refreshShotControl();
 }catch(e){console.error(e);error.style.display='block';error.textContent='Technický problém při načítání postavy: '+(e.message||'neznámá chyba');status.textContent='Test se nepodařilo dokončit. Hlavní hra zůstává nedotčená.'}
-idleButton.addEventListener('click',()=>{if(!ready||!mixer)return;mixer.stopAllAction();activeShot=null;ballStart=null;ballTarget=null;if(applyReadyPose)applyReadyPose();updateBall();status.textContent='Klidová pozice hráče.'});
-shotButton.addEventListener('click',()=>{if(!ready||!mixer||!shotAction)return;mixer.stopAllAction();activeShot=null;ballStart=null;ballTarget=null;if(applyReadyPose)applyReadyPose();const a=mixer.clipAction(shotAction,model);a.reset();a.setLoop(THREE.LoopOnce,1);a.clampWhenFinished=true;a.play();activeShot=a;updateBall();status.textContent='Sedmimetrový hod s míčem'});
-document.querySelector('#turn').addEventListener('click',()=>{if(!model)return;turned=!turned;model.rotation.y=turned?Math.PI:0;status.textContent=turned?'Hráč je otočený o 180° – zkontroluj, která orientace míří k brance.':'Původní orientace hráče.'});
+// Hod je povolen jen tehdy, když skutečný předek hráče míří na bránu.
+function canThrow(){
+ if(!ready||!model||!shotAction||!playerFacingLocal)return false;
+ const forward=playerFacingLocal.clone().applyQuaternion(model.getWorldQuaternion(new THREE.Quaternion()));
+ forward.y=0;forward.normalize();
+ const towardGoal=new THREE.Vector3(0,0,-6.12).sub(model.getWorldPosition(new THREE.Vector3()));
+ towardGoal.y=0;towardGoal.normalize();
+ return forward.dot(towardGoal)>.5;
+}
+function resetThrow(){
+ if(mixer)mixer.stopAllAction();
+ activeShot=null;ballStart=null;ballTarget=null;
+ if(applyReadyPose)applyReadyPose();
+ updateBall();
+}
+function refreshShotControl(){
+ const allowed=canThrow();
+ shotButton.disabled=!allowed;shotButton.hidden=!allowed;
+ status.textContent=allowed?'Hráč je připravený k hodu na bránu.':'Pohled zepředu · hráč drží míč v klidu.';
+}
+idleButton.addEventListener('click',()=>{
+ if(!ready||!mixer)return;
+ resetThrow();refreshShotControl();
+});
+shotButton.addEventListener('click',()=>{
+ if(!canThrow()||!mixer)return;
+ resetThrow();
+ const action=mixer.clipAction(shotAction,model);
+ action.reset();action.setLoop(THREE.LoopOnce,1);action.clampWhenFinished=true;action.play();
+ activeShot=action;updateBall();status.textContent='Sedmimetrový hod s míčem';
+});
+document.querySelector('#turn').addEventListener('click',()=>{
+ if(!model||!shotAction)return;
+ turned=!turned;model.rotation.y=turned?Math.PI:0;
+ // Při změně pohledu vždy ukonči případný hod a vrať míč do dlaně.
+ resetThrow();refreshShotControl();
+});
 // Skutečný úchop: ohyb jednotlivých článků prstů vzhledem ke kouli.
 // Směr článku omezíme tak, aby kost neprocházela skrz povrch míče.
 function buildFingerGrip(hand,center,normal,along){
@@ -491,26 +525,10 @@ function updateBall(){
    return;
  }
  if(!ballStart){
-   // Zachyť míč v místě vypuštění. Směr je odvozen ze skutečného
-   // předku hráče v okamžiku hodu, nikoli z příznaku tlačítka OTOČIT.
+   // Jediný cíl letu je uvnitř brány. Z pohledu zepředu se hod
+   // nemůže spustit a při otočení se případný rozběhnutý hod ukončí.
    ballStart=inHand.clone();
-   const forward=playerFacingLocal.clone().applyQuaternion(model.getWorldQuaternion(new THREE.Quaternion()));
-   forward.y=0;forward.normalize();
-   const player=model.getWorldPosition(new THREE.Vector3());
-   const goalCenter=new THREE.Vector3(0,1.25,-6.12);
-   const towardGoal=goalCenter.clone().sub(player);towardGoal.y=0;
-   if(forward.dot(towardGoal)>0){
-     ballTarget=goalCenter;
-   }else{
-     // Při pohledu do kamery míč proletí před kamerou a pokračuje
-     // za její rovinu, takže přirozeně zmizí z obrazovky.
-     ballTarget=camera.position.clone().addScaledVector(forward,2.5);
-     ballTarget.y=ballStart.y;
-   }
-   // Žádný cíl nesmí být za místem vypuštění vůči směru hráče.
-   if(ballTarget.clone().sub(ballStart).dot(forward)<=0){
-     ballTarget=ballStart.clone().addScaledVector(forward,7);
-   }
+   ballTarget=new THREE.Vector3(0,1.25,-6.12);
  }
  const elapsed=t-releaseTime;
  const p=THREE.MathUtils.clamp(elapsed/flightTime,0,1);
