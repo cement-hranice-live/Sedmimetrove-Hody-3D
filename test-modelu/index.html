@@ -700,6 +700,7 @@ try{
    console.error('Brankář:',keeperError);
    error.style.display='block';error.textContent='Brankáře se nepodařilo načíst: '+keeperError.message;
  }
+ refineShooterSilhouette(model,bones);
  dressRig(model,bones,false);refineFace(model,bones,false);
  shooterStance=makeShooterStance(model,bones);
  // Stejná výchozí pozice při načtení, stisku klidu i na začátku a konci hodu.
@@ -1116,6 +1117,70 @@ const athleteReliefGLSL=`
    return normalize(n-grad);
  }
 `;
+// Plynulá korekce siluety střelce v klidové geometrii.
+// Kosti, délky končetin, skin weights a animace se nemění. Stejnou
+// mapou prochází tělo i původní spodní oděv, aby nevznikl šev.
+function refineShooterSilhouette(rig,joints){
+ if(!joints.Hips||!joints.RightArm||!joints.LeftArm)return;
+ rig.updateMatrixWorld(true);
+ const origin=joints.Hips.getWorldPosition(new THREE.Vector3());
+ const up=new THREE.Vector3(0,1,0);
+ const right=joints.RightArm.getWorldPosition(new THREE.Vector3()).sub(joints.LeftArm.getWorldPosition(new THREE.Vector3()));
+ right.y=0;if(right.lengthSq()<1e-8)return;right.normalize();
+ const front=up.clone().cross(right).normalize();
+ // Profil v metrech od pánve: jemné zúžení původní rozšířené části
+ // a volnější obrys dresu v pase; na prsou a stehnech změna mizí.
+ const smooth=(x,a,b)=>THREE.MathUtils.smoothstep(x,a,b);
+ function profile(y){
+   if(y<=-.25||y>=.405)return [1,1];
+   const hip=Math.exp(-Math.pow((y+.065)/.115,2))*smooth(y,-.25,-.16)*(1-smooth(y,.075,.16));
+   const waist=Math.exp(-Math.pow((y-.19)/.105,2))*smooth(y,.015,.075)*(1-smooth(y,.33,.405));
+   return [1-.10*hip+.17*waist,1-.06*hip+.065*waist];
+ }
+ const p=new THREE.Vector3(),v=new THREE.Vector3(),n=new THREE.Vector3(),t=new THREE.Vector3();
+ rig.traverse(mesh=>{
+   if(!mesh.isSkinnedMesh||!mesh.geometry?.attributes.position)return;
+   const source=mesh.geometry,position=source.attributes.position;
+   const normal=source.attributes.normal,tangent=source.attributes.tangent;
+   const world=mesh.matrixWorld,inverse=world.clone().invert();
+   const normalWorld=new THREE.Matrix3().getNormalMatrix(world),normalLocal=normalWorld.clone().invert();
+   const tangentWorld=new THREE.Matrix3().setFromMatrix4(world),tangentLocal=tangentWorld.clone().invert();
+   let geo=null;
+   for(let i=0;i<position.count;i++){
+     p.fromBufferAttribute(position,i).applyMatrix4(world).sub(origin);
+     const y=p.y;if(y<=-.25||y>=.405)continue;
+     const x=p.dot(right),z=p.dot(front),[sx,sz]=profile(y);
+     if(Math.abs(sx-1)+Math.abs(sz-1)<.00001)continue;
+     if(!geo)geo=source.clone();
+     const q=geo.attributes.position;
+     v.copy(origin).addScaledVector(right,x*sx).addScaledVector(up,y).addScaledVector(front,z*sz).applyMatrix4(inverse);
+     q.setXYZ(i,v.x,v.y,v.z);
+     // Přesná korekce normál přes Jacobian, bez přepočtu hran UV
+     // a bez ztráty původního hladkého stínování modelu.
+     const e=.0005,[ax,az]=profile(y-e),[bx,bz]=profile(y+e);
+     const dx=(bx-ax)/(2*e),dz=(bz-az)/(2*e);
+     if(normal){
+       n.fromBufferAttribute(normal,i).applyMatrix3(normalWorld);
+       const nx=n.dot(right)/sx,nz=n.dot(front)/sz,ny=n.dot(up)-nx*x*dx-nz*z*dz;
+       n.copy(right).multiplyScalar(nx).addScaledVector(up,ny).addScaledVector(front,nz).applyMatrix3(normalLocal).normalize();
+       geo.attributes.normal.setXYZ(i,n.x,n.y,n.z);
+     }
+     if(tangent){
+       t.fromBufferAttribute(tangent,i).applyMatrix3(tangentWorld);
+       const ty=t.dot(up),tx=t.dot(right)*sx+x*dx*ty,tz=t.dot(front)*sz+z*dz*ty;
+       t.copy(right).multiplyScalar(tx).addScaledVector(up,ty).addScaledVector(front,tz).applyMatrix3(tangentLocal).normalize();
+       geo.attributes.tangent.setXYZW(i,t.x,t.y,t.z,tangent.getW(i));
+     }
+   }
+   if(!geo)return;
+   geo.attributes.position.needsUpdate=true;
+   if(normal)geo.attributes.normal.needsUpdate=true;
+   if(tangent)geo.attributes.tangent.needsUpdate=true;
+   geo.computeBoundingBox();geo.computeBoundingSphere();mesh.geometry=geo;
+   mesh.computeBoundingBox();mesh.computeBoundingSphere();
+ });
+}
+
 function dressRig(rig,joints,keeper){
  const names=['Hips','RightArm','LeftArm','RightForeArm','LeftForeArm','RightHand','LeftHand','RightFoot','LeftFoot'];
  if(names.some(n=>!joints[n]))return;
