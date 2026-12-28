@@ -1576,7 +1576,7 @@ function makeShooterStance(rig,joints){
  const idleTorso=new Map(['Spine1','Spine2','Neck','Head'].filter(n=>joints[n]).map(n=>[joints[n],joints[n].quaternion.clone()]));
  for(const side of sides){
    const foot=joints[side+'Foot'],sign=side==='Right'?1:-1;
-   const point=pos(foot).sub(base).addScaledVector(r0,sign*.028).addScaledVector(f0,side==='Left'?.048:-.049);
+   const point=pos(foot).sub(base).addScaledVector(r0,sign*.028).addScaledVector(f0,side==='Left'?.15:-.23);
    support[side]={offset:point.applyQuaternion(baseInv),rotation:baseInv.clone().multiply(foot.getWorldQuaternion(new THREE.Quaternion()))};
    for(const name of ['UpLeg','Leg','Foot']){const bone=joints[side+name];legRest.set(bone,bone.quaternion.clone());}
  }
@@ -1627,7 +1627,7 @@ function makeShooterStance(rig,joints){
    // Pravá zadní noha přijme zatížení, pak pánev přejde nad levou.
    const lateral=.029*load-.043*drive+idle;
    const forward=-.039*load+.066*drive+.017*brake;
-   const vertical=-.035-.036*load+.019*drive-.021*brake+idle*.55;
+   const vertical=-.075-.036*load+.019*drive-.021*brake+idle*.55;
    rig.position.copy(base).addScaledVector(right,lateral).addScaledVector(front,forward);
    rig.position.y+=vertical;
    for(const [bone,rest] of legRest)bone.quaternion.copy(rest);
@@ -1635,6 +1635,10 @@ function makeShooterStance(rig,joints){
    for(const side of sides){
      const sign=side==='Right'?1:-1,top=joints[side+'UpLeg'],mid=joints[side+'Leg'],end=joints[side+'Foot'];
      const footTarget=base.clone().add(support[side].offset.clone().applyQuaternion(q));
+     // Při pohledu k brance je levá špička těsně za sedmimetrovou čárou.
+     if(front.z<-.8){
+       footTarget.z=side==='Left'?-.10:.29;
+     }
      // Zadní pata se při odhodu lehce odlepí, špička zůstane oporou.
      const heel=side==='Right'&&time!=null?.048*smooth(t,.69,.94)*(1-smooth(t,1.08,1.51)):0;
      footTarget.y+=heel;footTarget.addScaledVector(front,heel*.16);
