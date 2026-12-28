@@ -99,37 +99,57 @@ button:disabled{opacity:.45}
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
 const host=document.querySelector('#scene'),status=document.querySelector('#status'),error=document.querySelector('#error'),diagnostic=document.querySelector('#diagnostic');
-const scene=new THREE.Scene();scene.background=new THREE.Color(0xb9c7cd);scene.fog=new THREE.Fog(0xb9c7cd,23,44);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x677988);scene.fog=new THREE.Fog(0x677988,28,58);
 const camera=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,.1,100);
 let cameraFramingCenter=null;
-const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;host.appendChild(renderer.domElement);
-// Originální sportovní hala: parkety, lakované čáry, skutečná
-// geometrie brány a sítě. Vše využívá původní herní souřadnice.
-scene.add(new THREE.HemisphereLight(0xebf5ff,0x64615a,1.9));
-const key=new THREE.DirectionalLight(0xffefd9,2.7);key.position.set(-5,9,1);
-key.castShadow=true;key.shadow.mapSize.set(1024,1024);key.shadow.camera.left=-10;key.shadow.camera.right=10;
-key.shadow.camera.top=10;key.shadow.camera.bottom=-10;key.shadow.camera.near=.5;key.shadow.camera.far=30;
-key.shadow.normalBias=.006;key.shadow.bias=-.0002;key.target.position.set(0,0,-2.8);
-scene.add(key,key.target);
-const fill=new THREE.DirectionalLight(0xcbe5ff,1.1);fill.position.set(5,6,-5);scene.add(fill);
-// Matný sportovní PVC povrch s jemnou strukturou místo parket.
-function makeSportSurfaceTexture(){
- const canvas=document.createElement('canvas');canvas.width=512;canvas.height=512;
- const g=canvas.getContext('2d');let seed=4417;
- function rand(){seed=(1664525*seed+1013904223)>>>0;return seed/4294967296;}
- g.fillStyle='#53849d';g.fillRect(0,0,512,512);
- for(let i=0;i<18000;i++){
-   const x=rand()*512,y=rand()*512,size=.45+rand()*1.25;
-   g.fillStyle=rand()>.5?'rgba(234,244,249,.055)':'rgba(18,45,64,.058)';
-   g.fillRect(x,y,size,size);
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.02;host.appendChild(renderer.domElement);
+// Měkké osvětlení haly a PBR odlesky stropních svítidel.
+ const lowEnd=(navigator.hardwareConcurrency||4)<=4||matchMedia('(pointer:coarse)').matches;
+ const envCanvas=document.createElement('canvas');envCanvas.width=1024;envCanvas.height=512;
+ const eg=envCanvas.getContext('2d');
+ const sky=eg.createLinearGradient(0,0,0,512);sky.addColorStop(0,'#e1e7ec');sky.addColorStop(.28,'#95a8b7');sky.addColorStop(.50,'#647786');sky.addColorStop(.72,'#53636b');sky.addColorStop(1,'#657274');
+ eg.fillStyle=sky;eg.fillRect(0,0,1024,512);
+ for(const x of [25,190,355,520,685,850]){
+   eg.fillStyle='#b9c9d6';eg.fillRect(x,96,120,23);eg.fillStyle='#f9ffff';eg.fillRect(x+4,101,112,13);
+   eg.fillStyle='#f1f8ff';eg.fillRect(x,48,96,9);
  }
- const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;
- tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(10,10);
- tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return tex;
-}
-const floor=new THREE.Mesh(new THREE.PlaneGeometry(30,30),new THREE.MeshStandardMaterial({map:makeSportSurfaceTexture(),color:0xffffff,roughness:.80,metalness:0}));
-floor.rotation.x=-Math.PI/2;floor.position.y=0;floor.receiveShadow=true;scene.add(floor);
-// Čáry mají skutečnou šířku, nikoli jednobodový barevný grid.
+ for(const x of [70,314,620,890]){eg.fillStyle='#a8d1e8';eg.fillRect(x,200,65,57);}
+ const envSource=new THREE.CanvasTexture(envCanvas);envSource.colorSpace=THREE.SRGBColorSpace;envSource.mapping=THREE.EquirectangularReflectionMapping;
+ const pmrem=new THREE.PMREMGenerator(renderer);const envTarget=pmrem.fromEquirectangular(envSource);scene.environment=envTarget.texture;
+ envSource.dispose();pmrem.dispose();
+ scene.add(new THREE.HemisphereLight(0xe4efff,0x596568,.95));
+ const key=new THREE.DirectionalLight(0xfff4e3,2.25);key.position.set(-4.2,8.5,2.5);
+ key.castShadow=true;key.shadow.mapSize.set(lowEnd?1024:2048,lowEnd?1024:2048);
+ key.shadow.camera.left=-6.5;key.shadow.camera.right=6.5;key.shadow.camera.top=7;key.shadow.camera.bottom=-7;
+ key.shadow.camera.near=.5;key.shadow.camera.far=25;key.shadow.normalBias=.007;key.shadow.bias=-.00015;key.shadow.radius=2.2;key.target.position.set(0,0,-3.3);
+ scene.add(key,key.target);
+ const fill=new THREE.DirectionalLight(0xd8eaff,.88);fill.position.set(6,7,-4);scene.add(fill);
+ const rim=new THREE.DirectionalLight(0xfff5e8,.42);rim.position.set(1,5,-10);scene.add(rim);
+ // Jemná zrnitost, struktura a stopy používání litého sportovního PVC.
+ function surfaceTextures(){
+   const canvas=document.createElement('canvas');canvas.width=canvas.height=512;
+   const bump=document.createElement('canvas');bump.width=bump.height=512;
+   const g=canvas.getContext('2d'),h=bump.getContext('2d');let seed=4417;
+   const rand=()=>((seed=(1664525*seed+1013904223)>>>0)/4294967296);
+   g.fillStyle='#688d9f';g.fillRect(0,0,512,512);h.fillStyle='#808080';h.fillRect(0,0,512,512);
+   for(let i=0;i<32000;i++){
+     const x=rand()*512,y=rand()*512,size=.5+rand()*1.4,dark=rand()>.5;
+     g.fillStyle=dark?'rgba(26,54,67,.105)':'rgba(224,239,243,.12)';g.fillRect(x,y,size,size);
+     h.fillStyle=dark?'rgba(51,51,51,.20)':'rgba(198,198,198,.20)';h.fillRect(x,y,size,size);
+   }
+   for(let i=0;i<70;i++){
+     const x=rand()*512,y=rand()*512,len=8+rand()*29;
+     g.strokeStyle='rgba(25,49,61,.045)';g.lineWidth=.5+rand()*1.4;g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+len*.6,y+4,x+len,y+(rand()-.5)*8);g.stroke();
+   }
+   const map=new THREE.CanvasTexture(canvas),height=new THREE.CanvasTexture(bump);map.colorSpace=THREE.SRGBColorSpace;
+   for(const t of [map,height]){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(10,10);t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());}
+   return {map,height};
+ }
+ const sport=surfaceTextures();
+ const floorMat=new THREE.MeshPhysicalMaterial({map:sport.map,bumpMap:sport.height,bumpScale:.0018,color:0xffffff,roughness:.65,metalness:0,clearcoat:.13,clearcoatRoughness:.65,envMapIntensity:.43});
+ const floor=new THREE.Mesh(new THREE.PlaneGeometry(30,30),floorMat);
+ floor.rotation.x=-Math.PI/2;floor.position.y=0;floor.receiveShadow=true;scene.add(floor);
+ // Čáry mají skutečnou šířku, nikoli jednobodový barevný grid.
 const courtWhite=new THREE.MeshStandardMaterial({color:0xf4f3e7,roughness:.58,side:THREE.DoubleSide});
 const courtBlue=new THREE.MeshStandardMaterial({color:0xc2d6e0,roughness:.65,side:THREE.DoubleSide});
 function paintedLine(points,width,material,dashed=false){
@@ -154,15 +174,25 @@ function goalArc(radius){
  for(let i=1;i<=56;i++){const t=i*Math.PI/112;points.push([1.5+radius*Math.sin(t),-6.2+radius*Math.cos(t)]);}
  return points;
 }
-// Značky jsou přizpůsobené rozměrům existující testovací scény.
+// Barevně odlišené brankoviště z téhož materiálu, se stejnou výškou podlahy.
+ const zoneShape=new THREE.Shape(),zoneArc=goalArc(5.12);
+ zoneShape.moveTo(zoneArc[0][0],-zoneArc[0][1]);
+ for(const [x,z] of zoneArc.slice(1))zoneShape.lineTo(x,-z);
+ zoneShape.closePath();
+ const zoneGeo=new THREE.ShapeGeometry(zoneShape);
+ const zuv=zoneGeo.attributes.uv,zpos=zoneGeo.attributes.position;
+ for(let i=0;i<zuv.count;i++)zuv.setXY(i,(zpos.getX(i)+15)/30,(zpos.getY(i)+15)/30);
+ const zoneMat=floorMat.clone();zoneMat.color.set(0x94b9c3);
+ const zone=new THREE.Mesh(zoneGeo,zoneMat);zone.rotation.x=-Math.PI/2;zone.position.y=.00065;zone.receiveShadow=true;scene.add(zone);
+ // Značky jsou přizpůsobené rozměrům existující testovací scény.
 paintedLine([[-10,-6.2],[10,-6.2]],.055,courtWhite);
 paintedLine([[-10,-6.2],[-10,12]],.055,courtWhite);paintedLine([[10,-6.2],[10,12]],.055,courtWhite);
 paintedLine(goalArc(5.12),.055,courtWhite);paintedLine(goalArc(7.7),.045,courtBlue,true);
 paintedLine([[-.50,-.27],[.50,-.27]],.06,courtWhite);
 paintedLine([[-.22,-2.65],[.22,-2.65]],.055,courtWhite);
 // Modrobílé díly rámu, přesně kolem stávajícího herního otvoru.
-const frameBlue=new THREE.MeshStandardMaterial({color:0x1265b4,roughness:.36,metalness:.08});
-const frameWhite=new THREE.MeshStandardMaterial({color:0xf4f2e7,roughness:.35,metalness:.06});
+const frameBlue=new THREE.MeshStandardMaterial({color:0x145da4,roughness:.29,metalness:.16,envMapIntensity:.75});
+const frameWhite=new THREE.MeshStandardMaterial({color:0xf2f2eb,roughness:.31,metalness:.08,envMapIntensity:.7});
 const parts=[[],[]];
 // Sloupky končí přesně na spodní hraně břevna (y=1.94),
 // žádné překrývání povrchů. Oba horní rohy mají shodnou bílou barvu.
@@ -199,42 +229,111 @@ for(let i=0;i<=8;i++){
  line([-1.5,2,z],[1.5,2,z]);
 }
 const netGeo=new THREE.BufferGeometry();netGeo.setAttribute('position',new THREE.Float32BufferAttribute(netLines,3));
-const net=new THREE.LineSegments(netGeo,new THREE.LineBasicMaterial({color:0xe9eff0,transparent:true,opacity:.87,depthWrite:false}));scene.add(net);
+// Síť je skutečná trojrozměrná šňůra (instancované segmenty).
  const netRest=netGeo.attributes.position.array.slice();
-const matWall=new THREE.MeshStandardMaterial({color:0xd9e1e3,roughness:.94});
-const matBack=new THREE.MeshStandardMaterial({color:0x1e4162,roughness:.90});
-const matBase=new THREE.MeshStandardMaterial({color:0x324d62,roughness:.83});
-const matColumn=new THREE.MeshStandardMaterial({color:0xb1bfc5,roughness:.85});
-const matGlass=new THREE.MeshStandardMaterial({color:0xb2d0db,emissive:0x93bdce,emissiveIntensity:.31,roughness:.45});
-const matBench=new THREE.MeshStandardMaterial({color:0x8e613b,roughness:.65});
-const matMetal=new THREE.MeshStandardMaterial({color:0x465b68,roughness:.55,metalness:.25});
-function hallBox(w,h,d,x,y,z,material,shadow=false){
- const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);m.position.set(x,y,z);m.castShadow=shadow;m.receiveShadow=true;scene.add(m);return m;
-}
-hallBox(22,6.6,.24,0,3.3,-10.05,matBack);
-hallBox(22,1.30,.26,0,.65,-9.90,matBase);
-for(const x of [-10.2,10.2]){
- hallBox(.24,6.6,26,x,3.3,1.5,matWall);
- hallBox(.26,1.30,26,x,.65,1.5,matBase);
-}
-for(let i=-4;i<=4;i++){
- const x=i*2.35;
- hallBox(.13,5.25,.18,x,3.75,-9.83,matColumn);
- if(i<4&&Math.abs(x+1.175)>3.5)hallBox(1.70,1.00,.08,x+1.175,4.45,-9.79,matGlass);
-}
-hallBox(22,.085,.20,0,1.32,-9.75,matColumn);
-hallBox(22,.13,.20,0,5.28,-9.75,matColumn);
-for(const x of [-5.5,5.5]){
- hallBox(3.0,.085,.36,x,.47,-8.70,matBench,true);
- for(const dx of [-1.22,1.22])hallBox(.065,.46,.30,x+dx,.23,-8.70,matMetal,true);
-}
-// Nenápadná zadní konstrukce, která drží síť v prostoru.
+ const netCord=new THREE.InstancedMesh(new THREE.CylinderGeometry(.0052,.0052,1,6,1),new THREE.MeshStandardMaterial({color:0xe6e9e3,roughness:.91,envMapIntensity:.24}),netRest.length/6);
+ netCord.instanceMatrix.setUsage(THREE.DynamicDrawUsage);netCord.receiveShadow=true;netCord.frustumCulled=false;scene.add(netCord);
+ const netFine=new THREE.LineSegments(netGeo,new THREE.LineBasicMaterial({color:0xe6e9e3,transparent:true,opacity:.32,depthWrite:false}));netFine.frustumCulled=false;scene.add(netFine);
+ const cordA=new THREE.Vector3(),cordB=new THREE.Vector3(),cordDir=new THREE.Vector3(),cordUp=new THREE.Vector3(0,1,0),cordTransform=new THREE.Object3D();
+ function syncNet(){
+   const p=netGeo.attributes.position.array;
+   for(let i=0;i<p.length;i+=6){
+     cordA.fromArray(p,i);cordB.fromArray(p,i+3);cordDir.copy(cordB).sub(cordA);
+     cordTransform.position.copy(cordA).add(cordB).multiplyScalar(.5);
+     const length=cordDir.length();cordTransform.scale.set(1,Math.max(.00001,length),1);
+     if(length>1e-8)cordTransform.quaternion.setFromUnitVectors(cordUp,cordDir.divideScalar(length));
+     cordTransform.updateMatrix();netCord.setMatrixAt(i/6,cordTransform.matrix);
+   }
+   netCord.instanceMatrix.needsUpdate=true;
+ }
+ syncNet();
+ // Architektura sportovní haly, bez banneru či plochy uvnitř brány.
+ function hallTexture(){
+   const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
+   g.fillStyle='#b8bec0';g.fillRect(0,0,256,256);
+   let seed=12719;for(let i=0;i<9800;i++){seed=(1664525*seed+1013904223)>>>0;const x=seed%256;seed=(1664525*seed+1013904223)>>>0;const y=seed%256;g.fillStyle=i%2?'rgba(234,236,237,.11)':'rgba(55,61,64,.08)';g.fillRect(x,y,1,1);}
+   const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(3,3);return t;
+ }
+ const concrete=hallTexture();
+ const matWall=new THREE.MeshStandardMaterial({map:concrete,color:0xdfdfd9,roughness:.94,envMapIntensity:.22});
+ const matBack=new THREE.MeshStandardMaterial({map:concrete,color:0xc8d1d2,roughness:.92,envMapIntensity:.18});
+ const matBase=new THREE.MeshStandardMaterial({color:0x253d52,roughness:.83,envMapIntensity:.28});
+ const matPad=new THREE.MeshStandardMaterial({color:0x36536b,roughness:.77,envMapIntensity:.3});
+ const matColumn=new THREE.MeshStandardMaterial({color:0xa8b5bd,roughness:.76,envMapIntensity:.35});
+ const matGlass=new THREE.MeshStandardMaterial({color:0x9bc6db,emissive:0x9ac4df,emissiveIntensity:.5,roughness:.26,envMapIntensity:.7});
+ const matBench=new THREE.MeshStandardMaterial({color:0x9d7955,roughness:.64,envMapIntensity:.34});
+ const matMetal=new THREE.MeshStandardMaterial({color:0x3e4c57,roughness:.44,metalness:.45,envMapIntensity:.76});
+ const matRubber=new THREE.MeshStandardMaterial({color:0x25303a,roughness:.92});
+ const matLight=new THREE.MeshBasicMaterial({color:0xf4faff,toneMapped:false});
+ const boxGeo=new THREE.BoxGeometry(1,1,1);
+ function hallBox(w,h,d,x,y,z,material,shadow=false){
+   const m=new THREE.Mesh(boxGeo,material);m.scale.set(w,h,d);m.position.set(x,y,z);m.castShadow=shadow;m.receiveShadow=true;scene.add(m);return m;
+ }
+ function hallInstances(items,material,shadow=false){
+   if(!items.length)return;
+   const mesh=new THREE.InstancedMesh(boxGeo,material,items.length),o=new THREE.Object3D();
+   items.forEach((v,i)=>{o.scale.set(v[0],v[1],v[2]);o.position.set(v[3],v[4],v[5]);o.updateMatrix();mesh.setMatrixAt(i,o.matrix);});
+   mesh.castShadow=shadow;mesh.receiveShadow=true;scene.add(mesh);return mesh;
+ }
+ hallBox(22,6.6,.24,0,3.3,-10.05,matBack);
+ hallBox(22,2.4,.14,0,1.2,-9.86,matBase);
+ // Ochranné polstrované bloky, nízký sokl a stavební detaily.
+ const pads=[],padEdges=[],pilasters=[],windowFrames=[],windows=[],slats=[],roofBeams=[],roofLamps=[];
+ for(let i=0;i<22;i++){
+   const x=-10.5+i; pads.push([.977,2.08,.12,x,1.12,-9.81]);
+   padEdges.push([.985,.035,.15,x,.085,-9.79]);
+ }
+ hallInstances(pads,matPad);hallInstances(padEdges,matRubber);
+ hallBox(22,.085,.20,0,2.24,-9.79,matColumn);
+ hallBox(22,.12,.20,0,.06,-9.74,matRubber);
+ for(const x of [-10.2,10.2]){
+   hallBox(.24,6.6,26,x,3.3,1.5,matWall);
+   hallBox(.26,2.10,26,x,1.05,1.5,matBase);
+   hallBox(.30,.075,26,x,2.13,1.5,matColumn);
+ }
+ for(let i=-4;i<=4;i++){
+   const x=i*2.35;pilasters.push([.14,4.35,.17,x,4.30,-9.80]);
+   if(i<4){
+     const center=x+1.175;
+     windowFrames.push([1.98,.96,.08,center,4.73,-9.78]);
+     for(const dx of [-.47,.47])windows.push([.87,.79,.09,center+dx,4.73,-9.72]);
+   }
+ }
+ hallInstances(pilasters,matColumn);hallInstances(windowFrames,matMetal);hallInstances(windows,matGlass);
+ // Horní akustické obložení z tenkých vertikálních lamel.
+ for(let i=0;i<146;i++){const x=-10.9+i*.15;slats.push([.092,1.58,.042,x,3.15,-9.78]);}
+ hallInstances(slats,matColumn);
+ hallBox(22,.095,.15,0,3.98,-9.77,matMetal);
+ hallBox(22,.11,.21,0,5.30,-9.75,matColumn);
+ // Strop a svítidla; mimo hlavní hrací plochu, bez drahých dalších stínů.
+ hallBox(22,.20,26,0,6.57,1.5,matWall);
+ for(const z of [-8,-3,2,7,12]){
+   roofBeams.push([21,.21,.23,0,6.22,z]);
+   for(const x of [-6,-2,2,6]){
+     roofLamps.push([1.55,.085,.32,x,6.06,z]);
+   }
+ }
+ hallInstances(roofBeams,matMetal);hallInstances(roofLamps,matLight);
+ // Postranní lavičky a dva stupně prázdné tribuny.
+ for(const side of [-1,1]){
+   const x=side*5.7;
+   for(let j=0;j<2;j++){
+     hallBox(3.2,.09,.43,x,.48+j*.37,-8.70-j*.51,matBench,true);
+     hallBox(3.2,.21,.55,x,.16+j*.37,-8.70-j*.51,matBase);
+     for(const dx of [-1.25,1.25])hallBox(.065,.40,.31,x+dx,.23+j*.37,-8.70-j*.51,matMetal);
+   }
+ }
+ // Nenápadná zadní konstrukce, která drží síť v prostoru.
 for(const x of [-1.5,1.5]){
  hallBox(.045,2,.045,x,1,backZ,matMetal);
  hallBox(.045,.045,1.06,x,2,-6.73,matMetal);
  hallBox(.045,.045,1.06,x,.025,-6.73,matMetal);
 }
 hallBox(3,.045,.045,0,2,backZ,matMetal);
+ for(const x of [-1.5,1.5]){
+   hallBox(.19,.012,.19,x,.006,backZ,matMetal);
+   hallBox(.085,.025,.085,x,.012,-6.34,matRubber);
+ }
 const contactCanvas=document.createElement('canvas');contactCanvas.width=contactCanvas.height=64;
  const cg=contactCanvas.getContext('2d'),gradient=cg.createRadialGradient(32,32,1,32,32,31);
  gradient.addColorStop(0,'rgba(9,24,35,.76)');gradient.addColorStop(.45,'rgba(9,24,35,.48)');gradient.addColorStop(1,'rgba(9,24,35,0)');
@@ -291,7 +390,12 @@ renderRound();
 try{
  status.textContent='Načítám hráče z našeho webu…';
  const body=await loader.loadAsync('../assets/man-athletic.glb');
- model=body.scene;scene.add(model);model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
+ model=body.scene;scene.add(model);model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;
+   // Zachovej originální textury hráče, pouze uprav odlesky nového osvětlení.
+   for(const mat of (Array.isArray(o.material)?o.material:[o.material])){
+     if(mat?.isMeshStandardMaterial){mat.envMapIntensity=.38;mat.roughness=Math.max(.56,mat.roughness);}
+   }
+ }});
  // U skinned GLB modelů musí být před měřením aktualizovaná kostra a deformované
  // hranice meshů. Jinak může Box3 měřit pouze klidovou geometrii a hráče chybně škálovat.
  model.updateMatrixWorld(true);
@@ -591,7 +695,7 @@ function canThrow(){
 function resetThrow(){
  if(mixer)mixer.stopAllAction();
  activeShot=null;ballStart=null;ballTarget=null;shotAim=null;shotOutcome=null;flightSegment=null;goalPending=false;savedPoint=null;savedVelocity=null;savedAt=0;savedSceneTime=0;releaseSceneTime=null;flightDuration=.36;
- freeMotion=null;netImpact=null;netGeo.attributes.position.array.set(netRest);netGeo.attributes.position.needsUpdate=true;
+ freeMotion=null;netImpact=null;netGeo.attributes.position.array.set(netRest);netGeo.attributes.position.needsUpdate=true;syncNet();
  status.removeAttribute('data-result');
  gesture=null;swipeTrace.hidden=true;swipeTrace.style.display='none';
  if(applyReadyPose)applyReadyPose();
@@ -1078,7 +1182,7 @@ function createHandball(){
  }
  const cut=(a,b)=>vertices[a].clone().multiplyScalar(2).add(vertices[b]).normalize();
  const panelMaterials=[0xf4f3e8,0x1265a0,0xffcb37,0x18436a].map(color=>
-   new THREE.MeshStandardMaterial({color,roughness:.86,metalness:0,side:THREE.DoubleSide}));
+   new THREE.MeshStandardMaterial({color,roughness:.69,metalness:0,envMapIntensity:.55,side:THREE.DoubleSide}));
  const geometryByColor=panelMaterials.map(()=>({p:[],n:[]}));
  function addPanel(corners,colorIndex){
    const center=corners.reduce((sum,v)=>sum.add(v),new THREE.Vector3()).normalize();
@@ -1153,7 +1257,7 @@ function pointOnFlightAtZ(z){
      a.array[i*3+2]=z+(z<backZ+.05?-wave*weight:0);
    }
    if(age>1.1){a.array.set(netRest);netImpact=null;}
-   a.needsUpdate=true;
+   a.needsUpdate=true;syncNet();
  }
  // Gravitace, pružnost dopadu a tření. Po gólu zůstane míč v síti.
  function advanceFree(){
