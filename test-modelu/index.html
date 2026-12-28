@@ -2043,8 +2043,7 @@ renderer.domElement.addEventListener('lostpointercapture',event=>{
 // svázán s původní sítí a deformuje se spolu s pohyby kostry.
 function keeperPrint(back,keeper){
   const role=keeper?'keeper':'shooter';let crestImage=null;
- const c=document.createElement('canvas');c.width=512;c.height=768;const g=c.getContext('2d');
- const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+ const {g,tex}=makeKitPrintCanvas();
  function draw(crest){
    const grad=g.createLinearGradient(0,0,512,768);
    grad.addColorStop(0,keeper?'#a7d33e':'#f8fafc');grad.addColorStop(1,keeper?'#8fbd31':'#e9edf3');
@@ -2062,13 +2061,13 @@ function keeperPrint(back,keeper){
    g.textAlign='center';g.textBaseline='middle';
    g.fillStyle=dark;
    if(back){
-     g.font='800 45px Arial';g.fillText(jerseys[role].name,256,132,340);
-     g.font='900 260px Arial';g.fillText(String(jerseys[role].number),256,371,300);
+     paintKitLabel(g,jerseys[role].name,256,132,75,372,8,dark,'#eef5d5');
+     paintKitLabel(g,String(jerseys[role].number),256,371,272,310,9,dark,'#eef5d5');
      g.fillStyle=accent;g.font='800 22px Arial';g.fillText('TJ CEMENT',256,615,240);
    }else{
      g.font='800 27px Arial';g.fillText('TJ CEMENT',256,210,310);
      g.font='800 22px Arial';g.fillText('HRANICE',256,242,300);
-     g.font='900 134px Arial';g.fillText(String(jerseys[role].number),256,398,220);
+     paintKitLabel(g,String(jerseys[role].number),256,398,144,238,6,dark,'#eef5d5');
      if(crest){const w=57,h=w*crest.height/crest.width;g.drawImage(crest,314,94,w,h);}
      else {g.fillStyle=accent;g.beginPath();g.arc(341,120,23,0,Math.PI*2);g.fill();g.fillStyle='#fff';g.font='bold 14px Arial';g.fillText('TJ',341,120);}
    }
@@ -2091,14 +2090,34 @@ function makePrintCanvas(w,h,scale=1){
  const g=canvas.getContext('2d');g.scale(scale,scale);
  return {canvas,g,tex};
 }
-function loadPrintAssets(keys,draw){
+// Vyšší rozlišení pouze pro čtyři potisky trupu; ostatní textury haly a výkon zůstávají beze změny.
+ function makeKitPrintCanvas(){
+   const canvas=document.createElement('canvas'),max=renderer.capabilities.maxTextureSize||2048;
+   const width=Math.min(1024,max),height=Math.min(renderer.capabilities.isWebGL2?1536:2048,max);
+   canvas.width=width;canvas.height=height;
+   const g=canvas.getContext('2d');g.scale(width/512,height/768);
+   const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;
+   tex.anisotropy=Math.min(16,renderer.capabilities.getMaxAnisotropy());
+   tex.minFilter=THREE.LinearMipmapLinearFilter;tex.magFilter=THREE.LinearFilter;tex.generateMipmaps=true;
+   return {g,tex,canvas};
+ }
+ function paintKitLabel(g,value,x,y,size,limit,lineWidth,ink='#12141a',edge='#fff'){
+   g.save();g.textAlign='center';g.textBaseline='middle';
+   const font=px=>'900 '+px+'px "Arial Black", "DejaVu Sans", Arial, sans-serif';
+   g.font=font(size);
+   const width=g.measureText(value).width;
+   if(width>limit)g.font=font(Math.max(size*.58,Math.floor(size*limit/width)));
+   g.lineJoin='round';g.miterLimit=2;g.lineWidth=lineWidth;g.strokeStyle=edge;
+   g.strokeText(value,x,y,limit);g.fillStyle=ink;g.fillText(value,x,y,limit);g.restore();
+ }
+ function loadPrintAssets(keys,draw){
  Promise.all(keys.map(key=>new Promise(resolve=>{
    const img=new Image();img.onload=()=>resolve([key,img]);img.onerror=()=>resolve([key,null]);img.src=referenceLogos[key];
  }))).then(entries=>draw(Object.fromEntries(entries)));
 }
 function jerseyPrint(back,keeper){
  if(keeper)return keeperPrint(back,true);
- const {g,tex}=makePrintCanvas(512,768,1.5);
+ const {g,tex}=makeKitPrintCanvas();
  let currentAssets={};
  function draw(assets){
    currentAssets=assets;
@@ -2135,11 +2154,11 @@ function jerseyPrint(back,keeper){
      g.fillStyle='#16171b';g.fillText(value,x,y,limit);
    }
    if(back){
-     outline(String(jerseys.shooter.number),257,251,282,260,8);
-     // Klubové označení namísto příjmení z osobního dresu.
-     outline(jerseys.shooter.name,257,469,69,355,6);
+     outline(String(jerseys.shooter.number),257,251,294,276,10);
+     // Výrazný kontrast jména i na hraně bílého a modrého pruhu.
+     paintKitLabel(g,jerseys.shooter.name,257,480,88,382,9);
    }else{
-     outline(String(jerseys.shooter.number),350,94,58,66,3);
+     outline(String(jerseys.shooter.number),350,94,75,85,4);
      if(assets.chest)g.drawImage(assets.chest,104,75,60,67);
      if(assets.region)g.drawImage(assets.region,104,348,318,114);
      else{g.fillStyle='#fff';g.fillRect(154,382,259,34);g.fillStyle='#164c86';g.font='bold 24px Arial';g.textAlign='center';g.fillText('Olomoucký kraj',283,399,250);}
@@ -2425,9 +2444,9 @@ function dressRig(rig,joints,keeper){
          float sy=clamp((y-sh.x)/max(.001,sh.y-sh.x),0.0,1.0);
          float shoe=step(y,sh.y)*step(sh.x-.004,y)*step(sb.x-.014,sx)*step(sx,sb.y+.014)*step(sb.z-.012,sz)*step(sz,sb.w+.012);
          float u=clamp(.5+kp.x/(2.0*hw),0.0,1.0),v=clamp((y-hem)/max(top-hem,.01),0.0,1.0);
-         vec3 front=texture2D(kitFront,vec2(1.0-u,v)).rgb;
-         vec3 rear=texture2D(kitBack,vec2(u,v)).rgb;
-         vec3 printColor=mix(rear,front,smoothstep(kitShape.w-.018,kitShape.w+.018,kp.z));
+         vec3 front=texture2D(kitFront,vec2(1.0-u,v),-0.35).rgb;
+         vec3 rear=texture2D(kitBack,vec2(u,v),-0.35).rgb;
+         vec3 printColor=mix(rear,front,smoothstep(kitShape.w-.010,kitShape.w+.010,kp.z));
          vec3 shirt=mix(kitBlue,printColor,torso);
          vec2 sr=kitSleeveUV(kp,kitArmR,ur,tr),sl=kitSleeveUV(kp,kitArmL,ul,tl);
          vec3 rightFabric=texture2D(kitSleeveR,sr).rgb,leftFabric=texture2D(kitSleeveL,sl).rgb;
