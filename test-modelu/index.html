@@ -301,12 +301,19 @@ const scene=new THREE.Scene();scene.background=new THREE.Color(0x677988);scene.f
 const camera=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,.1,100);
 let cameraFramingCenter=null,portraitMode=0;
  const portraitHeads=new WeakMap(),faceMotions=[];
-const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.02;host.appendChild(renderer.domElement);
+// SH Žáčkova: renderovací profil pro telefon, bez změny fyziky hry.
+const lowEnd=(navigator.hardwareConcurrency||4)<=4||matchMedia('(pointer:coarse)').matches;
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
+const maxRenderRatio=Math.min(devicePixelRatio||1,lowEnd?1.35:1.75);
+let renderRatio=maxRenderRatio;
+renderer.setPixelRatio(renderRatio);renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate=!lowEnd;renderer.shadowMap.needsUpdate=true;
+renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.07;host.appendChild(renderer.domElement);
 // Měkké osvětlení haly a PBR odlesky stropních svítidel.
- const lowEnd=(navigator.hardwareConcurrency||4)<=4||matchMedia('(pointer:coarse)').matches;
  const envCanvas=document.createElement('canvas');envCanvas.width=1024;envCanvas.height=512;
  const eg=envCanvas.getContext('2d');
- const sky=eg.createLinearGradient(0,0,0,512);sky.addColorStop(0,'#e1e7ec');sky.addColorStop(.28,'#95a8b7');sky.addColorStop(.50,'#647786');sky.addColorStop(.72,'#53636b');sky.addColorStop(1,'#657274');
+ const sky=eg.createLinearGradient(0,0,0,512);sky.addColorStop(0,'#a5a9a8');sky.addColorStop(.28,'#7e8d95');sky.addColorStop(.50,'#7b8285');sky.addColorStop(.72,'#5d6161');sky.addColorStop(1,'#777a76');
  eg.fillStyle=sky;eg.fillRect(0,0,1024,512);
  for(const x of [25,190,355,520,685,850]){
    eg.fillStyle='#b9c9d6';eg.fillRect(x,96,120,23);eg.fillStyle='#f9ffff';eg.fillRect(x+4,101,112,13);
@@ -316,25 +323,27 @@ const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.se
  const envSource=new THREE.CanvasTexture(envCanvas);envSource.colorSpace=THREE.SRGBColorSpace;envSource.mapping=THREE.EquirectangularReflectionMapping;
  const pmrem=new THREE.PMREMGenerator(renderer);const envTarget=pmrem.fromEquirectangular(envSource);scene.environment=envTarget.texture;
  envSource.dispose();pmrem.dispose();
- scene.add(new THREE.HemisphereLight(0xf1f1f0,0x69727b,.91));
- const key=new THREE.DirectionalLight(0xfff8eb,2.20);key.position.set(-4.2,8.5,2.5);
+ scene.add(new THREE.HemisphereLight(0xf5f7fa,0x92908a,.72));
+ const key=new THREE.DirectionalLight(0xfff9f0,2.38);key.position.set(-4.2,9.5,2.5);
  key.castShadow=true;key.shadow.mapSize.set(lowEnd?1024:2048,lowEnd?1024:2048);
- key.shadow.camera.left=-6.5;key.shadow.camera.right=6.5;key.shadow.camera.top=7;key.shadow.camera.bottom=-7;
- key.shadow.camera.near=.5;key.shadow.camera.far=25;key.shadow.normalBias=.007;key.shadow.bias=-.00015;key.shadow.radius=2.2;key.target.position.set(0,0,-3.3);
+ key.shadow.camera.left=-7;key.shadow.camera.right=7;key.shadow.camera.top=7.5;key.shadow.camera.bottom=-7.5;
+ key.shadow.camera.near=.5;key.shadow.camera.far=28;key.shadow.normalBias=.012;key.shadow.bias=-.00022;key.shadow.radius=2.2;key.target.position.set(0,0,-3.3);
  scene.add(key,key.target);
- const fill=new THREE.DirectionalLight(0xd8eaff,.88);fill.position.set(6,7,-4);scene.add(fill);
- const rim=new THREE.DirectionalLight(0xfff5e8,.42);rim.position.set(1,5,-10);scene.add(rim);
+ const fill=new THREE.DirectionalLight(0xe4efff,.83);fill.position.set(6,7,-4);scene.add(fill);
+ const rim=new THREE.DirectionalLight(0xfff5e8,.46);rim.position.set(1,5,-10);scene.add(rim);
  // Jemná zrnitost, struktura a stopy používání litého sportovního PVC.
  function surfaceTextures(){
    const canvas=document.createElement('canvas');canvas.width=canvas.height=512;
    const bump=document.createElement('canvas');bump.width=bump.height=512;
-   const g=canvas.getContext('2d'),h=bump.getContext('2d');let seed=4417;
+   const rough=document.createElement('canvas');rough.width=rough.height=512;
+   const g=canvas.getContext('2d'),h=bump.getContext('2d'),r=rough.getContext('2d');let seed=4417;
    const rand=()=>((seed=(1664525*seed+1013904223)>>>0)/4294967296);
-   g.fillStyle='#d9dcdf';g.fillRect(0,0,512,512);h.fillStyle='#808080';h.fillRect(0,0,512,512);
+   g.fillStyle='#d9dcdf';g.fillRect(0,0,512,512);h.fillStyle='#808080';h.fillRect(0,0,512,512);r.fillStyle='#999999';r.fillRect(0,0,512,512);
    for(let i=0;i<32000;i++){
      const x=rand()*512,y=rand()*512,size=.5+rand()*1.4,dark=rand()>.5;
      g.fillStyle=dark?'rgba(65,49,38,.085)':'rgba(255,248,237,.11)';g.fillRect(x,y,size,size);
      h.fillStyle=dark?'rgba(51,51,51,.20)':'rgba(198,198,198,.20)';h.fillRect(x,y,size,size);
+     r.fillStyle=dark?'rgba(210,210,210,.16)':'rgba(90,90,90,.16)';r.fillRect(x,y,size,size);
    }
    for(let i=0;i<70;i++){
      const x=rand()*512,y=rand()*512,len=8+rand()*29;
@@ -346,12 +355,39 @@ const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.se
      g.save();g.translate(x,y);g.rotate(rand()*Math.PI);g.fillStyle='rgba(65,62,54,'+(.055+rand()*.16)+')';
      g.beginPath();g.ellipse(0,0,l,w,0,0,Math.PI*2);g.fill();g.restore();
    }
-   const map=new THREE.CanvasTexture(canvas),height=new THREE.CanvasTexture(bump);map.colorSpace=THREE.SRGBColorSpace;
-   for(const t of [map,height]){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(10,10);t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());}
-   return {map,height};
+   const map=new THREE.CanvasTexture(canvas),height=new THREE.CanvasTexture(bump),roughness=new THREE.CanvasTexture(rough);map.colorSpace=THREE.SRGBColorSpace;
+   for(const t of [map,height,roughness]){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(10,10);t.anisotropy=Math.min(lowEnd?4:8,renderer.capabilities.getMaxAnisotropy());}
+   return {map,height,roughness};
  }
  const sport=surfaceTextures();
- const floorMat=new THREE.MeshPhysicalMaterial({map:sport.map,bumpMap:sport.height,bumpScale:.0018,color:0xbbbdbb,roughness:.48,metalness:0,clearcoat:.24,clearcoatRoughness:.46,envMapIntensity:.47});
+ // Mikrozrnitost a nepravidelný lesk stejného šedo-modrého sportovního PVC.
+ const floorParameters={map:sport.map,roughnessMap:sport.roughness,bumpMap:sport.height,bumpScale:.002,color:0xbbbdbb,roughness:.72,metalness:0,envMapIntensity:.52};
+ const floorMat=lowEnd?new THREE.MeshStandardMaterial(floorParameters):new THREE.MeshPhysicalMaterial({...floorParameters,clearcoat:.24,clearcoatRoughness:.33});
+ // Jednoprůchodový odlesk řad svítidel na skutečných souřadnicích stropu.
+ // Bez zrcadlové kamery nebo dalšího framebufferu.
+ function addHallFloorLighting(mat){
+   mat.onBeforeCompile=shader=>{
+     shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vHallFloorWorld;')
+       .replace('#include <begin_vertex>','#include <begin_vertex>\nvHallFloorWorld=(modelMatrix*vec4(transformed,1.0)).xyz;');
+     shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vHallFloorWorld;')
+       .replace('#include <opaque_fragment>',`
+         vec3 hallView=normalize(cameraPosition-vHallFloorWorld);
+         vec3 hallRay=reflect(-hallView,vec3(0.0,1.0,0.0));
+         vec2 hallHit=vHallFloorWorld.xz+hallRay.xz*(6.56/max(hallRay.y,0.07));
+         float hallDX=abs(abs(hallHit.x)-10.75);
+         float hallDZ=abs(mod(hallHit.y+10.2+2.6,5.2)-2.6);
+         float hallGate=(1.0-smoothstep(35.9,37.5,hallHit.y))*smoothstep(-11.0,-9.6,hallHit.y);
+         float hallSpot=1.0-smoothstep(0.15,2.0,length(vec2(hallDX*0.85,hallDZ*1.35)));
+         float hallGrazing=pow(1.0-clamp(hallView.y,0.0,1.0),2.0);
+         float hallDiffuse=1.0-smoothstep(0.0,11.0,abs(abs(vHallFloorWorld.x)-9.0));
+         outgoingLight*=0.96+0.07*hallDiffuse;
+         outgoingLight+=vec3(0.91,0.95,1.0)*hallSpot*hallGate*(0.035+0.10*hallGrazing)*smoothstep(0.04,0.13,hallRay.y);
+         #include <opaque_fragment>
+       `);
+   };
+   mat.customProgramCacheKey=()=> 'hall-floor-light-v1';
+ }
+ addHallFloorLighting(floorMat);
  const floor=new THREE.Mesh(new THREE.PlaneGeometry(30,52),floorMat);
  floor.rotation.x=-Math.PI/2;floor.position.set(0,0,11.6);floor.receiveShadow=true;scene.add(floor);
  // Čáry mají skutečnou šířku, nikoli jednobodový barevný grid.
@@ -387,7 +423,7 @@ function goalArc(radius){
  const zoneGeo=new THREE.ShapeGeometry(zoneShape);
  const zuv=zoneGeo.attributes.uv,zpos=zoneGeo.attributes.position;
  for(let i=0;i<zuv.count;i++)zuv.setXY(i,(zpos.getX(i)+15)/30,(zpos.getY(i)+15)/30);
- const zoneMat=floorMat.clone();zoneMat.color.set(0x344e79);
+ const zoneMat=floorMat.clone();zoneMat.color.set(0x344e79);addHallFloorLighting(zoneMat);
  const zone=new THREE.Mesh(zoneGeo,zoneMat);zone.rotation.x=-Math.PI/2;zone.position.y=.00065;zone.receiveShadow=true;scene.add(zone);
  // Hranice: oba modré brankové prostory a modré okraje celého hřiště.
  const farZone=zone.clone();farZone.rotateOnWorldAxis(new THREE.Vector3(0,1,0),Math.PI);farZone.position.z=27.6;scene.add(farZone);
@@ -508,7 +544,7 @@ const netGeo=new THREE.BufferGeometry();netGeo.setAttribute('position',new THREE
  const concrete=hallTexture(),wood=hallWood();
  const matWall=new THREE.MeshStandardMaterial({map:concrete,color:0xf4eeeb,roughness:.91,envMapIntensity:.22});
  const matBack=matWall.clone();
- const matWood=new THREE.MeshStandardMaterial({map:wood,color:0xffffff,roughness:.74,envMapIntensity:.32});
+ const matWood=new THREE.MeshStandardMaterial({map:wood,color:0xffffff,roughness:.63,envMapIntensity:.37});
  const matBeam=new THREE.MeshStandardMaterial({color:0x764522,roughness:.70,envMapIntensity:.28});
  const matBase=new THREE.MeshStandardMaterial({color:0x82736e,roughness:.84});
  const matColumn=new THREE.MeshStandardMaterial({color:0xd9d3ce,roughness:.76,envMapIntensity:.35});
@@ -535,7 +571,8 @@ const netGeo=new THREE.BufferGeometry();netGeo.setAttribute('position',new THREE
  const matPurple=new THREE.MeshStandardMaterial({color:0x784c78,roughness:.52,metalness:.18,envMapIntensity:.45});
  const matMetal=new THREE.MeshStandardMaterial({color:0x42474d,roughness:.54,metalness:.38,envMapIntensity:.62});
  const matRubber=new THREE.MeshStandardMaterial({color:0x393638,roughness:.92});
- const matLight=new THREE.MeshBasicMaterial({color:0xf5f8ff,toneMapped:false});
+ const matLight=new THREE.MeshBasicMaterial({color:0xfffdf5,toneMapped:false});
+ const matLampHousing=new THREE.MeshStandardMaterial({color:0xb6b9b8,roughness:.42,metalness:.28,envMapIntensity:.45});
  const hallDecor=new THREE.Group();hallDecor.name='SH Hranice – oboustranná hala';scene.add(hallDecor);
  const boxGeo=new THREE.BoxGeometry(1,1,1);
  function hallBox(w,h,d,x,y,z,material,shadow=false,parent=hallDecor){
@@ -771,7 +808,9 @@ const netGeo=new THREE.BufferGeometry();netGeo.setAttribute('position',new THREE
    ceilingHangers.push([.026,.22,.026,x-.38,7.11,z],[.026,.22,.026,x+.38,7.11,z]);
  }
  hallInstances(ceilingRibs,matRoof);hallInstances(ceilingHangers,matMetal);
- hallInstances(acoustic,matAcoustic);hallInstances(roofBeams,matNavySteel);hallInstances(roofLamps,matLight);
+ hallInstances(acoustic,matAcoustic);hallInstances(roofBeams,matNavySteel);
+ hallInstances(roofLamps.map(([w,h,d,x,y,z])=>[w+.075,h+.035,d+.075,x,y+.065,z]),matLampHousing);
+ hallInstances(roofLamps,matLight);
  // Nenápadná zadní konstrukce, která drží síť v prostoru.
 for(const x of [-1.5,1.5]){
  hallBox(.045,2,.045,x,1,backZ,matMetal,false,scene);
@@ -785,7 +824,7 @@ hallBox(3,.045,.045,0,2,backZ,matMetal,false,scene);
  }
 const contactCanvas=document.createElement('canvas');contactCanvas.width=contactCanvas.height=64;
  const cg=contactCanvas.getContext('2d'),gradient=cg.createRadialGradient(32,32,1,32,32,31);
- gradient.addColorStop(0,'rgba(9,24,35,.76)');gradient.addColorStop(.45,'rgba(9,24,35,.48)');gradient.addColorStop(1,'rgba(9,24,35,0)');
+ gradient.addColorStop(0,'rgba(23,26,30,.78)');gradient.addColorStop(.32,'rgba(23,26,30,.55)');gradient.addColorStop(.70,'rgba(23,26,30,.16)');gradient.addColorStop(1,'rgba(23,26,30,0)');
  cg.fillStyle=gradient;cg.fillRect(0,0,64,64);
  const contactTexture=new THREE.CanvasTexture(contactCanvas);
  function makeContactShadow(){
@@ -1219,7 +1258,7 @@ function applyShooterLocation(){
    turned=false;
  }else{model.rotation.y=penaltyYaw;turned=penaltyTurned;}
  cameraFramingCenter.copy(penaltyCenter);cameraFramingCenter.x=x;cameraFramingCenter.z=z;
- key.position.set(-4.2+dx,8.5,2.5+dz);key.target.position.set(dx,0,-3.3+dz);
+ key.position.set(-4.2+dx,9.5,2.5+dz);key.target.position.set(dx,0,-3.3+dz);renderer.shadowMap.needsUpdate=true;
  key.updateMatrixWorld(true);key.target.updateMatrixWorld(true);
  model.updateMatrixWorld(true);if(applyReadyPose)applyReadyPose();updateBall();
 }
@@ -3320,8 +3359,26 @@ function resolveShot(){
  }
  resetThrow();if(landed)applyShooterLocation();refreshShotControl();
 }
-const clock=new THREE.Clock();renderer.setAnimationLoop(()=>{
- const dt=Math.min(clock.getDelta(),.05);keeperTime+=dt;keeperTick+=dt;
+// Optimalizace telefonu: dynamický stín nejvýše 30x/s, adaptivní rozlišení.
+ let shadowElapsed=0,perfStart=0,perfFrames=0,slowWindows=0,fastWindows=0;
+ function maintainRenderBudget(now,rawDt){
+   if(!lowEnd)return;
+   shadowElapsed+=rawDt;
+   if(shadowElapsed>=1/30){renderer.shadowMap.needsUpdate=true;shadowElapsed=0;}
+   if(!perfStart||document.hidden||rawDt>.25){perfStart=now;perfFrames=0;slowWindows=fastWindows=0;return;}
+   perfFrames++;
+   if(now-perfStart<3000)return;
+   const fps=1000*perfFrames/(now-perfStart);
+   slowWindows=fps<38?slowWindows+1:0;fastWindows=fps>54?fastWindows+1:0;
+   let next=renderRatio;
+   if(slowWindows>=2){next=Math.max(Math.min(.9,maxRenderRatio),renderRatio-.15);slowWindows=0;}
+   if(fastWindows>=4){next=Math.min(maxRenderRatio,renderRatio+.15);fastWindows=0;}
+   if(Math.abs(next-renderRatio)>.01){renderRatio=next;renderer.setPixelRatio(renderRatio);}
+   perfStart=now;perfFrames=0;
+ }
+ const clock=new THREE.Clock();renderer.setAnimationLoop((now)=>{
+ const rawDt=clock.getDelta(),dt=Math.min(rawDt,.05);keeperTime+=dt;keeperTick+=dt;
+ maintainRenderBudget(now,rawDt);
  if(mixer)mixer.update(dt);
  updateBall();
  // Ve fázi střely se kostra aktualizuje před testem kontaktu.
