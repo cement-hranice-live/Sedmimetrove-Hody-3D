@@ -2198,26 +2198,28 @@ function pointOnFlightAtZ(z){
  }
  function netContact(kind,p,speed){
    if(speed<.42)return;
-   if(!netImpact||keeperTime-netImpact.time>.23)netImpact={kind,x:p.x,y:p.y,z:p.z,time:keeperTime,amp:THREE.MathUtils.clamp(.048+speed*.011,.055,.27)};
+   if(!netImpact||keeperTime-netImpact.time>.23)netImpact={kind,x:p.x,y:p.y,z:p.z,time:keeperTime,amp:THREE.MathUtils.clamp(.12+speed*.022,.14,.58)};
    sportSound('net',Math.min(.9,.22+speed*.036),p.x);
  }
  function updateNet(){
    if(!netImpact)return;
    const impact=netImpact,age=keeperTime-impact.time,a=netGeo.attributes.position;
-   const wave=impact.amp*Math.exp(-age*4.7)*Math.sin(Math.min(age,.095)/.095*Math.PI/2+Math.max(0,age-.095)*19);
+   const clamp=THREE.MathUtils.clamp;
    for(let i=0;i<a.count;i++){
      const x=netRest[i*3],y=netRest[i*3+1],z=netRest[i*3+2];
+     const d=Math.hypot(x-impact.x,y-impact.y,z-impact.z);
+     const t=age-d/5.5;
+     const pulse=t>0?impact.amp*Math.exp(-t*3.5-d*.75)*(1-Math.exp(-t*35))*Math.cos(t*13):0;
+     const depth=clamp((-6.2-z)/.9,0,1);
+     const vertical=Math.sin(Math.PI*clamp(y/2,0,1));
+     const horizontal=Math.max(0,Math.cos(Math.PI*x/3));
      let dx=0,dy=0,dz=0;
-     if(impact.kind==='rear'&&z<backZ+.05){
-       const w=Math.exp(-((x-impact.x)**2+(y-impact.y)**2)/.26)*Math.max(0,1-Math.abs(x)/1.5)*Math.sin(Math.PI*y/2);dz=-wave*w;
-     }else if(impact.kind==='side'&&Math.abs(x-Math.sign(impact.x)*1.5)<.013){
-       const w=Math.exp(-((z-impact.z)**2+(y-impact.y)**2)/.20)*Math.sin(Math.PI*y/2)*THREE.MathUtils.clamp((-6.2-z)/.9,0,1);dx=Math.sign(impact.x)*wave*w;
-     }else if(impact.kind==='roof'&&y>1.99){
-       const w=Math.exp(-((x-impact.x)**2+(z-impact.z)**2)/.22)*Math.max(0,1-Math.abs(x)/1.5)*THREE.MathUtils.clamp((-6.2-z)/.9,0,1);dy=wave*w;
-     }
+     if(z<=backZ+.001)dz=-pulse*vertical*horizontal;
+     if(Math.abs(x)>1.499)dx=Math.sign(x)*pulse*vertical*depth;
+     if(y>1.999)dy=pulse*horizontal*depth;
      a.array[i*3]=x+dx;a.array[i*3+1]=y+dy;a.array[i*3+2]=z+dz;
    }
-   if(age>1.15){a.array.set(netRest);netImpact=null;}
+   if(age>2.1){a.array.set(netRest);netImpact=null;}
    a.needsUpdate=true;syncNet();
  }
  function reboundVelocity(v,n,restitution,tangent){
