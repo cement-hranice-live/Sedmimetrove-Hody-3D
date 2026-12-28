@@ -57,6 +57,7 @@ let mixer=null,model=null,shotAction=null,ready=false,turned=false;
 let activeShot=null,ball=null,ballHand=null,ballAnchor=null,ballStart=null,ballTarget=null,applyReadyPose=null;
 const ballRadius=.087,releaseTime=.93,flightTime=.36;
 let gripJoints=[],playerFacingLocal=null;
+let goalkeeper=null,keeperTime=0,keeperTick=0;
 const loader=new GLTFLoader();
 const idleButton=document.querySelector('#idle'),shotButton=document.querySelector('#shot');
 try{
@@ -296,6 +297,13 @@ try{
  }
  const armTracks=buildThrowArms(tracks);
  tracks.push(...armTracks);
+ // Klon vytvoř z původní klidové kostry, ještě před animací střelce.
+ try{
+   goalkeeper=createGoalkeeper(model,center);
+ }catch(keeperError){
+   console.error('Brankář:',keeperError);
+   error.style.display='block';error.textContent='Brankáře se nepodařilo načíst: '+keeperError.message;
+ }
  // Stejná výchozí pozice při načtení, stisku klidu i na začátku a konci hodu.
  applyReadyPose=()=>{
    for(const track of armTracks){
@@ -361,7 +369,7 @@ function resetThrow(){
 function refreshShotControl(){
  const allowed=canThrow();
  shotButton.disabled=!allowed;shotButton.hidden=!allowed;
- status.textContent=allowed?'Hráč je připravený k hodu na bránu.':'Pohled zepředu · hráč drží míč v klidu.';
+ status.textContent=allowed?(goalkeeper?'Střelec i brankář jsou připraveni.':'Hráč je připravený k hodu na bránu.'):'Pohled zepředu · hráč drží míč v klidu.';
 }
 idleButton.addEventListener('click',()=>{
  if(!ready||!mixer)return;
@@ -380,6 +388,152 @@ document.querySelector('#turn').addEventListener('click',()=>{
  // Při změně pohledu vždy ukonči případný hod a vrať míč do dlaně.
  resetThrow();refreshShotControl();
 });
+// Nezávislá kopie skinned meshe — každá kost brankáře musí náležet
+// jeho vlastní kostře. Pouhé Object3D.clone by sdílelo kosti se střelcem.
+function clonePlayerRig(source){
+ const copy=source.clone(true),map=new Map();
+ function pair(a,b){map.set(a,b);for(let i=0;i<a.children.length;i++)pair(a.children[i],b.children[i]);}
+ pair(source,copy);
+ source.traverse(original=>{
+   if(!original.isSkinnedMesh)return;
+   const mesh=map.get(original),skeleton=original.skeleton.clone();
+   skeleton.bones=original.skeleton.bones.map(b=>map.get(b));
+   if(skeleton.bones.some(b=>!b))throw new Error('Neúplná kostra brankáře.');
+   mesh.bind(skeleton,original.bindMatrix.clone());
+ });
+ copy.traverse(o=>{
+   if(o.isMesh){o.castShadow=true;o.receiveShadow=true;
+     // Barvu měň pouze u zřetelně pojmenovaného svrchního oblečení.
+     const tint=m=>{
+       if(!m||!/shirt|jersey|t.?shirt|sweater/i.test(m.name||''))return m;
+       const mat=m.clone();if(mat.color)mat.color.set(0xe4a83c);return mat;
+     };
+     o.material=Array.isArray(o.material)?o.material.map(tint):tint(o.material);
+   }
+ });
+ return copy;
+}
+function createGoalkeeper(source,sourceCenter){
+ const rig=clonePlayerRig(source);
+ const joints={};
+ rig.traverse(o=>{if(o.isBone)joints[o.name]=o;});
+ const sides=['Right','Left'];
+ const required=['Hips',...sides.flatMap(s=>['Arm','ForeArm','Hand','UpLeg','Leg','Foot'].map(n=>s+n))];
+ if(required.some(n=>!joints[n]))throw new Error('Chybí klouby pro animaci brankáře.');
+ const pos=b=>b.getWorldPosition(new THREE.Vector3());
+ const up=new THREE.Vector3(0,1,0),front=new THREE.Vector3(0,0,1);
+ rig.position.x-=sourceCenter.x;
+ rig.position.z+=-5.62-sourceCenter.z;
+ scene.add(rig);
+ try{
+   rig.updateMatrixWorld(true);
+   const shoulderRight=pos(joints.RightArm).sub(pos(joints.LeftArm));
+   shoulderRight.y=0;shoulderRight.normalize();
+   const originalForward=up.clone().cross(shoulderRight).normalize();
+   rig.rotation.y-=Math.atan2(originalForward.x,originalForward.z);
+   rig.updateMatrixWorld(true);
+   // Střed postoje je uprostřed brány a zhruba půl metru před čárou.
+   const middle=pos(joints.RightFoot).add(pos(joints.LeftFoot)).multiplyScalar(.5);
+   rig.position.x-=middle.x;
+   rig.position.z+=-5.62-middle.z;
+   rig.updateMatrixWorld(true);
+   const right=pos(joints.RightArm).sub(pos(joints.LeftArm));right.y=0;right.normalize();
+   const direction=(x,y,z)=>right.clone().multiplyScalar(x).addScaledVector(up,y).addScaledVector(front,z).normalize();
+   const rest=Object.values(joints).map(b=>[b,b.quaternion.clone()]);
+   const base=rig.position.clone();
+   const feet={};
+   for(const side of sides){
+     const sign=side==='Right'?1:-1;
+     const foot=joints[side+'Foot'],p=pos(foot);
+     p.x=right.x*sign*.34;p.z=-5.62+right.z*sign*.34;
+     feet[side]={position:p,rotation:foot.getWorldQuaternion(new THREE.Quaternion())};
+   }
+   function setWorld(bone,q){
+     const parent=bone.parent.getWorldQuaternion(new THREE.Quaternion());
+     bone.quaternion.copy(parent.invert().multiply(q)).normalize();
+     rig.updateMatrixWorld(true);
+   }
+   function aim(bone,child,targetDirection){
+     const current=pos(child).sub(pos(bone)).normalize();
+     if(current.lengthSq()<1e-8||targetDirection.lengthSq()<1e-8)return;
+     const delta=new THREE.Quaternion().setFromUnitVectors(current,targetDirection.clone().normalize());
+     setWorld(bone,delta.multiply(bone.getWorldQuaternion(new THREE.Quaternion())));
+   }
+   // Dvoučlánková inverzní kinematika: urči polohu kolene/lokte
+   // ze skutečných délek kostí. Chodidla se neodlepí při pokrčení.
+   function solveLimb(top,mid,end,target,hint){
+     const p=pos(top),m=pos(mid),e=pos(end);
+     const a=p.distanceTo(m),b=m.distanceTo(e);
+     if(a<1e-5||b<1e-5)return;
+     const axis=target.clone().sub(p),raw=axis.length();
+     if(raw<1e-5)return;
+     axis.divideScalar(raw);
+     const d=THREE.MathUtils.clamp(raw,Math.abs(a-b)+.0001,a+b-.0001);
+     let bend=hint.clone().addScaledVector(axis,-hint.dot(axis));
+     if(bend.lengthSq()<1e-8)bend=up.clone().addScaledVector(axis,-up.dot(axis));
+     if(bend.lengthSq()<1e-8)bend=right.clone().addScaledVector(axis,-right.dot(axis));
+     bend.normalize();
+     const along=(a*a-b*b+d*d)/(2*d);
+     const knee=p.clone().addScaledVector(axis,along).addScaledVector(bend,Math.sqrt(Math.max(0,a*a-along*along)));
+     const reachable=p.clone().addScaledVector(axis,d);
+     aim(top,mid,knee.clone().sub(p));
+     aim(mid,end,reachable.clone().sub(pos(mid)));
+   }
+   function openPalm(side){
+     const hand=joints[side+'Hand'];
+     const finger=hand.children.find(b=>b.isBone&&/middle/i.test(b.name))||hand.children.find(b=>b.isBone&&/index/i.test(b.name));
+     if(!finger)return;
+     const fingerDirection=direction(side==='Right'?.10:-.10,.91,.26);
+     aim(hand,finger,fingerDirection);
+     const index=hand.children.find(b=>b.isBone&&/index/i.test(b.name));
+     const pinky=hand.children.find(b=>b.isBone&&/pinky|little/i.test(b.name));
+     if(!index||!pinky)return;
+     const along=pos(finger).sub(pos(hand)).normalize();
+     const palm=pos(index).sub(pos(pinky)).cross(along).normalize().multiplyScalar(side==='Right'?1:-1);
+     const a=palm.addScaledVector(along,-palm.dot(along)).normalize();
+     const b=front.clone().addScaledVector(along,-front.dot(along)).normalize();
+     if(a.lengthSq()<1e-8||b.lengthSq()<1e-8)return;
+     const angle=Math.atan2(along.dot(a.clone().cross(b)),a.dot(b));
+     const twist=new THREE.Quaternion().setFromAxisAngle(along,angle);
+     setWorld(hand,twist.multiply(hand.getWorldQuaternion(new THREE.Quaternion())));
+   }
+   function update(time,shotTime){
+     for(const [bone,q] of rest)bone.quaternion.copy(q);
+     const react=shotTime==null?0:
+       THREE.MathUtils.smoothstep(shotTime,.78,1.13)*(1-THREE.MathUtils.smoothstep(shotTime,1.32,1.76));
+     const sway=Math.sin(time*2.15)*.027*(1-react);
+     rig.position.copy(base).addScaledVector(right,sway);
+     rig.position.y-=.13+.012*(1+Math.sin(time*2.8))+.035*react;
+     rig.updateMatrixWorld(true);
+     // Mírné předklonění a pružné přenášení váhy, bez poskakování.
+     const spine=joints.Spine1||joints.Spine2||joints.Spine;
+     if(spine){
+       const lean=new THREE.Quaternion().setFromAxisAngle(right,-(.08+.07*react));
+       setWorld(spine,lean.multiply(spine.getWorldQuaternion(new THREE.Quaternion())));
+     }
+     for(const side of sides){
+       const sign=side==='Right'?1:-1;
+       const thigh=joints[side+'UpLeg'],shin=joints[side+'Leg'],foot=joints[side+'Foot'];
+       solveLimb(thigh,shin,foot,feet[side].position,front);
+       setWorld(foot,feet[side].rotation);
+       const arm=joints[side+'Arm'],forearm=joints[side+'ForeArm'],hand=joints[side+'Hand'];
+       const a=pos(arm).distanceTo(pos(forearm)),b=pos(forearm).distanceTo(pos(hand));
+       const upper=direction(sign*.87,.32+Math.sin(time*2.8+sign)*.035,.20);
+       const lower=direction(sign*.26,.90,.34);
+       const readyHand=pos(arm).addScaledVector(upper,a).addScaledVector(lower,b);
+       // Při středové střele se ruce plynule vysunou před hruď ke střele.
+       const target=new THREE.Vector3(ballTarget?ballTarget.x:0,1.25,-5.17).addScaledVector(right,sign*.15);
+       const desired=readyHand.lerp(target,react);
+       const bend=upper.clone().lerp(direction(sign*.94,-.25,.04),react).normalize();
+       solveLimb(arm,forearm,hand,desired,bend);
+       openPalm(side);
+     }
+     rig.updateMatrixWorld(true);
+   }
+   const result={rig,update};
+   update(0,null);return result;
+ }catch(e){scene.remove(rig);throw e;}
+}
 // Skutečný úchop: ohyb jednotlivých článků prstů vzhledem ke kouli.
 // Směr článku omezíme tak, aby kost neprocházela skrz povrch míče.
 function buildFingerGrip(hand,center,normal,along){
@@ -538,7 +692,18 @@ function updateBall(){
  }
  ball.rotation.set(elapsed*13,elapsed*4,elapsed*2);
 }
-const clock=new THREE.Clock();renderer.setAnimationLoop(()=>{if(mixer)mixer.update(Math.min(clock.getDelta(),.05));updateBall();renderer.render(scene,camera)});
+const clock=new THREE.Clock();renderer.setAnimationLoop(()=>{
+ const dt=Math.min(clock.getDelta(),.05);keeperTime+=dt;keeperTick+=dt;
+ if(mixer)mixer.update(dt);
+ updateBall();
+ // Brankář má vlastní animaci i v klidu. 30 aktualizací za sekundu
+ // šetří výkon telefonu a stále dává plynulý pohyb.
+ if(goalkeeper&&keeperTick>=1/30){
+   keeperTick%=1/30;
+   goalkeeper.update(keeperTime,activeShot?activeShot.time:null);
+ }
+ renderer.render(scene,camera);
+});
 // Kamera je umístěna jako u sportovního penaltového pohledu, ale
 // při změně orientace telefonu automaticky zachová celého hráče i bránu.
 function framePenaltyCamera(){
