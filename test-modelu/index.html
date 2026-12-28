@@ -102,7 +102,7 @@ const host=document.querySelector('#scene'),status=document.querySelector('#stat
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x677988);scene.fog=new THREE.Fog(0x677988,28,58);
 const camera=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,.1,100);
 let cameraFramingCenter=null,portraitMode=0;
- const portraitHeads=new WeakMap();
+ const portraitHeads=new WeakMap(),faceMotions=[];
 const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.02;host.appendChild(renderer.domElement);
 // Měkké osvětlení haly a PBR odlesky stropních svítidel.
  const lowEnd=(navigator.hardwareConcurrency||4)<=4||matchMedia('(pointer:coarse)').matches;
@@ -1168,6 +1168,54 @@ function dressRig(rig,joints,keeper){
  uniforms.kitShoeHeightR.value=shoeMeasuredHeight(shoeFrames[0]);uniforms.kitShoeHeightL.value=shoeMeasuredHeight(shoeFrames[1]);
 }
 // Úpravy jsou odvozené od původní 3D hlavy a textur modelu, nikoli od fotografie člověka.
+// Přirozená mimika: použij skutečné obličejové blendshapes, pokud je
+// tento GLB má. Pro modely bez nich se použije malá deformace obličeje.
+function createFaceMotion(rig,keeper){
+ const channels={blink:[],focus:[],effort:[],smile:[]};
+ rig.traverse(mesh=>{
+   if(!mesh.isMesh||!mesh.morphTargetDictionary||!mesh.morphTargetInfluences)return;
+   for(const [name,index] of Object.entries(mesh.morphTargetDictionary)){
+     const n=name.toLowerCase().replace(/[^a-z0-9]/g,'');
+     let role=null,scale=1;
+     if(/(?:eyeblink|blink|eyeclose|eyesclosed|closeeye)/.test(n))role='blink';
+     else if(/browdown|eyesquint|mouthpress|browlower/.test(n)){role='focus';scale=/brow/.test(n)?.24:.16;}
+     else if(/jawopen|mouthopen/.test(n)){role='effort';scale=.13;}
+     else if(/mouthsmile|smileleft|smileright|smile$/.test(n)){role='smile';scale=.18;}
+     if(role&&index>=0&&index<mesh.morphTargetInfluences.length)channels[role].push({mesh,index,scale,base:mesh.morphTargetInfluences[index]||0});
+   }
+ });
+ const motion={keeper,channels,start:-100,next:keeper?3.15:1.75,serial:0,params:{value:new THREE.Vector4()}};
+ faceMotions.push(motion);return motion;
+}
+function updateFaceMotion(){
+ for(const m of faceMotions){
+   if(keeperTime>=m.next){
+     m.start=keeperTime;m.serial++;
+     m.next=keeperTime+2.7+1.6*(.5+.5*Math.sin(m.serial*2.39+(m.keeper?1.4:0)));
+   }
+   const age=keeperTime-m.start;
+   const blink=age>=0&&age<.185?(age<.074?THREE.MathUtils.smoothstep(age,0,.074):1-THREE.MathUtils.smoothstep(age,.074,.185)):0;
+   const t=activeShot?activeShot.time:0;
+   let focus=0,effort=0,smile=0;
+   if(activeShot){
+     if(m.keeper){
+       const f=releaseSceneTime==null?0:Math.max(0,keeperTime-releaseSceneTime);
+       focus=releaseSceneTime==null?THREE.MathUtils.smoothstep(t,.25,.85)*.65:1-THREE.MathUtils.smoothstep(f,flightDuration+.04,flightDuration+.48);
+       effort=releaseSceneTime==null?0:Math.exp(-Math.pow((f-flightDuration*.72)/.18,2))*.78;
+     }else{
+       focus=THREE.MathUtils.smoothstep(t,.12,.77)*(1-THREE.MathUtils.smoothstep(t,1.07,1.65));
+       effort=Math.exp(-Math.pow((t-.92)/.135,2));
+     }
+     if(shotOutcome){
+       const won=m.keeper?(shotOutcome==='save'||shotOutcome==='caught'):shotOutcome==='goal';
+       if(won){const a=Math.max(0,keeperTime-resultShownAt);smile=.65*THREE.MathUtils.smoothstep(a,.12,.42)*(1-THREE.MathUtils.smoothstep(a,1.15,1.65));}
+     }
+   }
+   const values={blink,focus,effort,smile};
+   for(const [role,list] of Object.entries(m.channels))for(const item of list){item.mesh.morphTargetInfluences[item.index]=THREE.MathUtils.clamp(item.base+values[role]*item.scale,0,1);}
+   m.params.value.set(m.channels.blink.length?0:blink,m.channels.focus.length?0:focus,m.channels.effort.length?0:effort,m.channels.smile.length?0:smile);
+ }
+}
 function refineFace(rig,joints,keeper){
  const head=joints.Head,neck=joints.Neck,rightBone=joints.RightArm,leftBone=joints.LeftArm;
  if(!head||!neck||!rightBone||!leftBone)return;
@@ -1195,9 +1243,10 @@ function refineFace(rig,joints,keeper){
  const focus=origin.clone().addScaledVector(right,cx).addScaledVector(front,minZ+depth*.59).addScaledVector(up,minY+height*.54);
  portraitHeads.set(rig,{head,right:rightBone,left:leftBone,focus:head.worldToLocal(focus),width:halfW*2});
  const hair=new THREE.Color(keeper?0x916238:0x1e1c1c);
+ const motion=createFaceMotion(rig,keeper);
  // Barvu případného zastřiženého zátylku odeber ze stávající textury krku.
  const napeSamples=[];
- if(!keeper)for(const {mesh,raw} of meshes){
+ for(const {mesh,raw} of meshes){
    const uv=mesh.geometry.attributes.uv;
    const mats=Array.isArray(mesh.material)?mesh.material:[mesh.material];
    const map=mats.find(m=>m?.map?.image)?.map;
@@ -1221,9 +1270,21 @@ function refineFace(rig,joints,keeper){
    const median=k=>{const values=napeSamples.map(v=>v[k]).sort((a,b)=>a-b);return values[Math.floor(values.length*.5)]/255;};
    napeTone.setRGB(median(0),median(1),median(2),THREE.SRGBColorSpace);
  }
+ // Pokus najít polohu skutečných očních meshů; fallback je konzervativní.
+ let eyeX=.42,eyeY=.57,eyeCount=0,eyeXSum=0,eyeYSum=0;
+ for(const {mesh,raw} of meshes){
+   const label=(mesh.name+' '+(Array.isArray(mesh.material)?mesh.material.map(m=>m.name).join(' '):mesh.material?.name||'')).toLowerCase();
+   if(!/(?:iris|sclera|cornea|eyeball|\beyes?\b)/i.test(label)||/brow|lash/i.test(label))continue;
+   for(let i=0;i<raw.length;i+=3){
+     const x=(raw[i]-cx)/halfW,y=(raw[i+1]-minY)/height,z=(raw[i+2]-minZ)/depth;
+     if(y>.38&&y<.83&&z>.52&&Math.abs(x)>.12&&Math.abs(x)<.90){eyeXSum+=Math.abs(x);eyeYSum+=y;eyeCount++;}
+   }
+ }
+ if(eyeCount>4){eyeX=THREE.MathUtils.clamp(eyeXSum/eyeCount,.26,.62);eyeY=THREE.MathUtils.clamp(eyeYSum/eyeCount,.43,.70);}
  for(const {mesh,raw} of meshes){
    const geo=mesh.geometry.clone(),face=new Float32Array(raw.length),shift=new Float32Array(raw.length);
    const inv=new THREE.Matrix3().setFromMatrix4(mesh.matrixWorld).invert();
+   const faceAxes={up:up.clone().applyMatrix3(inv),right:right.clone().applyMatrix3(inv),front:front.clone().applyMatrix3(inv)};
    for(let i=0;i<raw.length;i+=3){
      const x=(raw[i]-cx)/halfW,y=(raw[i+1]-minY)/height,z=(raw[i+2]-minZ)/depth;
      face.set([x,y,z],i);
@@ -1254,11 +1315,29 @@ function refineFace(rig,joints,keeper){
      mat.onBeforeCompile=(shader,renderer)=>{
        previous(shader,renderer);
        shader.uniforms.faceHair={value:hair};shader.uniforms.faceKeeper={value:keeper?1:0};shader.uniforms.faceNapeTone={value:napeTone};
-       shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 faceCoord; attribute vec3 faceShift; varying vec3 vFaceCoord;');
-       shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFaceCoord=faceCoord; transformed+=faceShift;');
+       shader.uniforms.faceMotion=motion.params;shader.uniforms.faceEye={value:new THREE.Vector2(eyeX,eyeY)};
+       shader.uniforms.faceLocalUp={value:faceAxes.up};shader.uniforms.faceLocalRight={value:faceAxes.right};shader.uniforms.faceLocalFront={value:faceAxes.front};
+       shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 faceCoord; attribute vec3 faceShift; varying vec3 vFaceCoord; uniform vec4 faceMotion; uniform vec2 faceEye; uniform vec3 faceLocalUp,faceLocalRight,faceLocalFront;');
+       shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+         vFaceCoord=faceCoord; transformed+=faceShift;
+         vec3 fp=faceCoord;
+         float frontFace=smoothstep(.57,.85,fp.z)*(1.0-smoothstep(1.02,1.13,fp.z));
+         vec2 lid=(vec2(abs(fp.x),fp.y)-faceEye)/vec2(.21,.105);
+         float blinkRegion=exp(-dot(lid,lid)*2.1)*frontFace;
+         vec2 brow=(vec2(abs(fp.x),fp.y)-faceEye-vec2(0.0,.13))/vec2(.28,.11);
+         float browRegion=exp(-dot(brow,brow)*1.8)*frontFace;
+         vec2 mouth=vec2(fp.x,fp.y-.28)/vec2(.46,.13);
+         float mouthRegion=exp(-dot(mouth,mouth)*1.9)*frontFace;
+         vec2 mouthCorner=vec2((abs(fp.x)-.29)/.14,(fp.y-.31)/.12);
+         float corner=exp(-dot(mouthCorner,mouthCorner))*frontFace;
+         float dy=faceMotion.x*blinkRegion*(faceEye.y-fp.y)*.105-faceMotion.y*browRegion*.004
+                   -faceMotion.z*mouthRegion*.0035+faceMotion.w*corner*.0038;
+         float dx=faceMotion.w*corner*.0025*sign(fp.x);
+         transformed+=faceLocalUp*dy+faceLocalRight*dx;
+       `);
        shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
          varying vec3 vFaceCoord;
-         uniform vec3 faceHair,faceNapeTone; uniform float faceKeeper;
+         uniform vec3 faceHair,faceNapeTone; uniform float faceKeeper; uniform vec4 faceMotion; uniform vec2 faceEye;
          float faceBell(float x,float mid,float width){float t=(x-mid)/width;return exp(-t*t);}
        `);
        shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
@@ -1290,9 +1369,14 @@ function refineFace(rig,joints,keeper){
          complexion=mix(complexion,faceNapeTone,cleanNape*oldDark);
          oldHair*=1.0-cleanNape;
          // Jeden nepřerušený tmavý střih od temene až po mělký oblouk.
-         float rearCoverage=backOnly*faceMask*smoothstep(roundBack-.009,roundBack+.017,fc.y);
-         float grain=.88+.22*sin(fc.x*110.0+fc.y*175.0+sin(fc.z*43.0))+.12*pores;
-         vec3 hairTone=faceHair*max(.42,grain);
+         // Drobné vlasové skupiny a nepravidelně měkký okraj střihu.
+         float fleck=fract(sin(dot(floor(fc*vec3(240.0,210.0,260.0)),vec3(12.9898,78.233,39.3468)))*43758.5453);
+         float locks=sin(fc.x*64.0+fc.y*83.0+sin(fc.z*33.0)*2.0);
+         float strands=sin(fc.x*287.0+fc.y*115.0+fc.z*115.0+locks*.9);
+         float grain=.86+.16*locks+.12*strands+.13*(fleck-.5);
+         float edge=roundBack+(locks*.004+strands*.003);
+         float rearCoverage=backOnly*faceMask*smoothstep(edge-.014,edge+.020,fc.y);
+         vec3 hairTone=faceHair*max(.43,grain)+vec3(.007,.005,.003)*max(0.0,locks)*.45;
          // Krátké strniště brankáře sleduje čelist, bradu a kotlety;
          // nejde o nalepený vous ani nový objekt na postavě.
          float beardFront=smoothstep(.30,.73,fc.z);
@@ -1304,15 +1388,26 @@ function refineFace(rig,joints,keeper){
          vec3 beardTone=mix(complexion*.63,vec3(.135,.095,.065),whisker*.48);
          complexion=mix(complexion,beardTone,beardZone*(.55+.33*whisker));
          diffuseColor.rgb=mix(complexion,hairTone,max(cap*skinMask*.94,oldHair*.86)*(1.0-cleanNape));
-         vec3 continuousHair=faceHair*(.89+.10*grain);
+         vec3 continuousHair=faceHair*max(.43,grain)+vec3(.009,.007,.004)*max(0.0,strands)*.75;
          diffuseColor.rgb=mix(diffuseColor.rgb,continuousHair,rearCoverage);
+         // Náhrada víček pouze když není dostupná originální blink morph.
+         vec2 deltaEye=(vec2(abs(fc.x),fc.y)-faceEye)/vec2(.205,.092);
+         float eyeArea=(1.0-smoothstep(.72,1.13,length(deltaEye)))*smoothstep(.59,.83,fc.z);
+         float closingY=faceEye.y+.092*(1.0-2.0*faceMotion.x);
+         float closeCover=eyeArea*faceMotion.x*smoothstep(closingY-.018,closingY+.014,fc.y);
+         float irisOrWhite=1.0-smoothstep(.13,.74,skinMask);
+         float lidCover=closeCover*irisOrWhite;
+         vec3 lidSkin=mix(faceNapeTone,complexion,skinMask*.35);
+         diffuseColor.rgb=mix(diffuseColor.rgb,lidSkin,lidCover*.88);
+         float lash=eyeArea*faceMotion.x*smoothstep(.58,.93,faceMotion.x)*faceBell(fc.y,faceEye.y-.01,.014);
+         diffuseColor.rgb=mix(diffuseColor.rgb,lidSkin*.45,lash*.38);
        `);
        shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
          roughnessFactor=mix(roughnessFactor,.64,skinMask*.6);
-         roughnessFactor=mix(roughnessFactor,.83,max(max(cap*skinMask,oldHair),rearCoverage)*.5);
+         roughnessFactor=mix(roughnessFactor,.71,max(max(cap*skinMask,oldHair),rearCoverage)*.7);
        `);
      };
-     mat.customProgramCacheKey=()=>oldKey+'-face-v4-'+(keeper?'keeper':'shooter');
+     mat.customProgramCacheKey=()=>oldKey+'-face-v5-'+(keeper?'keeper':'shooter');
      mat.needsUpdate=true;return mat;
    }
    mesh.material=Array.isArray(mesh.material)?mesh.material.map(patch):patch(mesh.material);
@@ -1877,7 +1972,7 @@ const clock=new THREE.Clock();renderer.setAnimationLoop(()=>{
  if(shotOutcome==='caught'&&goalkeeper)ball.position.copy(goalkeeper.catchPosition());
  updateNet();
  if(ballShadow&&ball){const h=Math.max(0,ball.position.y-ballRadius);ballShadow.position.set(ball.position.x,.004,ball.position.z);ballShadow.scale.set(.23+h*.16,.23+h*.16,1);ballShadow.material.opacity=.8/(1+4*h);}
- nextAttempt();renderer.render(scene,camera);
+ updateFaceMotion();nextAttempt();renderer.render(scene,camera);
 });
 // Kamera je umístěna jako u sportovního penaltového pohledu, ale
 // při změně orientace telefonu automaticky zachová celého hráče i bránu.
