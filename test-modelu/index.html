@@ -184,6 +184,23 @@ body[data-mode] #panel .actions #fullscreenToggle{flex:1.05;line-height:1.1}
 .difficultyGraphic i:nth-child(1){height:13px}.difficultyGraphic i:nth-child(2){height:24px}.difficultyGraphic i:nth-child(3){height:34px}
 .difficultyGraphic.easy i:nth-child(1){background:#75d499}.difficultyGraphic.medium i:not(:last-child){background:#e6c45f}.difficultyGraphic.hard i{background:#ed7d79}
 @media (orientation:landscape) and (max-height:520px){.difficultyGraphic{grid-column:1 / -1}}
+#jerseyToggle{flex:0 0 auto;padding:5px 8px;min-width:52px;border:1px solid #6f9ab6;border-radius:7px;background:#1a3e59;color:#e5f6ff;font-size:10px;font-weight:850;white-space:nowrap;pointer-events:auto}
+body[data-mode] #powerRow{flex-wrap:wrap}
+#jerseyPicker{width:min(480px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;border:1px solid #6b9cbb;border-radius:17px;padding:15px;background:linear-gradient(155deg,#102d48,#091c2e 80%);color:#eaf7ff;box-shadow:0 16px 55px #04111dcc}
+#jerseyPicker::backdrop{background:rgba(4,16,29,.72);backdrop-filter:blur(3px)}
+#jerseyPicker h2{margin:0 0 12px;font-size:19px}
+#jerseyFields{display:grid;grid-template-columns:1fr;gap:8px}
+.jerseyField{display:grid;grid-template-columns:minmax(0,1fr) 76px;gap:8px;padding:12px;border:1px solid #517991;border-radius:11px;background:linear-gradient(145deg,#193c57,#10283c)}
+.jerseyField h3{grid-column:1/-1;margin:0;font-size:14px;display:flex;align-items:center;gap:8px}
+.jerseySwatch{display:inline-block;width:25px;height:24px;clip-path:polygon(25% 0,40% 0,50% 12%,60% 0,75% 0,100% 24%,80% 47%,72% 38%,72% 100%,28% 100%,28% 38%,20% 47%,0 24%);background:linear-gradient(115deg,#f3f5f8 52%,#0753b7 52%)}
+.jerseySwatch.keeper{background:linear-gradient(115deg,#a7d33e 68%,#263a43 68%)}
+.jerseyField label{display:grid;gap:5px;font-size:11px;font-weight:750;color:#c7e4f3;min-width:0}
+.jerseyField input{width:100%;min-width:0;padding:9px 7px;border:1px solid #638ca6;border-radius:8px;background:#091e2f;color:#f3fbff;font:650 16px system-ui}
+.jerseyField input:focus{outline:2px solid #70c4f4;outline-offset:1px}
+#jerseyButtons{display:flex;gap:8px;margin-top:12px}#jerseyButtons button{padding:11px 6px;font-size:11px}
+#jerseySave{background:linear-gradient(135deg,#2377c2,#45b0f2);color:white;border:0}
+#jerseySaveNotice{color:#ffd099;font-size:12px;margin:9px 0 0}
+@media (orientation:landscape) and (max-height:520px){#jerseyPicker{width:min(720px,calc(100% - 24px));padding:10px}#jerseyFields{grid-template-columns:repeat(2,minmax(0,1fr))}#jerseyToggle{padding:5px 6px;font-size:9px;min-width:44px}}
 /* Piktogramy střel ve stejném stylu jako plánky režimů. */
 .shotGraphic .modeDot{top:36px;left:24px;width:8px;height:8px}
 .shotTrail{position:absolute;inset:1px;z-index:1;background:#b8efff;filter:drop-shadow(0 0 2px #84d9ff)}
@@ -277,7 +294,7 @@ body[data-mode]:not([data-mode="keeper"]) #powerRow{justify-content:flex-end}
 </section>
 <section id="panel">
   <div id="status" role="status" aria-live="polite">Načítám 3D postavy…</div>
-  <div id="powerRow"><div id="powerFeedback" hidden>Švihni ve směru zákroku</div><button id="soundToggle" type="button" aria-pressed="true" aria-label="Zapnout nebo vypnout zvuk">ZVUK ZAP.</button><a id="soundCredits" href="audio/credits.txt" target="_blank" rel="noopener" title="Zdroje zvuků" aria-label="Zdroje zvukových nahrávek">ⓘ</a><button id="appInstall" type="button" hidden>INSTALOVAT</button><button id="helpToggle" type="button" aria-haspopup="dialog" aria-controls="helpDialog" aria-expanded="false">? NÁVOD</button></div>
+  <div id="powerRow"><div id="powerFeedback" hidden>Švihni ve směru zákroku</div><button id="soundToggle" type="button" aria-pressed="true" aria-label="Zapnout nebo vypnout zvuk">ZVUK ZAP.</button><a id="soundCredits" href="audio/credits.txt" target="_blank" rel="noopener" title="Zdroje zvuků" aria-label="Zdroje zvukových nahrávek">ⓘ</a><button id="appInstall" type="button" hidden>INSTALOVAT</button><button id="jerseyToggle" type="button" aria-haspopup="dialog" aria-controls="jerseyPicker" aria-expanded="false" disabled>DRESY</button><button id="helpToggle" type="button" aria-haspopup="dialog" aria-controls="helpDialog" aria-expanded="false">? NÁVOD</button></div>
   <div id="error"></div>
   <details id="diagnostics"><summary>Technická diagnostika (rozbalit)</summary><div id="diagnostic"></div></details>
   <div class="actions"><button id="newSeries" class="primary" disabled>NOVÁ SÉRIE</button><button id="modeToggle" type="button" aria-label="Vybrat režim hry" aria-haspopup="dialog" aria-controls="modePicker" aria-expanded="false" disabled>7M HODY ▾</button><button id="difficultyToggle" type="button" aria-label="Obtížnost: střední" aria-haspopup="dialog" aria-controls="difficultyPicker" aria-expanded="false" disabled>STŘEDNÍ ▾</button><button id="turn" disabled>OTOČIT HRÁČE</button><button id="positionButton" type="button" hidden disabled>MÍSTO HODU</button><button id="fullscreenToggle" type="button" aria-pressed="false" title="Celá obrazovka" disabled>CELÁ OBRAZOVKA</button></div>
@@ -295,6 +312,15 @@ body[data-mode]:not([data-mode="keeper"]) #powerRow{justify-content:flex-end}
  <button class="modeCard" type="button" data-role="keeper" aria-pressed="false"><span class="modeCourt keeper" aria-hidden="true"><i class="modeDot"></i></span><span><strong>Brankář</strong><small>Chytej střely soupeře.</small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
  <button class="modeCard" type="button" data-role="free" aria-pressed="false"><span class="modeCourt free" aria-hidden="true"><i class="modeDot"></i></span><span><strong>Volná střelba</strong><small>Vyber si vlastní místo hodu.</small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
  </div><button id="modeCancel" type="button">ZPĚT DO HRY</button></dialog>
+<dialog id="jerseyPicker" aria-labelledby="jerseyTitle"><h2 id="jerseyTitle">Nastavení dresů</h2>
+ <form id="jerseyForm">
+  <div id="jerseyFields">
+   <section class="jerseyField"><h3><span class="jerseySwatch" aria-hidden="true"></span>Střelec</h3><label>Jméno na dresu<input id="shooterJerseyName" type="text" maxlength="24" required autocomplete="off"></label><label>Číslo<input id="shooterJerseyNumber" type="number" inputmode="numeric" min="1" max="99" step="1" required></label></section>
+   <section class="jerseyField"><h3><span class="jerseySwatch keeper" aria-hidden="true"></span>Brankář</h3><label>Jméno na dresu<input id="keeperJerseyName" type="text" maxlength="24" required autocomplete="off"></label><label>Číslo<input id="keeperJerseyNumber" type="number" inputmode="numeric" min="1" max="99" step="1" required></label></section>
+  </div>
+  <div id="jerseyButtons"><button id="jerseyCancel" type="button">ZPĚT</button><button id="jerseySave" type="submit">ULOŽIT DRESY</button></div>
+  <p id="jerseySaveNotice" role="status" hidden></p>
+ </form></dialog>
 <dialog id="difficultyPicker" aria-labelledby="difficultyTitle"><h2 id="difficultyTitle">Vyber obtížnost</h2><p id="difficultyNotice"></p><div id="difficultyCards">
   <button class="modeCard" type="button" data-level="easy" aria-pressed="false"><span class="difficultyGraphic easy" aria-hidden="true"><i></i><i></i><i></i></span><span><strong>Lehká</strong><small></small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
   <button class="modeCard" type="button" data-level="medium" aria-pressed="true"><span class="difficultyGraphic medium" aria-hidden="true"><i></i><i></i><i></i></span><span><strong>Střední</strong><small></small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
@@ -354,6 +380,7 @@ body[data-mode]:not([data-mode="keeper"]) #powerRow{justify-content:flex-end}
     <li><strong>OBTÍŽNOST</strong> (tlačítko LEHKÁ, STŘEDNÍ nebo TĚŽKÁ v horní liště) mění schopnosti soupeře v každém režimu samostatně. Zvol ji před začátkem nebo po dokončení série. Volba se ukládá.</li>
     <li><strong>CELÁ OBRAZOVKA</strong> rozšíří herní pohled; stejným tlačítkem se vrátíš zpět.</li>
     <li><strong>ZVUK</strong> zapíná nebo vypíná ozvučení.</li>
+    <li><strong>DRESY</strong> umožní nastavit jméno a číslo 1–99 střelce a brankáře. Změny se ihned zobrazí na dresech a uloží v tomto zařízení.</li>
     <li><strong>OTOČIT HRÁČE</strong> změní pohled u sedmimetrových hodů; pro hod musí hráč mířit k bráně.</li>
    </ul><div class="helpScore" aria-label="Výsledky střel"><span><b class="helpGoal">✓</b> Gól</span><span><b class="helpSave">■</b> Zákrok</span><span><b class="helpMiss">×</b> Mimo / tyč</span></div><p>V režimu brankáře se zeleně zvýrazňují úspěšné zákroky.</p></section>
   </div>
@@ -1095,6 +1122,17 @@ const seriesLength=5;let roundResults=[],resultShownAt=0,gesture=null,shotDestin
  const requestedRole=new URLSearchParams(location.search).get('mode');
  let gameRole=['shooter','keeper','free'].includes(requestedRole)?requestedRole:'shooter';
  const roleRounds={shooter:[],keeper:[],free:[]};
+ const defaultJerseys={shooter:{name:'HRANICE',number:2},keeper:{name:'CEMENT HRANICE',number:1}};
+ function cleanJerseyName(value){return Array.from(String(value??'').normalize('NFC').replace(/[\x00-\x1f\x7f]/g,' ').trim().replace(/\s+/g,' ').toLocaleUpperCase('cs')).slice(0,24).join('');}
+ function cleanJersey(value,role){
+   const fallback=defaultJerseys[role],name=cleanJerseyName(value?.name),number=Number(value?.number);
+   return {name:name||fallback.name,number:Number.isInteger(number)&&number>=1&&number<=99?number:fallback.number};
+ }
+ const jerseys={shooter:cleanJersey(null,'shooter'),keeper:cleanJersey(null,'keeper')};
+ try{const saved=JSON.parse(localStorage.getItem('handball-jerseys-v1')||'{}');
+   for(const role of Object.keys(jerseys))jerseys[role]=cleanJersey(saved?.[role],role);
+ }catch(e){}
+ const kitPrintRefresh=[];
  const difficultyNames={easy:'LEHKÁ',medium:'STŘEDNÍ',hard:'TĚŽKÁ'};
  const difficultyProfiles={
    easy:{delay:.155,sideDelay:.055,drive:.34,reach:.76,errorX:.34,errorY:.22,lowPower:30,highPower:44,spin:0,lob:0,miss:.17,weights:[1,3,1,2,6,2,1,3,1]},
@@ -1138,6 +1176,8 @@ const newSeriesButton=document.querySelector('#newSeries'),turnButton=document.q
  const difficultyToggle=document.querySelector('#difficultyToggle'),difficultyPicker=document.querySelector('#difficultyPicker'),difficultyCards=[...difficultyPicker.querySelectorAll('.modeCard')],difficultyNotice=document.querySelector('#difficultyNotice');
  const fullscreenToggle=document.querySelector('#fullscreenToggle'),fullscreenNotice=document.querySelector('#fullscreenNotice');
  const helpDialog=document.querySelector('#helpDialog'),helpToggle=document.querySelector('#helpToggle');
+ const jerseyToggle=document.querySelector('#jerseyToggle'),jerseyPicker=document.querySelector('#jerseyPicker'),jerseyForm=document.querySelector('#jerseyForm'),jerseySaveNotice=document.querySelector('#jerseySaveNotice');
+ const jerseyInputs={shooter:{name:document.querySelector('#shooterJerseyName'),number:document.querySelector('#shooterJerseyNumber')},keeper:{name:document.querySelector('#keeperJerseyName'),number:document.querySelector('#keeperJerseyNumber')}};
  const freeShotDock=document.querySelector('#freeShotDock'),jumpButton=document.querySelector('#jumpButton'),goalAimPad=document.querySelector('#goalAimPad'),aimNet=goalAimPad.querySelector('.aimNet');
  document.body.dataset.mode=gameRole;modeToggle.textContent=modeNames[gameRole]+' ▾';
 const roundDots=document.querySelector('#roundDots'),goalsVal=document.querySelector('#goalsVal'),savesVal=document.querySelector('#savesVal'),missesVal=document.querySelector('#missesVal'),powerFeedback=document.querySelector('#powerFeedback'),swipeTrace=document.querySelector('#swipeTrace');
@@ -1629,6 +1669,7 @@ function syncKeeperControls(){
   positionButton.hidden=gameRole!=='free';positionButton.disabled=!ready||!!activeShot||portraitMode!==0;
   modeToggle.disabled=!ready||!!activeShot||portraitMode!==0;
   helpToggle.disabled=!!activeShot;
+   jerseyToggle.disabled=!ready||!!activeShot;
   modeToggle.textContent=modeNames[gameRole]+' ▾';
   syncDifficultyPicker();
    modeCards.forEach(card=>{card.setAttribute('aria-pressed',String(card.dataset.role===gameRole));card.disabled=card.dataset.role==='keeper'&&!goalkeeper;});
@@ -1673,7 +1714,7 @@ function syncKeeperControls(){
   }
   framePenaltyCamera();
  }
- function canStartShot(){return portraitMode===0&&!helpDialog.open&&!shotPicker.open&&!difficultyPicker.open&&canThrow()&&!activeShot&&roundResults.length<seriesLength;}
+ function canStartShot(){return portraitMode===0&&!helpDialog.open&&!shotPicker.open&&!difficultyPicker.open&&!jerseyPicker.open&&canThrow()&&!activeShot&&roundResults.length<seriesLength;}
 function classifyAim(p){
  const x=Math.abs(p.x),y=p.y;
  if(x<=1.44-ballRadius&&y>=ballRadius&&y<=1.94-ballRadius)return 'goal';
@@ -1747,6 +1788,33 @@ function startSwipeShot(rawPoint,power,cpu=false,aimPad=false,cpuType="normal"){
  modePicker.addEventListener('close',()=>modeToggle.setAttribute('aria-expanded','false'));
  modeCancel.addEventListener('click',()=>modePicker.close());
  modeCards.forEach(card=>card.addEventListener('click',()=>switchGameMode(card.dataset.role)));
+ jerseyToggle.addEventListener('click',()=>{
+   if(jerseyToggle.disabled||jerseyPicker.open||modePicker.open||difficultyPicker.open||positionPicker.open||shotPicker.open||helpDialog.open)return;
+   gesture=null;hideTrace();orbit.pointers.clear();jerseySaveNotice.hidden=true;
+   for(const role of Object.keys(jerseys)){
+     jerseyInputs[role].name.setCustomValidity('');
+     jerseyInputs[role].name.value=jerseys[role].name;
+     jerseyInputs[role].number.value=String(jerseys[role].number);
+   }
+   jerseyPicker.showModal();jerseyToggle.setAttribute('aria-expanded','true');
+ });
+ jerseyPicker.addEventListener('close',()=>{jerseyToggle.setAttribute('aria-expanded','false');if(ready)syncKeeperControls();});
+ document.querySelector('#jerseyCancel').addEventListener('click',()=>jerseyPicker.close());
+ for(const fields of Object.values(jerseyInputs))fields.name.addEventListener('input',()=>fields.name.setCustomValidity(''));
+ jerseyForm.addEventListener('submit',event=>{
+   event.preventDefault();
+   if(!jerseyPicker.open||activeShot||!ready)return;
+   for(const fields of Object.values(jerseyInputs)){
+     fields.name.setCustomValidity(cleanJerseyName(fields.name.value)?'':'Zadej jméno na dres.');
+   }
+   if(!jerseyForm.reportValidity())return;
+   for(const role of Object.keys(jerseys))jerseys[role]=cleanJersey({name:jerseyInputs[role].name.value,number:jerseyInputs[role].number.value},role);
+   // Přebarví se původní textury. Kostry, animace i stav série zůstávají stejné.
+   for(const repaint of kitPrintRefresh)repaint();
+   try{localStorage.setItem('handball-jerseys-v1',JSON.stringify(jerseys));}
+   catch(e){jerseySaveNotice.textContent='Dresy byly upraveny, ale zařízení neumožnilo trvalé uložení.';jerseySaveNotice.hidden=false;return;}
+   jerseyPicker.close();
+ });
  function difficultyAvailable(){return roundResults.length===0||roundResults.length>=seriesLength;}
  function syncDifficultyPicker(){
    const selected=roleDifficulty[gameRole],available=difficultyAvailable();
@@ -1873,7 +1941,7 @@ function hideTrace(){swipeTrace.hidden=true;swipeTrace.style.display='none';}
    if(orbit.enabled){orbit.yaw=.55;orbit.pitch=.20;orbit.radius=4.8;}
    if(activeShot){syncKeeperControls();framePenaltyCamera();}else refreshShotControl();
  });
- function orbitTouchAllowed(){return orbit.enabled&&gameRole!=='keeper'&&!portraitMode&&!helpDialog.open&&!modePicker.open&&!positionPicker.open&&!shotPicker.open&&!difficultyPicker.open;}
+ function orbitTouchAllowed(){return orbit.enabled&&gameRole!=='keeper'&&!portraitMode&&!helpDialog.open&&!modePicker.open&&!positionPicker.open&&!shotPicker.open&&!difficultyPicker.open&&!jerseyPicker.open;}
  function orbitPinchDistance(){
    const [a,b]=orbit.pointers.values();return a&&b?Math.hypot(a.x-b.x,a.y-b.y):0;
  }
@@ -1963,7 +2031,7 @@ renderer.domElement.addEventListener('lostpointercapture',event=>{
 });
 // Klávesnice: šipky / diagonály na numerické klávesnici, Enter spouští střelu.
  document.addEventListener('keydown',event=>{
-  if(gameRole!=='keeper'||helpDialog.open||modePicker.open||positionPicker.open||shotPicker.open||difficultyPicker.open||portraitMode||event.repeat||/^(INPUT|A|TEXTAREA)$/.test(event.target?.tagName||''))return;
+  if(gameRole!=='keeper'||helpDialog.open||modePicker.open||positionPicker.open||shotPicker.open||difficultyPicker.open||jerseyPicker.open||portraitMode||event.repeat||/^(INPUT|A|TEXTAREA)$/.test(event.target?.tagName||''))return;
   const key=event.key;
   if(key==='Enter'||key===' '){if(!activeShot&&event.target?.tagName!=='BUTTON'){event.preventDefault();startCpuShot();}return;}
   const dirs={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1],'7':[-1,1],'8':[0,1],'9':[1,1],'4':[-1,0],'5':[0,0],'6':[1,0],'1':[-1,-1],'2':[0,-1],'3':[1,-1]};
@@ -1974,6 +2042,7 @@ renderer.domElement.addEventListener('lostpointercapture',event=>{
 // Autorská sada dresů vychází z klubových barev; potisk je skutečně
 // svázán s původní sítí a deformuje se spolu s pohyby kostry.
 function keeperPrint(back,keeper){
+  const role=keeper?'keeper':'shooter';let crestImage=null;
  const c=document.createElement('canvas');c.width=512;c.height=768;const g=c.getContext('2d');
  const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
  function draw(crest){
@@ -1993,13 +2062,13 @@ function keeperPrint(back,keeper){
    g.textAlign='center';g.textBaseline='middle';
    g.fillStyle=dark;
    if(back){
-     g.font='800 28px Arial';g.fillText('CEMENT HRANICE',256,132,320);
-     g.font='900 260px Arial';g.fillText(keeper?'1':'7',256,371,300);
+     g.font='800 45px Arial';g.fillText(jerseys[role].name,256,132,340);
+     g.font='900 260px Arial';g.fillText(String(jerseys[role].number),256,371,300);
      g.fillStyle=accent;g.font='800 22px Arial';g.fillText('TJ CEMENT',256,615,240);
    }else{
      g.font='800 27px Arial';g.fillText('TJ CEMENT',256,210,310);
      g.font='800 22px Arial';g.fillText('HRANICE',256,242,300);
-     g.font='900 134px Arial';g.fillText(keeper?'1':'7',256,398,220);
+     g.font='900 134px Arial';g.fillText(String(jerseys[role].number),256,398,220);
      if(crest){const w=57,h=w*crest.height/crest.width;g.drawImage(crest,314,94,w,h);}
      else {g.fillStyle=accent;g.beginPath();g.arc(341,120,23,0,Math.PI*2);g.fill();g.fillStyle='#fff';g.font='bold 14px Arial';g.fillText('TJ',341,120);}
    }
@@ -2008,8 +2077,8 @@ function keeperPrint(back,keeper){
    for(let y=0;y<768;y+=4)for(let x=(y%8)/2;x<512;x+=4)g.fillRect(x,y,1,1);
    tex.needsUpdate=true;
  }
- draw(null);
- if(!back){const crest=new Image();crest.onload=()=>draw(crest);crest.src='/Cement-Hranice-Live/znak-tj-cement-hranice-1.png?v=3';}
+ draw(null);kitPrintRefresh.push(()=>draw(crestImage));
+ if(!back){const crest=new Image();crest.onload=()=>{crestImage=crest;draw(crestImage);};crest.src='/Cement-Hranice-Live/znak-tj-cement-hranice-1.png?v=3';}
  return tex;
 }
 // Grafické detaily vyříznuté a očištěné výhradně z fotografií dodaných
@@ -2030,7 +2099,9 @@ function loadPrintAssets(keys,draw){
 function jerseyPrint(back,keeper){
  if(keeper)return keeperPrint(back,true);
  const {g,tex}=makePrintCanvas(512,768,1.5);
+ let currentAssets={};
  function draw(assets){
+   currentAssets=assets;
    const blue='#0753b7',navy='#06449f',white='#f6f7f8';
    g.clearRect(0,0,512,768);
    g.fillStyle=white;g.fillRect(0,0,512,768);
@@ -2064,11 +2135,11 @@ function jerseyPrint(back,keeper){
      g.fillStyle='#16171b';g.fillText(value,x,y,limit);
    }
    if(back){
-     outline('2',257,251,282,260,8);
+     outline(String(jerseys.shooter.number),257,251,282,260,8);
      // Klubové označení namísto příjmení z osobního dresu.
-     outline('HRANICE',257,469,69,355,6);
+     outline(jerseys.shooter.name,257,469,69,355,6);
    }else{
-     outline('2',350,94,58,66,3);
+     outline(String(jerseys.shooter.number),350,94,58,66,3);
      if(assets.chest)g.drawImage(assets.chest,104,75,60,67);
      if(assets.region)g.drawImage(assets.region,104,348,318,114);
      else{g.fillStyle='#fff';g.fillRect(154,382,259,34);g.fillStyle='#164c86';g.font='bold 24px Arial';g.textAlign='center';g.fillText('Olomoucký kraj',283,399,250);}
@@ -2081,7 +2152,7 @@ function jerseyPrint(back,keeper){
    for(let y=0;y<768;y+=4)for(let x=(y%8)/2;x<512;x+=4)g.fillRect(x,y,1,1);
    tex.needsUpdate=true;
  }
- draw({});
+ draw({});kitPrintRefresh.push(()=>draw(currentAssets));
  loadPrintAssets(back?['cement']:['chest','region','cement'],draw);
  return tex;
 }
