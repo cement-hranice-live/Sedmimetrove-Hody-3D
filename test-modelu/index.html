@@ -182,6 +182,36 @@ body[data-mode]:not([data-mode="keeper"]) #powerRow{justify-content:flex-end}
 #jumpButton{padding:10px 6px;min-height:43px}
 #jumpButton[aria-pressed="true"]{background:linear-gradient(135deg,#237ab2,#46a9e3);border-color:#bdeeff;box-shadow:0 0 12px #57b2f36b}
 @media (orientation:landscape) and (max-height:520px){#powerSetting{width:150px;padding:6px 9px 3px}#freeShotDock{width:135px;gap:5px}#goalAimPad{padding:5px 6px 4px}#goalAimPad .aimNet{aspect-ratio:3/1.45}#jumpButton{min-height:34px;padding:6px;font-size:10px}}
+/* Návod: stejný vizuální styl jako herní nabídka, čitelný i na mobilu. */
+#helpToggle{flex:0 0 auto;min-width:56px;padding:5px 8px;border:1px solid #6f9ab6;border-radius:7px;background:#1a3e59;color:#e5f6ff;font-size:10px;font-weight:850;white-space:nowrap;pointer-events:auto}
+#helpDialog{width:min(720px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding:0;overflow:hidden;border:1px solid #6b9cbb;border-radius:17px;background:linear-gradient(155deg,#102d48,#091c2e 80%);color:#eaf7ff;box-shadow:0 16px 55px #04111dcc}
+#helpDialog[open]{display:flex;flex-direction:column}
+#helpDialog::backdrop{background:rgba(4,16,29,.78);backdrop-filter:blur(3px)}
+.helpHeader{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 15px 11px;border-bottom:1px solid #436582;flex:0 0 auto}
+.helpHeader h2{margin:0;font-size:19px;line-height:1.2}
+#helpClose{flex:0 0 auto;border-color:#759ab7;border-radius:8px;font-size:11px;padding:9px 10px;background:#254765}
+#helpScroll{padding:12px 14px 15px;overflow:auto;min-height:0;overscroll-behavior:contain;touch-action:pan-y}
+.helpIntro{color:#b9daef;font-size:13px;margin:0 0 12px;line-height:1.45}
+.helpGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.helpCard{padding:11px 12px;border:1px solid #456b86;border-radius:11px;background:linear-gradient(150deg,#1a3b56,#10273c)}
+.helpCard h3{margin:0 0 7px;font-size:14px;letter-spacing:.1px;color:#d9f1ff}
+.helpCard p,.helpCard li{font-size:12px;line-height:1.5;color:#d4e5f1}
+.helpCard p{margin:6px 0}
+.helpCard ol,.helpCard ul{margin:0;padding-left:18px}
+.helpCard li+li{margin-top:5px}
+.helpCard strong{color:#fff;font-weight:850}
+.helpWide{grid-column:1 / -1}
+.helpAimRow{display:flex;align-items:center;gap:12px;margin:7px 0 0}
+.helpAimExample{position:relative;flex:0 0 80px;height:53px;border:4px solid #e0eefb;border-radius:4px;background:repeating-linear-gradient(90deg,transparent 0 9px,#c3e0ef55 9px 10px),repeating-linear-gradient(0deg,#244b71 0 9px,#c3e0ef55 9px 10px)}
+.helpAimExample::before{content:"";position:absolute;inset:-4px -4px 0;border:4px solid transparent;border-image:repeating-linear-gradient(90deg,#2c85c7 0 12px,#e6eff9 12px 24px) 4}
+.helpAimExample::after{content:"";position:absolute;left:8px;top:7px;width:10px;height:10px;border-radius:50%;background:#ffcf74;box-shadow:0 0 0 3px #ffd47944}
+.helpScore{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 0;font-size:11px;color:#d6e8f4;align-items:center}
+.helpScore span{display:flex;gap:5px;align-items:center}
+.helpScore b{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;font-size:13px;color:white}
+.helpScore .helpGoal{background:#1b9d65}.helpScore .helpSave{background:#d69030;color:#17233a}.helpScore .helpMiss{background:#a84648}
+#helpDone{display:block;width:100%;margin-top:13px;padding:11px;border:0;border-radius:10px;background:linear-gradient(135deg,#2377c2,#45b0f2);color:white;font-size:12px;font-weight:850}
+@media(max-width:500px){.helpGrid{grid-template-columns:1fr}.helpCard{padding:10px 11px}.helpHeader h2{font-size:17px}.helpCard p,.helpCard li{font-size:13px}.helpWide{grid-column:auto}}
+@media(orientation:landscape) and (max-height:520px){#helpDialog{width:min(820px,calc(100% - 24px))}.helpHeader{padding:8px 12px}.helpHeader h2{font-size:16px}#helpScroll{padding:8px 11px}.helpGrid{gap:7px}.helpCard{padding:9px 10px}#helpToggle{min-width:49px;padding:5px 6px;font-size:9px}}
 </style>
 </head>
 <body>
@@ -197,7 +227,7 @@ body[data-mode]:not([data-mode="keeper"]) #powerRow{justify-content:flex-end}
 </section>
 <section id="panel">
   <div id="status" role="status" aria-live="polite">Načítám 3D postavy…</div>
-  <div id="powerRow"><div id="powerFeedback" hidden>Švihni ve směru zákroku</div><button id="soundToggle" type="button" aria-pressed="true" aria-label="Zapnout nebo vypnout zvuk">ZVUK ZAP.</button><a id="soundCredits" href="audio/credits.txt" target="_blank" rel="noopener" title="Zdroje zvuků" aria-label="Zdroje zvukových nahrávek">ⓘ</a></div>
+  <div id="powerRow"><div id="powerFeedback" hidden>Švihni ve směru zákroku</div><button id="soundToggle" type="button" aria-pressed="true" aria-label="Zapnout nebo vypnout zvuk">ZVUK ZAP.</button><a id="soundCredits" href="audio/credits.txt" target="_blank" rel="noopener" title="Zdroje zvuků" aria-label="Zdroje zvukových nahrávek">ⓘ</a><button id="helpToggle" type="button" aria-haspopup="dialog" aria-controls="helpDialog" aria-expanded="false">? NÁVOD</button></div>
   <div id="error"></div>
   <details id="diagnostics"><summary>Technická diagnostika (rozbalit)</summary><div id="diagnostic"></div></details>
   <div class="actions"><button id="newSeries" class="primary" disabled>NOVÁ SÉRIE</button><button id="modeToggle" type="button" aria-label="Vybrat režim hry" aria-haspopup="dialog" aria-controls="modePicker" aria-expanded="false" disabled>7M HODY ▾</button><button id="turn" disabled>OTOČIT HRÁČE</button><button id="positionButton" type="button" hidden disabled>MÍSTO HODU</button><button id="fullscreenToggle" type="button" aria-pressed="false" title="Celá obrazovka" disabled>CELÁ OBRAZOVKA</button></div>
@@ -216,6 +246,52 @@ body[data-mode]:not([data-mode="keeper"]) #powerRow{justify-content:flex-end}
  <button class="modeCard" type="button" data-role="free" aria-pressed="false"><span class="modeCourt free" aria-hidden="true"><i class="modeDot"></i></span><span><strong>Volná střelba</strong><small>Vyber si vlastní místo hodu.</small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
  </div><button id="modeCancel" type="button">ZPĚT DO HRY</button></dialog>
 <dialog id="positionPicker" aria-labelledby="positionTitle"><form method="dialog"><div><h2 id="positionTitle">Umístění hráče</h2><p id="positionHelp" role="status" aria-live="polite">Klepni do šedého hracího pole.</p><div id="positionLegend"><span><i class="allowed"></i> Hrací pole</span><span><i class="forbidden"></i> Zakázaný prostor</span><span><i class="selected"></i> Hráč</span></div></div><canvas id="positionCourt" width="360" height="700" aria-label="Plánek házenkářského hřiště"></canvas><button id="cancelPosition" value="cancel">ZPĚT DO HRY</button></form></dialog>
+<dialog id="helpDialog" aria-labelledby="helpTitle">
+ <div class="helpHeader"><h2 id="helpTitle">Jak hrát házenou 3D</h2><button id="helpClose" type="button" aria-label="Zavřít návod">✕ ZAVŘÍT</button></div>
+ <div id="helpScroll">
+  <p class="helpIntro">Vyber herní režim v horní liště. V každém režimu tě čeká série pěti pokusů.</p>
+  <div class="helpGrid">
+   <section class="helpCard"><h3>7m hody</h3><ol>
+    <li>Vlevo dole nastav <strong>SÍLU HODU (30–100 %)</strong>.</li>
+    <li>Polož prst na míč nebo před střelce a švihni směrem k vybranému místu skutečné brány.</li>
+    <li>Švih určí cíl, posuvník sílu. Zkus překonat brankáře.</li>
+   </ol></section>
+   <section class="helpCard"><h3>Brankář</h3><ol>
+    <li>Stiskni <strong>STŘELA</strong> vpravo dole. Soupeř vystřelí.</li>
+    <li>Švihni ve směru, kterým chceš zasáhnout: doleva, doprava, nahoru, dolů nebo šikmo.</li>
+    <li>Klepni na hrací plochu pro zákrok uprostřed. Správný směr i načasování rozhodují.</li>
+   </ol></section>
+   <section class="helpCard helpWide"><h3>Volná střelba</h3><ol>
+    <li>Stiskni <strong>MÍSTO HODU</strong> a vyber šedé místo na plánku. Modrá brankoviště a prostor mimo čáry jsou zakázané.</li>
+    <li>Nastav sílu vlevo dole a švihni prstem od míče směrem k bráně.</li>
+    <li>Z ostrých úhlů použij také malou bránu vpravo dole.</li>
+   </ol><div class="helpAimRow"><span class="helpAimExample" aria-hidden="true"></span><p><strong>Klepnutí do malé brány rovnou vystřelí.</strong> Vyber roh, střed nebo nízkou střelu. Zásah není zaručený, brankář a konstrukce zůstávají ve hře.</p></div></section>
+   <section class="helpCard"><h3>Hod z výskoku</h3><ol>
+    <li>Ve volné střelbě stiskni <strong>↑ VÝSKOK</strong>. Tlačítko se zvýrazní.</li>
+    <li>Zamiř švihem nebo klepni do malé brány.</li>
+    <li>Hráč se odrazí, vystřelí ve vzduchu a dopadne v povoleném prostoru. Výskok se po tomto hodu vypne.</li>
+   </ol></section>
+   <section class="helpCard"><h3>Ovládání a výsledky</h3><ul>
+    <li><strong>NOVÁ SÉRIE</strong> vynuluje aktuální sérii.</li>
+    <li><strong>CELÁ OBRAZOVKA</strong> rozšíří herní pohled; stejným tlačítkem se vrátíš zpět.</li>
+    <li><strong>ZVUK</strong> zapíná nebo vypíná ozvučení.</li>
+    <li><strong>OTOČIT HRÁČE</strong> změní pohled u sedmimetrových hodů; pro hod musí hráč mířit k bráně.</li>
+   </ul><div class="helpScore" aria-label="Výsledky střel"><span><b class="helpGoal">✓</b> Gól</span><span><b class="helpSave">■</b> Zákrok</span><span><b class="helpMiss">×</b> Mimo / tyč</span></div><p>V režimu brankáře se zeleně zvýrazňují úspěšné zákroky.</p></section>
+  </div>
+  <button id="helpDone" type="button">ZPĚT DO HRY</button>
+ </div>
+</dialog>
+<script>
+(function(){
+ const guide=document.getElementById('helpDialog'),toggle=document.getElementById('helpToggle'),scroll=document.getElementById('helpScroll');
+ function openGuide(){if(toggle.disabled||guide.open)return;guide.showModal();scroll.scrollTop=0;toggle.setAttribute('aria-expanded','true');}
+ function closeGuide(){if(guide.open)guide.close();}
+ toggle.addEventListener('click',openGuide);
+ document.getElementById('helpClose').addEventListener('click',closeGuide);
+ document.getElementById('helpDone').addEventListener('click',closeGuide);
+ guide.addEventListener('close',()=>toggle.setAttribute('aria-expanded','false'));
+})();
+</script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
@@ -776,10 +852,15 @@ const newSeriesButton=document.querySelector('#newSeries'),turnButton=document.q
  const modeNames={shooter:'7M HODY',keeper:'BRANKÁŘ',free:'VOLNÁ STŘELBA'};
  const powerSetting=document.querySelector('#powerSetting'),powerRange=document.querySelector('#powerRange'),powerValue=document.querySelector('#powerValue');
  const fullscreenToggle=document.querySelector('#fullscreenToggle'),fullscreenNotice=document.querySelector('#fullscreenNotice');
+ const helpDialog=document.querySelector('#helpDialog'),helpToggle=document.querySelector('#helpToggle');
  const freeShotDock=document.querySelector('#freeShotDock'),jumpButton=document.querySelector('#jumpButton'),goalAimPad=document.querySelector('#goalAimPad'),aimNet=goalAimPad.querySelector('.aimNet');
  document.body.dataset.mode=gameRole;modeToggle.textContent=modeNames[gameRole]+' ▾';
 const roundDots=document.querySelector('#roundDots'),goalsVal=document.querySelector('#goalsVal'),savesVal=document.querySelector('#savesVal'),missesVal=document.querySelector('#missesVal'),powerFeedback=document.querySelector('#powerFeedback'),swipeTrace=document.querySelector('#swipeTrace');
 renderRound();
+let resumePositionPicker=false;
+helpDialog.addEventListener('close',()=>{
+ if(ready){syncKeeperControls();if(resumePositionPicker){resumePositionPicker=false;openPositionPicker();}}
+});
 try{
  status.textContent='Načítám hráče z našeho webu…';
  const body=await loader.loadAsync('../assets/man-athletic.glb');
@@ -1202,6 +1283,7 @@ function drawPositionCourt(){
 }
 function openPositionPicker(){
  if(gameRole!=='free'||activeShot||!ready||portraitMode)return;
+ if(helpDialog.open){resumePositionPicker=true;return;}
  gesture=null;hideTrace();setPositionHelp();drawPositionCourt();if(!positionPicker.open)positionPicker.showModal();
 }
 function selectFreePosition(x,z){
@@ -1261,6 +1343,7 @@ function syncKeeperControls(){
   document.body.dataset.mode=gameRole;keeperShotDock.hidden=!manual||portraitMode!==0;turnButton.hidden=manual||gameRole==='free';
   positionButton.hidden=gameRole!=='free';positionButton.disabled=!ready||!!activeShot||portraitMode!==0;
   modeToggle.disabled=!ready||!!activeShot||portraitMode!==0;
+  helpToggle.disabled=!!activeShot;
   modeToggle.textContent=modeNames[gameRole]+' ▾';
   modeCards.forEach(card=>{card.setAttribute('aria-pressed',String(card.dataset.role===gameRole));card.disabled=card.dataset.role==='keeper'&&!goalkeeper;});
   powerSetting.hidden=manual;powerFeedback.hidden=!manual;
@@ -1295,7 +1378,7 @@ function syncKeeperControls(){
   }
   framePenaltyCamera();
  }
- function canStartShot(){return portraitMode===0&&canThrow()&&!activeShot&&roundResults.length<seriesLength;}
+ function canStartShot(){return portraitMode===0&&!helpDialog.open&&canThrow()&&!activeShot&&roundResults.length<seriesLength;}
 function classifyAim(p){
  const x=Math.abs(p.x),y=p.y;
  if(x<=1.44-ballRadius&&y>=ballRadius&&y<=1.94-ballRadius)return 'goal';
@@ -1440,7 +1523,7 @@ function trace(g,x,y){
 function hideTrace(){swipeTrace.hidden=true;swipeTrace.style.display='none';}
 renderer.domElement.addEventListener('pointerdown',event=>{
  if(gameRole==='keeper'){
-    if(!activeShot||manualSave||shotOutcome||portraitMode||!event.isPrimary||event.button!==0)return;
+    if(helpDialog.open||!activeShot||manualSave||shotOutcome||portraitMode||!event.isPrimary||event.button!==0)return;
     const rect=renderer.domElement.getBoundingClientRect();
     gesture={id:event.pointerId,x:event.clientX,y:event.clientY,time:performance.now(),height:rect.height,scale:Math.min(rect.width,rect.height),keeper:true};
     renderer.domElement.setPointerCapture(event.pointerId);event.preventDefault();return;
@@ -1493,7 +1576,7 @@ renderer.domElement.addEventListener('lostpointercapture',event=>{
 });
 // Klávesnice: šipky / diagonály na numerické klávesnici, Enter spouští střelu.
  document.addEventListener('keydown',event=>{
-  if(gameRole!=='keeper'||modePicker.open||positionPicker.open||portraitMode||event.repeat||/^(INPUT|A|TEXTAREA)$/.test(event.target?.tagName||''))return;
+  if(gameRole!=='keeper'||helpDialog.open||modePicker.open||positionPicker.open||portraitMode||event.repeat||/^(INPUT|A|TEXTAREA)$/.test(event.target?.tagName||''))return;
   const key=event.key;
   if(key==='Enter'||key===' '){if(!activeShot&&event.target?.tagName!=='BUTTON'){event.preventDefault();startCpuShot();}return;}
   const dirs={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1],'7':[-1,1],'8':[0,1],'9':[1,1],'4':[-1,0],'5':[0,0],'6':[1,0],'1':[-1,-1],'2':[0,-1],'3':[1,-1]};
