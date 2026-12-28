@@ -69,6 +69,10 @@ button:disabled{opacity:.45}
  #panel{padding:6px 10px}#status{font-size:11px;margin:0 0 3px}#powerFeedback{font-size:10px;margin:0 0 3px;min-height:12px}
  .actions button{padding:7px 8px}
 }
+#status[data-result]{font-size:clamp(16px,4.4vw,25px);text-align:center;line-height:1.15;font-weight:900;letter-spacing:.04em}
+#status[data-result="goal"]{color:#7df0ab}
+#status[data-result="save"],#status[data-result="caught"]{color:#ffdc91}
+#status[data-result="miss"],#status[data-result="post"]{color:#ffaaaa}
 </style>
 </head>
 <body>
@@ -105,7 +109,7 @@ scene.add(new THREE.HemisphereLight(0xebf5ff,0x64615a,1.9));
 const key=new THREE.DirectionalLight(0xffefd9,2.7);key.position.set(-5,9,1);
 key.castShadow=true;key.shadow.mapSize.set(1024,1024);key.shadow.camera.left=-10;key.shadow.camera.right=10;
 key.shadow.camera.top=10;key.shadow.camera.bottom=-10;key.shadow.camera.near=.5;key.shadow.camera.far=30;
-key.shadow.normalBias=.025;key.shadow.bias=-.0002;key.target.position.set(0,0,-2.8);
+key.shadow.normalBias=.006;key.shadow.bias=-.0002;key.target.position.set(0,0,-2.8);
 scene.add(key,key.target);
 const fill=new THREE.DirectionalLight(0xcbe5ff,1.1);fill.position.set(5,6,-5);scene.add(fill);
 // Matný sportovní PVC povrch s jemnou strukturou místo parket.
@@ -124,12 +128,12 @@ function makeSportSurfaceTexture(){
  tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return tex;
 }
 const floor=new THREE.Mesh(new THREE.PlaneGeometry(30,30),new THREE.MeshStandardMaterial({map:makeSportSurfaceTexture(),color:0xffffff,roughness:.80,metalness:0}));
-floor.rotation.x=-Math.PI/2;floor.position.y=-.035;floor.receiveShadow=true;scene.add(floor);
+floor.rotation.x=-Math.PI/2;floor.position.y=0;floor.receiveShadow=true;scene.add(floor);
 // Čáry mají skutečnou šířku, nikoli jednobodový barevný grid.
 const courtWhite=new THREE.MeshStandardMaterial({color:0xf4f3e7,roughness:.58,side:THREE.DoubleSide});
 const courtBlue=new THREE.MeshStandardMaterial({color:0xc2d6e0,roughness:.65,side:THREE.DoubleSide});
 function paintedLine(points,width,material,dashed=false){
- const v=[],Y=-.031;let distance=0;
+ const v=[],Y=.0015;let distance=0;
  for(let i=1;i<points.length;i++){
    const a=points[i-1],b=points[i],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);
    if(l<1e-8)continue;
@@ -195,7 +199,8 @@ for(let i=0;i<=8;i++){
  line([-1.5,2,z],[1.5,2,z]);
 }
 const netGeo=new THREE.BufferGeometry();netGeo.setAttribute('position',new THREE.Float32BufferAttribute(netLines,3));
-const net=new THREE.LineSegments(netGeo,new THREE.LineBasicMaterial({color:0xe9eff0,transparent:true,opacity:.76,depthWrite:false}));scene.add(net);
+const net=new THREE.LineSegments(netGeo,new THREE.LineBasicMaterial({color:0xe9eff0,transparent:true,opacity:.87,depthWrite:false}));scene.add(net);
+ const netRest=netGeo.attributes.position.array.slice();
 const matWall=new THREE.MeshStandardMaterial({color:0xd9e1e3,roughness:.94});
 const matBack=new THREE.MeshStandardMaterial({color:0x1e4162,roughness:.90});
 const matBase=new THREE.MeshStandardMaterial({color:0x324d62,roughness:.83});
@@ -223,41 +228,6 @@ for(const x of [-5.5,5.5]){
  hallBox(3.0,.085,.36,x,.47,-8.70,matBench,true);
  for(const dx of [-1.22,1.22])hallBox(.065,.46,.30,x+dx,.23,-8.70,matMetal,true);
 }
-// Klubové pozadí s existujícím originálním znakem z klubového webu.
-// Nízká klubová cedule přímo nad břevnem, místo velkého panelu
-// na zadní stěně. Logo a slogan zůstávají mimo prostor brány.
-function cementBackdrop(){
- const c=document.createElement('canvas');c.width=1024;c.height=160;
- const g=c.getContext('2d');
- const texture=new THREE.CanvasTexture(c);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
- function draw(logo){
-   const grad=g.createLinearGradient(0,0,1024,160);grad.addColorStop(0,'#133b64');grad.addColorStop(1,'#0a2644');
-   g.fillStyle=grad;g.fillRect(0,0,1024,160);
-   g.fillStyle='#459cde';g.fillRect(0,0,1024,4);
-   g.fillStyle='#f2f6f7';g.beginPath();g.arc(104,80,61,0,Math.PI*2);g.fill();
-   if(logo){
-     const fit=Math.min(110/logo.width,110/logo.height),w=logo.width*fit,h=logo.height*fit;
-     g.drawImage(logo,104-w/2,80-h/2,w,h);
-   }else{
-     g.textAlign='center';g.fillStyle='#17436d';g.font='800 16px system-ui';g.fillText('TJ CEMENT',104,77);
-     g.font='800 13px system-ui';g.fillText('HRANICE',104,94);
-   }
-   g.textBaseline='middle';g.textAlign='left';
-   g.font='600 62px system-ui';g.fillStyle='#ffffff';
-   const first='spojuje nás ';g.fillText(first,192,82);
-   const shift=g.measureText(first).width;
-   g.font='850 74px system-ui';g.fillStyle='#91d4ff';g.fillText('Cement',192+shift,82);
-   texture.needsUpdate=true;
- }
- draw(null);
- const logo=new Image();logo.onload=()=>draw(logo);
- logo.src='/Cement-Hranice-Live/znak-tj-cement-hranice-1.png?v=3';
- hallBox(3.12,.48,.07,0,2.31,-6.34,matMetal);
- for(const x of [-1.25,1.25])hallBox(.055,.025,.055,x,2.065,-6.24,matMetal);
- const banner=new THREE.Mesh(new THREE.PlaneGeometry(3.12,.48),new THREE.MeshBasicMaterial({map:texture,toneMapped:false}));
- banner.position.set(0,2.31,-6.299);scene.add(banner);
-}
-cementBackdrop();
 // Nenápadná zadní konstrukce, která drží síť v prostoru.
 for(const x of [-1.5,1.5]){
  hallBox(.045,2,.045,x,1,backZ,matMetal);
@@ -265,13 +235,53 @@ for(const x of [-1.5,1.5]){
  hallBox(.045,.045,1.06,x,.025,-6.73,matMetal);
 }
 hallBox(3,.045,.045,0,2,backZ,matMetal);
-let mixer=null,model=null,shotAction=null,ready=false,turned=false;
+const contactCanvas=document.createElement('canvas');contactCanvas.width=contactCanvas.height=64;
+ const cg=contactCanvas.getContext('2d'),gradient=cg.createRadialGradient(32,32,1,32,32,31);
+ gradient.addColorStop(0,'rgba(9,24,35,.76)');gradient.addColorStop(.45,'rgba(9,24,35,.48)');gradient.addColorStop(1,'rgba(9,24,35,0)');
+ cg.fillStyle=gradient;cg.fillRect(0,0,64,64);
+ const contactTexture=new THREE.CanvasTexture(contactCanvas);
+ function makeContactShadow(){
+   const mesh=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:contactTexture,transparent:true,depthWrite:false,opacity:.75,toneMapped:false}));
+   mesh.rotation.x=-Math.PI/2;mesh.position.y=.003;scene.add(mesh);return mesh;
+ }
+ function makeGrounding(rig,joints){
+   const feet=[joints.RightFoot,joints.LeftFoot].filter(Boolean);
+   rig.updateMatrixWorld(true);
+   const v=new THREE.Vector3(),lowest=[],cells=new Map();let minY=Infinity;
+   rig.traverse(mesh=>{
+     if(!mesh.isMesh||!mesh.geometry?.attributes.position)return;
+     for(let i=0;i<mesh.geometry.attributes.position.count;i++){
+       mesh.getVertexPosition(i,v).applyMatrix4(mesh.matrixWorld);
+       minY=Math.min(minY,v.y);
+       if(v.y<minY+.13)lowest.push({mesh,i,x:v.x,y:v.y,z:v.z});
+     }
+   });
+   for(const p of lowest){
+     if(p.y>minY+.11)continue;
+     const key=Math.floor(p.x/.018)+','+Math.floor(p.z/.018)+','+Math.floor(p.y/.025);
+     if(!cells.has(key)||cells.get(key).y>p.y)cells.set(key,p);
+   }
+   const samples=[...cells.values()],shadows=feet.map(()=>makeContactShadow());
+   return ()=>{
+     rig.updateMatrixWorld(true);let bottom=Infinity;
+     for(const p of samples){p.mesh.getVertexPosition(p.i,v).applyMatrix4(p.mesh.matrixWorld);bottom=Math.min(bottom,v.y);}
+     if(Number.isFinite(bottom)){rig.position.y+=.001-bottom;rig.updateMatrixWorld(true);}
+     feet.forEach((foot,i)=>{
+       foot.getWorldPosition(v);const shadow=shadows[i],height=Math.max(0,v.y-.07);
+       shadow.position.set(v.x,.003,v.z);
+       shadow.scale.set(.32+height*.18,.42+height*.18,1);
+       shadow.material.opacity=.72/(1+height*7);
+     });
+   };
+ }
+ let mixer=null,model=null,shotAction=null,ready=false,turned=false;
 let activeShot=null,ball=null,ballHand=null,ballAnchor=null,ballStart=null,ballTarget=null,applyReadyPose=null;
 const ballRadius=.087,releaseTime=.93;
 let shotPower=70,shotSpeed=20,flightDuration=.36,releaseSceneTime=null;
-let gripJoints=[],playerFacingLocal=null;
+let gripJoints=[],playerFacingLocal=null,groundShooter=null,ballShadow=null;
+ let freeMotion=null,netImpact=null;
 let goalkeeper=null,keeperTime=0,keeperTick=0;
-const aimPoint=new THREE.Vector3(0,1.25,-6.12);
+const aimPoint=new THREE.Vector3(0,1.25,-6.2);
 const seriesLength=5;let roundResults=[],resultShownAt=0,gesture=null,shotDestination='goal';
 let shotAim=null,shotOutcome=null,flightSegment=null,goalPending=false,savedAt=0,savedSceneTime=0,savedPoint=null,savedVelocity=null;
 const loader=new GLTFLoader();
@@ -308,6 +318,7 @@ try{
  // Kamera je automaticky vystředěná na celý model.
  mixer=new THREE.AnimationMixer(model);ready=true;
  const bones={};model.traverse(o=>{if(o.isBone)bones[o.name]=o;});
+  groundShooter=makeGrounding(model,bones);groundShooter();
  diagnostic.textContent+=' · názvy kostí: '+Object.keys(bones).join(', ');
  // Převod klíčových úhlů jednotlivých kloubů na quaternion animaci Three.js.
  // Chybějící kost se přeskočí, aby model zůstal kompatibilní s různými kostrami.
@@ -560,7 +571,7 @@ try{
  const gripCenter=palmCenter.addScaledVector(palmNormal,ballRadius*.99);
  ballAnchor=ballHand.worldToLocal(gripCenter.clone());
  gripJoints=buildFingerGrip(ballHand,gripCenter,palmNormal,along);
- ball=createHandball();scene.add(ball);updateBall();
+ ball=createHandball();scene.add(ball);ballShadow=makeContactShadow();updateBall();
 
  if(!tracks.length)throw new Error('Na kostře nebyly nalezeny potřebné kosti pro základní hod.');
  shotAction=new THREE.AnimationClip('Zakladni_hazenkarsky_hod',1.82,tracks);
@@ -573,13 +584,15 @@ function canThrow(){
  if(!ready||!model||!shotAction||!playerFacingLocal)return false;
  const forward=playerFacingLocal.clone().applyQuaternion(model.getWorldQuaternion(new THREE.Quaternion()));
  forward.y=0;forward.normalize();
- const towardGoal=new THREE.Vector3(0,0,-6.12).sub(model.getWorldPosition(new THREE.Vector3()));
+ const towardGoal=new THREE.Vector3(0,0,-6.2).sub(model.getWorldPosition(new THREE.Vector3()));
  towardGoal.y=0;towardGoal.normalize();
  return forward.dot(towardGoal)>.5;
 }
 function resetThrow(){
  if(mixer)mixer.stopAllAction();
  activeShot=null;ballStart=null;ballTarget=null;shotAim=null;shotOutcome=null;flightSegment=null;goalPending=false;savedPoint=null;savedVelocity=null;savedAt=0;savedSceneTime=0;releaseSceneTime=null;flightDuration=.36;
+ freeMotion=null;netImpact=null;netGeo.attributes.position.array.set(netRest);netGeo.attributes.position.needsUpdate=true;
+ status.removeAttribute('data-result');
  gesture=null;swipeTrace.hidden=true;swipeTrace.style.display='none';
  if(applyReadyPose)applyReadyPose();
  updateBall();
@@ -631,7 +644,7 @@ function startSwipeShot(rawPoint,power){
  shotDestination=classifyAim(rawPoint);
  // Mimo bránu se záměrně nestahuje na platný cíl. Pouze omez
  // extrémní vzdálenost a výšku kvůli bezpečnému vykreslení scény.
- shotAim=new THREE.Vector3(THREE.MathUtils.clamp(rawPoint.x,-3.6,3.6),THREE.MathUtils.clamp(rawPoint.y,ballRadius,3.2),-6.12);
+ shotAim=new THREE.Vector3(THREE.MathUtils.clamp(rawPoint.x,-3.6,3.6),THREE.MathUtils.clamp(rawPoint.y,ballRadius,3.2),-6.2);
  const action=mixer.clipAction(shotAction,model);
  action.reset();action.setLoop(THREE.LoopOnce,1);action.clampWhenFinished=true;
  action.setEffectiveTimeScale(THREE.MathUtils.lerp(.90,1.13,(shotPower-30)/70));
@@ -654,7 +667,7 @@ turnButton.addEventListener('click',()=>{
 });
 // Jediné herní gesto: začátek u střelce, švih směrem k bráně.
 // Bod uvolnění určí cíl v 3D, průměrná rychlost švihu určí sílu.
-const aimRay=new THREE.Raycaster(),aimPlane=new THREE.Plane(new THREE.Vector3(0,0,1),6.12);
+const aimRay=new THREE.Raycaster(),aimPlane=new THREE.Plane(new THREE.Vector3(0,0,1),6.2);
 function powerFromSwipe(g,x,y,now){
  const norm=Math.hypot(x-g.x,y-g.y)/Math.max(1,g.scale);
  const seconds=Math.max(.045,(now-g.time)/1000);
@@ -756,7 +769,8 @@ function createGoalkeeper(source,sourceCenter){
    const right=pos(joints.RightArm).sub(pos(joints.LeftArm));right.y=0;right.normalize();
    const direction=(x,y,z)=>right.clone().multiplyScalar(x).addScaledVector(up,y).addScaledVector(front,z).normalize();
    const rest=Object.values(joints).map(b=>[b,b.quaternion.clone()]);
-   const base=rig.position.clone();
+   const groundKeeper=makeGrounding(rig,joints);groundKeeper();
+    const base=rig.position.clone();
    const feet={};
    for(const side of sides){
      const sign=side==='Right'?1:-1;
@@ -933,9 +947,9 @@ function createGoalkeeper(source,sourceCenter){
        fingerGoal.lerp(saveFinger,armReach).normalize();
        openPalm(side,fingerGoal);
      }
-     rig.updateMatrixWorld(true);
-   }
-   // Kontaktní objemy odpovídají skutečné animované kostře. Vzorkování
+     groundKeeper();
+    }
+    // Kontaktní objemy odpovídají skutečné animované kostře. Vzorkování
    // celé úsečky letu zabrání průletu míče končetinou mezi dvěma snímky.
    function handCenter(side){
      const hand=joints[side+'Hand'],p=pos(hand);
@@ -1119,78 +1133,136 @@ function pointOnFlightAtZ(z){
  const p=THREE.MathUtils.clamp((z-ballStart.z)/(ballTarget.z-ballStart.z),0,1);
  return flightPoint(p);
 }
-function updateBall(){
- if(!ball||!ballHand||!ballAnchor)return;
- flightSegment=null;goalPending=false;
- const t=activeShot?activeShot.time:0;
- const open=activeShot?THREE.MathUtils.smoothstep(t,releaseTime-.015,releaseTime+.12):0;
- for(const joint of gripJoints)joint.bone.quaternion.copy(joint.grip).slerp(joint.rest,open);
- model.updateMatrixWorld(true);
- const inHand=ballHand.localToWorld(ballAnchor.clone());
-
- if(!activeShot||t<releaseTime){
-   ball.position.copy(inHand);
-   ball.quaternion.copy(ballHand.getWorldQuaternion(new THREE.Quaternion()));
-   return;
+// Míč je gól až za zadní hranou brankové čáry, včetně celého poloměru.
+ const goalCrossZ=-6.26-ballRadius;
+ function flightVelocity(p){
+   const v=ballTarget.clone().sub(ballStart).divideScalar(flightDuration);
+   v.y+=.5*9.81*flightDuration*(1-2*p);return v;
  }
- if(shotOutcome==='caught'&&goalkeeper){ball.position.copy(goalkeeper.catchPosition());return;}
- if((shotOutcome==='save'||shotOutcome==='post')&&savedPoint&&savedVelocity){
-   const elapsed=Math.max(0,keeperTime-savedSceneTime);
-   const landing=(savedVelocity.y+Math.sqrt(savedVelocity.y*savedVelocity.y+19.62*Math.max(0,savedPoint.y-ballRadius)))/9.81;
-   const travel=Math.min(elapsed,landing);
-   ball.position.copy(savedPoint).addScaledVector(savedVelocity,travel);
-   ball.position.y=Math.max(ballRadius,savedPoint.y+savedVelocity.y*travel-4.905*travel*travel);
-   ball.rotation.set(travel*13,travel*5,travel*2);return;
+ function startFree(point,velocity){
+   ball.position.copy(point);
+   freeMotion={velocity:velocity.clone(),time:keeperTime,settled:false};
  }
- let previous=ball.position.clone();
- if(!ballStart){
-   ballStart=inHand.clone();previous=ballStart.clone();
-   ballTarget=(shotAim||aimPoint).clone();
-   const dx=ballTarget.x-ballStart.x,dz=ballTarget.z-ballStart.z;
-   flightDuration=Math.max(.12,Math.hypot(dx,dz)/shotSpeed);
-   releaseSceneTime=keeperTime;
+ function updateNet(){
+   if(!netImpact)return;
+   const age=keeperTime-netImpact.time,a=netGeo.attributes.position;
+   const wave=.21*Math.exp(-age*4.8)*Math.sin(Math.min(age,.10)/.10*Math.PI/2+Math.max(0,age-.10)*21);
+   for(let i=0;i<a.count;i++){
+     const x=netRest[i*3],y=netRest[i*3+1],z=netRest[i*3+2];
+     const weight=Math.exp(-((x-netImpact.x)**2+(y-netImpact.y)**2)/.26)*Math.max(0,1-Math.abs(x)/1.5)*Math.sin(Math.PI*y/2);
+     a.array[i*3+2]=z+(z<backZ+.05?-wave*weight:0);
+   }
+   if(age>1.1){a.array.set(netRest);netImpact=null;}
+   a.needsUpdate=true;
  }
- const elapsed=Math.max(0,keeperTime-releaseSceneTime),p=THREE.MathUtils.clamp(elapsed/flightDuration,0,1);
- if(!shotOutcome){
-   ball.position.copy(flightPoint(p));
-   flightSegment={from:previous,to:ball.position.clone()};
-   goalPending=p>=1;
- }else if(shotOutcome==='goal'||shotOutcome==='miss'){
-   const fall=Math.min(1,Math.max(0,(elapsed-flightDuration)/.46));
-   ball.position.copy(ballTarget);
-   // Po platném gólu míč vizuálně doběhne k zadní síti, pak spadne.
-   if(shotOutcome==='goal')ball.position.z=THREE.MathUtils.lerp(ballTarget.z,-7.10,Math.min(1,Math.max(0,(elapsed-flightDuration)/.12)));
-   ball.position.y=THREE.MathUtils.lerp(ballTarget.y,ballRadius,fall*fall);
+ // Gravitace, pružnost dopadu a tření. Po gólu zůstane míč v síti.
+ function advanceFree(){
+   const f=freeMotion,v=f.velocity,p=ball.position;
+   let remaining=Math.min(.06,Math.max(0,keeperTime-f.time));f.time=keeperTime;
+   while(remaining>1e-6&&!f.settled){
+     const dt=Math.min(remaining,.008);remaining-=dt;
+     const onFloor=p.y<=ballRadius+.001&&Math.abs(v.y)<.22;
+     if(onFloor){v.y=0;const damping=Math.max(0,1-3.0*dt);v.x*=damping;v.z*=damping;}
+     else v.y-=9.81*dt;
+     p.addScaledVector(v,dt);
+     if(p.y<ballRadius){
+       p.y=ballRadius;if(v.y<0)v.y=-v.y*.39;v.x*=.76;v.z*=.76;
+       if(v.y<.24)v.y=0;
+     }
+     if(shotOutcome==='goal'){
+       const rear=sag(p.x,p.y)+ballRadius;
+       if(p.z<rear){p.z=rear;if(v.z<-1&&!netImpact)netImpact={x:p.x,y:p.y,time:keeperTime};v.z=Math.abs(v.z)*.11;v.x*=.24;v.y*=.32;}
+       const edge=1.5-ballRadius;
+       if(Math.abs(p.x)>edge){p.x=Math.sign(p.x)*edge;v.x=-v.x*.16;v.z*=.60;}
+       if(p.y>2-ballRadius){p.y=2-ballRadius;v.y=-Math.abs(v.y)*.19;}
+       if(p.z>goalCrossZ){p.z=goalCrossZ;v.z=-Math.abs(v.z)*.08;}
+     }else{
+       if(p.z<-9.73+ballRadius){p.z=-9.73+ballRadius;v.z=Math.abs(v.z)*.35;v.x*=.7;}
+       if(Math.abs(p.x)>10.0-ballRadius){p.x=Math.sign(p.x)*(10.0-ballRadius);v.x=-v.x*.35;}
+     }
+     ball.rotation.x+=v.z/ballRadius*dt;ball.rotation.z-=v.x/ballRadius*dt;
+     if(p.y<=ballRadius+.001&&v.lengthSq()<.012){v.set(0,0,0);f.settled=true;}
+   }
  }
- ball.rotation.set(elapsed*shotSpeed*.58,elapsed*shotSpeed*.18,elapsed*shotSpeed*.1);
-}
-function finishShot(outcome,message){
+ // Kontrola kontaktu koule s hranoly sloupků/břevna v celé úsečce.
+ function hitFrame(from,to){
+   const boxes=[[-1.56,-1.44,0,2.06],[1.44,1.56,0,2.06],[-1.56,1.56,1.94,2.06]];
+   if(Math.min(from.z,to.z)>-6.14+ballRadius||Math.max(from.z,to.z)<-6.26-ballRadius)return null;
+   const n=Math.max(1,Math.ceil(from.distanceTo(to)/.018));
+   for(let i=0;i<=n;i++){
+     const p=from.clone().lerp(to,i/n);
+     for(const [lo,hi,bottom,top] of boxes){
+       const q=new THREE.Vector3(THREE.MathUtils.clamp(p.x,lo,hi),THREE.MathUtils.clamp(p.y,bottom,top),THREE.MathUtils.clamp(p.z,-6.26,-6.14));
+       const normal=p.clone().sub(q),d=normal.length();
+       if(d<ballRadius){
+         if(d<1e-6)normal.set(0,0,1);else normal.divideScalar(d);
+         return {point:q.addScaledVector(normal,ballRadius+.002),normal};
+       }
+     }
+   }
+   return null;
+ }
+ function updateBall(){
+   if(!ball||!ballHand||!ballAnchor)return;
+   flightSegment=null;goalPending=false;
+   const t=activeShot?activeShot.time:0;
+   const open=activeShot?THREE.MathUtils.smoothstep(t,releaseTime-.015,releaseTime+.12):0;
+   for(const joint of gripJoints)joint.bone.quaternion.copy(joint.grip).slerp(joint.rest,open);
+   if(groundShooter)groundShooter();else model.updateMatrixWorld(true);
+   const inHand=ballHand.localToWorld(ballAnchor.clone());
+   if(!activeShot||t<releaseTime){
+     ball.position.copy(inHand);ball.quaternion.copy(ballHand.getWorldQuaternion(new THREE.Quaternion()));return;
+   }
+   if(shotOutcome==='caught'&&goalkeeper){ball.position.copy(goalkeeper.catchPosition());return;}
+   if(freeMotion){advanceFree();return;}
+   let previous=ball.position.clone();
+   if(!ballStart){
+     ballStart=inHand.clone();previous=ballStart.clone();ballTarget=(shotAim||aimPoint).clone();
+     const dx=ballTarget.x-ballStart.x,dz=ballTarget.z-ballStart.z;
+     flightDuration=Math.max(.12,Math.hypot(dx,dz)/shotSpeed);releaseSceneTime=keeperTime;
+   }
+   const endP=(goalCrossZ-ballStart.z)/(ballTarget.z-ballStart.z);
+   const elapsed=Math.max(0,keeperTime-releaseSceneTime),p=Math.min(endP,elapsed/flightDuration);
+   if(!shotOutcome){
+     ball.position.copy(flightPoint(p));ball.position.y=Math.max(ballRadius,ball.position.y);
+     flightSegment={from:previous,to:ball.position.clone(),progress:p};
+     goalPending=p>=endP-1e-6;
+   }
+   ball.rotation.set(elapsed*shotSpeed*.58,elapsed*shotSpeed*.18,elapsed*shotSpeed*.1);
+ }
+ function finishShot(outcome,message){
  if(shotOutcome)return;
  shotOutcome=outcome;roundResults.push(outcome);resultShownAt=keeperTime;
- status.textContent=message;
+ status.textContent=message;status.dataset.result=outcome;
  renderRound();
 }
 function resolveShot(){
- if(!activeShot||shotOutcome||!flightSegment)return;
- const hit=goalkeeper?goalkeeper.intersectBall(flightSegment.from,flightSegment.to):null;
- if(hit){
-   savedPoint=hit.point.clone();savedAt=activeShot.time;savedSceneTime=keeperTime;ball.position.copy(hit.point);
-   if(hit.caught)finishShot('caught','CHYCENO! Brankář má míč.');
-   else{
-     savedVelocity=new THREE.Vector3((hit.point.x<0?-1:1)*(1+shotSpeed*.035),.65,2.4+shotSpeed*.09);
-     finishShot('save',hit.kind==='foot'||hit.kind==='leg'?'ZÁKROK NOHOU!':'ZÁKROK! Brankář míč vyrazil.');
+   if(!activeShot||shotOutcome||!flightSegment)return;
+   const {from,to,progress}=flightSegment;
+   const hit=goalkeeper?goalkeeper.intersectBall(from,to):null;
+   if(hit){
+     savedPoint=hit.point.clone();savedAt=activeShot.time;savedSceneTime=keeperTime;ball.position.copy(hit.point);
+     if(hit.caught)finishShot('caught','CHYCENO!');
+     else{
+       savedVelocity=new THREE.Vector3((hit.point.x<0?-1:1)*(1+shotSpeed*.035),.65,2.4+shotSpeed*.09);
+       startFree(savedPoint,savedVelocity);
+       finishShot('save',hit.kind==='foot'||hit.kind==='leg'?'ZÁKROK NOHOU!':'ZÁKROK!');
+     }
+     return;
    }
- }else if(goalPending){
-   if(shotDestination==='goal')finishShot('goal','GÓL!');
-   else if(shotDestination==='post'){
-     savedPoint=ball.position.clone();savedSceneTime=keeperTime;
-     savedVelocity=new THREE.Vector3(ballTarget.x<0?1.6:-1.6,.45,3.6);
-     finishShot('post','TYČ NEBO BŘEVNO!');
-   }else finishShot('miss','MIMO BRÁNU!');
+   const frame=hitFrame(from,to),velocity=flightVelocity(progress);
+   if(frame){
+     velocity.reflect(frame.normal).multiplyScalar(.50);
+     startFree(frame.point,velocity);finishShot('post','TYČ NEBO BŘEVNO!');return;
+   }
+   if(goalPending){
+     const inside=Math.abs(to.x)<=1.44-ballRadius&&to.y<=1.94-ballRadius&&to.y>=ballRadius-.001;
+     startFree(to,velocity);
+     finishShot(inside?'goal':'miss',inside?'GÓL!':'MIMO BRÁNU!');
+   }
  }
-}
-function nextAttempt(){
- if(!activeShot||!shotOutcome||activeShot.time<1.819||keeperTime-resultShownAt<.85)return;
+ function nextAttempt(){
+ if(!activeShot||!shotOutcome||activeShot.time<1.819||keeperTime-resultShownAt<(shotOutcome==='goal'?2.15:1.5))return;
  resetThrow();refreshShotControl();
 }
 const clock=new THREE.Clock();renderer.setAnimationLoop(()=>{
@@ -1203,6 +1275,8 @@ const clock=new THREE.Clock();renderer.setAnimationLoop(()=>{
  }
  resolveShot();
  if(shotOutcome==='caught'&&goalkeeper)ball.position.copy(goalkeeper.catchPosition());
+ updateNet();
+ if(ballShadow&&ball){const h=Math.max(0,ball.position.y-ballRadius);ballShadow.position.set(ball.position.x,.004,ball.position.z);ballShadow.scale.set(.23+h*.16,.23+h*.16,1);ballShadow.material.opacity=.8/(1+4*h);}
  nextAttempt();renderer.render(scene,camera);
 });
 // Kamera je umístěna jako u sportovního penaltového pohledu, ale
@@ -1226,8 +1300,6 @@ function framePenaltyCamera(){
      for(const z of [c.z-.5,c.z+.5])points.push(new THREE.Vector3(x,y,z));
  for(const x of [-1.56,1.56])
    for(const y of [0,2.06])points.push(new THREE.Vector3(x,y,-6.2));
- for(const x of [-1.56,1.56])
-   for(const y of [2.07,2.55])points.push(new THREE.Vector3(x,y,-6.30));
  let best={cost:Infinity,y:.1,halfTan:1};
  const goalMid=new THREE.Vector3(0,1.03,-6.2);
  for(let i=-25;i<=30;i++){
