@@ -380,7 +380,7 @@ body[data-mode]:not([data-mode="keeper"]) #powerRow{justify-content:flex-end}
    </ol><div class="helpAimRow"><span class="helpAimExample" aria-hidden="true"></span><p><strong>Klepnutí do malé brány rovnou vystřelí.</strong> Vyber roh, střed nebo nízkou střelu. Zásah není zaručený, brankář a konstrukce zůstávají ve hře.</p></div></section>
    <section class="helpCard helpWide"><h3>Kamera 360° (7m a volná střelba)</h3><ul>
     <li>Stiskni <strong>KAMERA 360°</strong> vlevo dole. Tažením po hřišti do stran otáčíš kamerou kolem brány a brankáře, nahoru a dolů měníš její výšku.</li>
-    <li>Roztáhni dva prsty pro přiblížení k bráně a brankáři, přibliž je k sobě pro oddálení. Na počítači funguje i kolečko myši.</li>
+    <li>Kamera je před střelcem. Roztáhni dva prsty pro přímé přiblížení k bráně a brankáři, přibliž je k sobě pro oddálení. Na počítači funguje i kolečko myši.</li>
     <li>V tomto pohledu střílíš klepnutím do malé brány vpravo dole. Cíl je nezávislý na otočení kamery. Síla, typ střely a výskok zůstávají dostupné podle režimu.</li>
     <li>Tlačítkem <strong>↶ PŮVODNÍ POHLED</strong> obnovíš běžnou kameru i střelbu švihem.</li>
    </ul></section>
@@ -455,8 +455,14 @@ const host=document.querySelector('#scene'),status=document.querySelector('#stat
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x677988);scene.fog=new THREE.Fog(0x677988,38,78);
 const camera=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,.1,100);
 let cameraFramingCenter=null,portraitMode=0;
- const ORBIT_FOCUS={x:0,y:1.04,z:-5.9},ORBIT_MIN=2.8,ORBIT_MAX=24;
- const orbit={enabled:false,yaw:.32,pitch:.20,radius:9.5,pointers:new Map()};
+ const ORBIT_FOCUS={x:0,y:1.04,z:-5.9},ORBIT_MIN=2.2,ORBIT_MAX=7.5;
+ const orbit={enabled:false,yaw:0,pitch:.20,radius:5,pointers:new Map()};
+  // Brankový detail začíná před střelcem a nikdy neprojíždí jeho postavou.
+  function orbitMaxRadius(){
+    const p=cameraFramingCenter;
+    return p?THREE.MathUtils.clamp(Math.hypot(p.x-ORBIT_FOCUS.x,p.z-ORBIT_FOCUS.z)-1.75,ORBIT_MIN,ORBIT_MAX):ORBIT_MAX;
+  }
+  function setOrbitRadius(radius){orbit.radius=THREE.MathUtils.clamp(radius,ORBIT_MIN,orbitMaxRadius());}
  const orbitToggle=document.querySelector('#orbitToggle');
  const portraitHeads=new WeakMap(),faceMotions=[];
 // SH Žáčkova: renderovací profil pro telefon, bez změny fyziky hry.
@@ -1977,7 +1983,7 @@ function hideTrace(){swipeTrace.hidden=true;swipeTrace.style.display='none';}
    if(orbitToggle.disabled||gameRole==='keeper'||!cameraFramingCenter)return;
    gesture=null;hideTrace();orbit.pointers.clear();
    orbit.enabled=!orbit.enabled;
-   if(orbit.enabled){orbit.yaw=.32;orbit.pitch=.20;orbit.radius=THREE.MathUtils.clamp(Math.hypot(cameraFramingCenter.x-ORBIT_FOCUS.x,cameraFramingCenter.z-ORBIT_FOCUS.z)+3.0,7,ORBIT_MAX);}
+   if(orbit.enabled){orbit.yaw=0;orbit.pitch=.20;setOrbitRadius(orbitMaxRadius());}
    if(activeShot){syncKeeperControls();framePenaltyCamera();}else refreshShotControl();
  });
  function orbitTouchAllowed(){return orbit.enabled&&gameRole!=='keeper'&&!portraitMode&&!helpDialog.open&&!modePicker.open&&!positionPicker.open&&!shotPicker.open&&!difficultyPicker.open&&!jerseyPicker.open;}
@@ -1988,7 +1994,7 @@ function hideTrace(){swipeTrace.hidden=true;swipeTrace.style.display='none';}
    if(!orbitTouchAllowed())return;
    event.preventDefault();
    const delta=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?innerHeight:1);
-   orbit.radius=THREE.MathUtils.clamp(orbit.radius*Math.exp(THREE.MathUtils.clamp(delta,-240,240)*.002),ORBIT_MIN,ORBIT_MAX);
+   setOrbitRadius(orbit.radius*Math.exp(THREE.MathUtils.clamp(delta,-240,240)*.002));
    frameOrbitCamera();
  },{passive:false});
  renderer.domElement.addEventListener('pointerdown',event=>{
@@ -2023,7 +2029,7 @@ renderer.domElement.addEventListener('pointermove',event=>{
    orbit.pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
    if(orbit.pointers.size===2){
      const after=orbitPinchDistance();
-     if(before>8&&after>8)orbit.radius=THREE.MathUtils.clamp(orbit.radius*before/after,ORBIT_MIN,ORBIT_MAX);
+     if(before>8&&after>8)setOrbitRadius(orbit.radius*before/after);
    }else{
      const scale=Math.max(200,Math.min(innerWidth,innerHeight));
      orbit.yaw=(orbit.yaw-(event.clientX-old.x)*Math.PI*2/scale)%(Math.PI*2);
@@ -4070,6 +4076,7 @@ function frameKeeperCamera(){
  // Volný oběh kolem brány a brankáře; střelec už není středem přiblížení.
    function frameOrbitCamera(){
      const player=cameraFramingCenter;if(!player)return;
+      setOrbitRadius(orbit.radius);
      const c=ORBIT_FOCUS;
      const back=Math.atan2(player.x-c.x,player.z-c.z),yaw=back+orbit.yaw;
      const dx=Math.sin(yaw),dz=Math.cos(yaw);
@@ -4085,7 +4092,7 @@ function frameKeeperCamera(){
      // Stálé ohnisko vpředu: přiblížení opravdu zvětšuje brankáře.
      // U těsné zadní stěny doplní omezený posun optické přiblížení.
      const distance=Math.hypot(horizontal,y-c.y);
-     const baseTan=Math.max(.40,.30/Math.max(.35,camera.aspect));
+     const baseTan=Math.max(.40,.40/Math.max(.35,camera.aspect));
      const halfTan=baseTan*orbit.radius/Math.max(.5,distance);
      camera.fov=THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2*Math.atan(halfTan)),36,110);
      camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
