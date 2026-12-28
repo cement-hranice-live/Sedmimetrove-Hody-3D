@@ -2160,6 +2160,26 @@ function createGoalkeeper(source,sourceCenter){
    const rest=Object.values(joints).map(b=>[b,b.quaternion.clone()]);
    const groundKeeper=makeGrounding(rig,joints);groundKeeper();
     const base=rig.position.clone();
+   // Zákrok vzniká v původním souřadném systému brankáře. Ve volné
+   // střelbě pak otočíme celý postoj, včetně chodidel, kolem středu brány.
+   const stancePivot=new THREE.Vector3(0,0,-5.62),baseFacing=rig.quaternion.clone();
+   const facingRotation=new THREE.Quaternion(),inverseFacing=new THREE.Quaternion(),facingFront=front.clone();
+   function keeperLocal(point){return point.clone().sub(stancePivot).applyQuaternion(inverseFacing).add(stancePivot);}
+   function prepareFacing(){
+     const yaw=gameRole==='free'?Math.atan2(freePosition.x,freePosition.y-stancePivot.z):0;
+     facingRotation.setFromAxisAngle(up,yaw);inverseFacing.copy(facingRotation).invert();
+     facingFront.copy(front).applyQuaternion(facingRotation);
+     rig.quaternion.copy(baseFacing);rig.updateMatrixWorld(true);
+   }
+   function predictKeeperBall(){
+     if(!ballStart||!ballTarget)return null;
+     if(gameRole!=='free')return pointOnFlightAtZ(-5.18);
+     // Míč protíná rovinu před brankářem kolmo na jeho aktuální směr.
+     const samplePlane=stancePivot.clone().addScaledVector(facingFront,.44);
+     const travel=ballTarget.clone().sub(ballStart),den=travel.dot(facingFront);
+     const p=Math.abs(den)>.00001?THREE.MathUtils.clamp(samplePlane.sub(ballStart).dot(facingFront)/den,0,1):1;
+     return keeperLocal(flightPoint(p));
+   }
    const feet={};
    for(const side of sides){
      const sign=side==='Right'?1:-1;
@@ -2233,15 +2253,17 @@ function createGoalkeeper(source,sourceCenter){
      if(!prediction)return 0;
      const central=1-THREE.MathUtils.smoothstep(Math.abs(prediction.x),.22,.42);
      const nearFloor=1-THREE.MathUtils.smoothstep(prediction.y,.48,.72);
-     const aimedBetween=useActualAim&&ballTarget&&Math.abs(ballTarget.x)<.28&&ballTarget.y<.35?1:0;
+     const localAim=ballTarget&&(gameRole==='free'?keeperLocal(ballTarget):ballTarget);
+     const aimedBetween=useActualAim&&localAim&&Math.abs(localAim.x)<.28&&localAim.y<.35?1:0;
      return Math.max(central*nearFloor,aimedBetween);
    }
    let latestReach=0,catchPose=null,returnFromCatch=null;
    function update(time,flightElapsed){
+     prepareFacing();
      for(const [bone,q] of rest)bone.quaternion.copy(q);
      const manual=gameRole==='keeper';
       // Manuální zákrok se řídí výhradně zvoleným směrem, ne cílem počítače.
-      const prediction=manual?(manualSave?.target||null):(ballStart&&ballTarget?pointOnFlightAtZ(-5.18):null);
+      const prediction=manual?(manualSave?.target||null):predictKeeperBall();
      const catching=shotOutcome==='caught';
      const px=prediction?prediction.x:0,py=prediction?prediction.y:1.26;
      const shotSide=px<0?-1:1;
@@ -2343,7 +2365,8 @@ function createGoalkeeper(source,sourceCenter){
      }
      // Brankář sleduje střelce a pak míč; hlava nereaguje stejnou rotací jako trup.
      if(joints.Head){
-       const eye=pos(joints.Head),look=flightElapsed!=null&&ball&&!catching&&flightElapsed<flightDuration+.06?ball.position.clone():new THREE.Vector3(0,1.55,0);
+       const eye=pos(joints.Head),worldLook=flightElapsed!=null&&ball&&!catching&&flightElapsed<flightDuration+.06?ball.position.clone():gameRole==='free'?new THREE.Vector3(freePosition.x,1.55,freePosition.y):new THREE.Vector3(0,1.55,0);
+       const look=gameRole==='free'?keeperLocal(worldLook):worldLook;
        const delta=look.sub(eye),yaw=THREE.MathUtils.clamp(Math.atan2(delta.x,Math.max(.35,delta.z)),-.31,.31);
        const pitch=THREE.MathUtils.clamp(-Math.atan2(delta.y,Math.hypot(delta.x,delta.z)),-.22,.25);
        const lookAmount=catching?0:.65;
@@ -2360,6 +2383,13 @@ function createGoalkeeper(source,sourceCenter){
        rest.forEach(([b],i)=>b.quaternion.slerp(catchPose.bones[i],1-u));
        if(u>=1){catchPose=null;returnFromCatch=null;}
      }else if(activeShot){catchPose=null;returnFromCatch=null;}
+     // Celá kostra včetně opor, rukou a kolizních objemů se otočí
+     // jako celek. Příští snímek se vždy znovu vypočítá z původní osy.
+     if(gameRole==='free'){
+       rig.position.sub(stancePivot).applyQuaternion(facingRotation).add(stancePivot);
+       rig.quaternion.copy(facingRotation).multiply(baseFacing);
+       rig.updateMatrixWorld(true);
+     }
      groundKeeper();
     }
     // Kontaktní objemy odpovídají skutečné animované kostře. Vzorkování
@@ -2367,11 +2397,11 @@ function createGoalkeeper(source,sourceCenter){
    function handCenter(side){
      const hand=joints[side+'Hand'],p=pos(hand);
      const f=hand.children.find(b=>b.isBone&&/middle/i.test(b.name))||hand.children.find(b=>b.isBone&&/index/i.test(b.name));
-     return f?p.lerp(pos(f),.8).addScaledVector(front,.018):p.addScaledVector(front,.055);
+     return f?p.lerp(pos(f),.8).addScaledVector(facingFront,.018):p.addScaledVector(facingFront,.055);
    }
-   function catchPosition(){return handCenter('Right').add(handCenter('Left')).multiplyScalar(.5).addScaledVector(front,ballRadius*.48);}
+   function catchPosition(){return handCenter('Right').add(handCenter('Left')).multiplyScalar(.5).addScaledVector(facingFront,ballRadius*.48);}
    function intersectBall(from,to){
-     if(Math.min(from.z,to.z)>-4.45||Math.max(from.z,to.z)<-6.25)return null;
+     if(Math.min(from.z,to.z)>(gameRole==='free'?-4.12:-4.45)||Math.max(from.z,to.z)<(gameRole==='free'?-6.65:-6.25))return null;
      const rightHand=handCenter('Right'),leftHand=handCenter('Left');
      const upper=pos(joints.RightArm).add(pos(joints.LeftArm)).multiplyScalar(.5);
      const capsules=[{a:pos(joints.Hips),b:upper,r:.16,kind:'body'},
@@ -2382,7 +2412,7 @@ function createGoalkeeper(source,sourceCenter){
        const hip=pos(joints[side+'UpLeg']),knee=pos(joints[side+'Leg']),ankle=pos(joints[side+'Foot']);
        capsules.push({a:wrist,b:h,r:.079,kind:'hand'},{a:elbow,b:wrist,r:.058,kind:'arm'},
          {a:shoulder,b:elbow,r:.075,kind:'arm'},{a:hip,b:knee,r:.081,kind:'leg'},
-         {a:knee,b:ankle,r:.061,kind:'leg'},{a:ankle,b:ankle.clone().addScaledVector(front,.14),r:.064,kind:'foot'});
+         {a:knee,b:ankle,r:.061,kind:'leg'},{a:ankle,b:ankle.clone().addScaledVector(facingFront,.14),r:.064,kind:'foot'});
      }
      function closestToSegment(p,a,b){
        const v=b.clone().sub(a),len=v.lengthSq();if(len<1e-10)return a.clone();
@@ -2392,14 +2422,14 @@ function createGoalkeeper(source,sourceCenter){
      // V případě souběžného kontaktu má přednost dlaň před trupem.
      capsules.sort((a,b)=>(b.kind==='hand'?1:0)-(a.kind==='hand'?1:0));
      const catchDistance=THREE.MathUtils.lerp(.235,.175,(shotPower-30)/70);
-     const betweenFeet=ballStart&&ballTarget&&gapProfile(pointOnFlightAtZ(-5.18))>.55;
+     const betweenFeet=ballStart&&ballTarget&&gapProfile(predictKeeperBall())>.55;
      for(let i=0;i<=steps;i++){
        const p=from.clone().lerp(to,i/steps);
        for(const c of capsules){
          const closest=closestToSegment(p,c.a,c.b),delta=p.clone().sub(closest);
          if(delta.lengthSq()<=(ballRadius+c.r)**2){
            const caught=!betweenFeet&&c.kind==='hand'&&p.distanceTo(rightHand)<catchDistance&&p.distanceTo(leftHand)<catchDistance;
-           const normal=delta.lengthSq()>.000001?delta.normalize():front.clone();
+           const normal=delta.lengthSq()>.000001?delta.normalize():facingFront.clone();
            return {point:p,caught,kind:c.kind,normal,fraction:i/steps};
          }
        }
@@ -2940,11 +2970,19 @@ function frameKeeperCamera(){
    for(const x of [-1.56,1.56])for(const y of [0,2.06])points.push(new THREE.Vector3(x,y,-6.2));
    // Kandidáti se drží uvnitř stěn a stropu i při střelbě od postranní čáry.
    let best=null;const limit=THREE.MathUtils.clamp((camera.aspect-.55)/1.2,0,1);
-   const distances=[3.5,5.5,8,11];
-   for(const d of distances)for(const lateral of [-3.6,-1.8,0,1.8,3.6])for(const height of [2.65,3.85,4.95]){
-     camera.position.copy(player).addScaledVector(back,d+limit*1.6).addScaledVector(side,lateral);
-     camera.position.x=THREE.MathUtils.clamp(camera.position.x,-10.65,10.65);
-     camera.position.z=THREE.MathUtils.clamp(camera.position.z,-5.0,35.65);
+   // Kamera se pohybuje jen kuželem ZA zády střelce, nikoli do bočního
+   // nebo čelního pohledu. U stěny se zkrátí vzdálenost, ne otočení kamery.
+   const distances=[2.6,4.2,6.6,9,12];
+   for(const d of distances)for(const angle of [0,.16,-.16,.31,-.31,.48,-.48])for(const height of [2.5,3.35,4.15,5.05]){
+     const dir=back.clone().multiplyScalar(Math.cos(angle)).addScaledVector(side,Math.sin(angle));
+     let room=Infinity;
+     if(dir.x>.00001)room=Math.min(room,(11.10-player.x)/dir.x);
+     if(dir.x<-.00001)room=Math.min(room,(-11.10-player.x)/dir.x);
+     if(dir.z>.00001)room=Math.min(room,(35.65-player.z)/dir.z);
+     if(dir.z<-.00001)room=Math.min(room,(-5.0-player.z)/dir.z);
+     const offset=Math.min(d+limit*1.6,room);
+     if(offset<.65)continue;
+     camera.position.copy(player).addScaledVector(dir,offset);
      camera.position.y=height;
      const a=player.clone().sub(camera.position);a.y=0;a.normalize();
      const b=goal.clone().sub(camera.position);b.y=0;b.normalize();
@@ -2970,12 +3008,13 @@ function frameKeeperCamera(){
        // brána měla použitelnou plochu k míření.
        const [pbox,gbox]=bounds;
        const overlap=Math.max(0,Math.min(pbox.r,gbox.r)-Math.max(pbox.l,gbox.l))*Math.max(0,Math.min(pbox.b,gbox.b)-Math.max(pbox.t,gbox.t))/Math.max(.000001,(gbox.r-gbox.l)*(gbox.b-gbox.t));
-       const cost=k+.18*Math.abs(playerHeight-.65)+.10*Math.max(0,.17-goalHeight)+1.85*overlap+(d===11?.025:0);
+       const goalWidth=(gbox.r-gbox.l)/(k*camera.aspect);
+       const cost=k+.18*Math.abs(playerHeight-.65)+.10*Math.max(0,.17-goalHeight)+1.85*overlap+.17*Math.abs(angle)+1.8*Math.max(0,.17-goalWidth)+(d===12?.025:0);
        if(!best||cost<best.cost)best={cost,k,position:camera.position.clone(),look};
      }
    }
    if(best){camera.position.copy(best.position);camera.lookAt(best.look);camera.updateMatrixWorld(true);camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(best.k*1.04));}
-   else{camera.position.set(c.x,4.8,Math.min(35.65,c.z+4.5));camera.lookAt(0,1,-6.2);camera.fov=100;}
+   else{camera.position.copy(player).addScaledVector(back,1);camera.position.y=5.1;camera.lookAt(0,1,-6.2);camera.fov=115;}
    camera.updateProjectionMatrix();
  }
  function framePenaltyCamera(){
