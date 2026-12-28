@@ -7,7 +7,7 @@
 <title>Test postavy a animace – Sedmimetrové hody 3D</title>
 <style>
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#071827;color:#eef7fb;font-family:system-ui,-apple-system,Segoe UI,sans-serif}
-#scene{position:fixed;inset:0}canvas{display:block;width:100%;height:100%}
+#scene{position:fixed;inset:0}canvas{display:block;width:100%;height:100%;touch-action:none}
 header{display:none}
 h1{font-size:14px;letter-spacing:1.6px;margin:0}header p{font-size:11px;color:#a8c0ce;margin:5px 0 0}
 #panel{display:block;position:fixed;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));z-index:5;padding:11px 12px 10px;border:1px solid rgba(151,213,235,.42);border-radius:16px;background:rgba(5,25,39,.88);backdrop-filter:blur(10px);box-shadow:0 8px 30px rgba(0,0,0,.28)}
@@ -58,6 +58,12 @@ let activeShot=null,ball=null,ballHand=null,ballAnchor=null,ballStart=null,ballT
 const ballRadius=.087,releaseTime=.93,flightTime=.36;
 let gripJoints=[],playerFacingLocal=null;
 let goalkeeper=null,keeperTime=0,keeperTick=0;
+const aimPoint=new THREE.Vector3(0,1.25,-6.12);
+let shotAim=null,shotOutcome=null,flightSegment=null,goalPending=false,savedAt=0,savedSceneTime=0,savedPoint=null,savedVelocity=null;
+const aimMarker=new THREE.Group(),aimMaterial=new THREE.MeshBasicMaterial({color:0x58f0ff,depthTest:false,depthWrite:false,transparent:true,opacity:.94});
+const aimRing=new THREE.Mesh(new THREE.RingGeometry(.066,.093,40),aimMaterial);aimRing.renderOrder=100;aimMarker.add(aimRing);
+for(const [w,h] of [[.042,.009],[.009,.042]]){const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),aimMaterial);m.renderOrder=101;aimMarker.add(m);}
+aimMarker.position.copy(aimPoint);aimMarker.position.z=-6.085;aimMarker.visible=false;scene.add(aimMarker);
 const loader=new GLTFLoader();
 const idleButton=document.querySelector('#idle'),shotButton=document.querySelector('#shot');
 try{
@@ -362,14 +368,14 @@ function canThrow(){
 }
 function resetThrow(){
  if(mixer)mixer.stopAllAction();
- activeShot=null;ballStart=null;ballTarget=null;
+ activeShot=null;ballStart=null;ballTarget=null;shotAim=null;shotOutcome=null;flightSegment=null;goalPending=false;savedPoint=null;savedVelocity=null;savedAt=0;savedSceneTime=0;
  if(applyReadyPose)applyReadyPose();
  updateBall();
 }
 function refreshShotControl(){
  const allowed=canThrow();
- shotButton.disabled=!allowed;shotButton.hidden=!allowed;
- status.textContent=allowed?(goalkeeper?'Střelec i brankář jsou připraveni.':'Hráč je připravený k hodu na bránu.'):'Pohled zepředu · hráč drží míč v klidu.';
+ shotButton.disabled=!allowed;shotButton.hidden=!allowed;aimMarker.visible=allowed;
+ status.textContent=allowed?'Dotkni se brány pro výběr místa střely.':'Pohled zepředu · hráč drží míč v klidu.';
 }
 idleButton.addEventListener('click',()=>{
  if(!ready||!mixer)return;
@@ -378,6 +384,7 @@ idleButton.addEventListener('click',()=>{
 shotButton.addEventListener('click',()=>{
  if(!canThrow()||!mixer)return;
  resetThrow();
+ shotAim=aimPoint.clone();aimMarker.visible=false;
  const action=mixer.clipAction(shotAction,model);
  action.reset();action.setLoop(THREE.LoopOnce,1);action.clampWhenFinished=true;action.play();
  activeShot=action;updateBall();status.textContent='Sedmimetrový hod s míčem';
@@ -387,6 +394,21 @@ document.querySelector('#turn').addEventListener('click',()=>{
  turned=!turned;model.rotation.y=turned?Math.PI:0;
  // Při změně pohledu vždy ukonči případný hod a vrať míč do dlaně.
  resetThrow();refreshShotControl();
+});
+// Zaměření v 3D prostoru: dotyk na bránu převedeme na průsečík
+// paprsku kamery a brankové roviny, bez závislosti na orientaci telefonu.
+const aimRay=new THREE.Raycaster(),aimPlane=new THREE.Plane(new THREE.Vector3(0,0,1),6.12);
+renderer.domElement.addEventListener('pointerdown',event=>{
+ if(!canThrow()||(activeShot&&activeShot.time<1.819))return;
+ const rect=renderer.domElement.getBoundingClientRect();
+ const ndc=new THREE.Vector2((event.clientX-rect.left)/rect.width*2-1,-((event.clientY-rect.top)/rect.height)*2+1);
+ aimRay.setFromCamera(ndc,camera);
+ const point=aimRay.ray.intersectPlane(aimPlane,new THREE.Vector3());
+ if(!point||Math.abs(point.x)>1.56||point.y<0||point.y>2.06)return;
+ if(activeShot)resetThrow();
+ aimPoint.set(THREE.MathUtils.clamp(point.x,-1.34,1.34),THREE.MathUtils.clamp(point.y,ballRadius,1.85),-6.12);
+ aimMarker.position.set(aimPoint.x,aimPoint.y,-6.085);aimMarker.visible=true;
+ status.textContent='Místo střely vybráno. Nyní vyzkoušej hod.';
 });
 // Nezávislá kopie skinned meshe — každá kost brankáře musí náležet
 // jeho vlastní kostře. Pouhé Object3D.clone by sdílelo kosti se střelcem.
@@ -499,11 +521,16 @@ function createGoalkeeper(source,sourceCenter){
    }
    function update(time,shotTime){
      for(const [bone,q] of rest)bone.quaternion.copy(q);
-     const react=shotTime==null?0:
-       THREE.MathUtils.smoothstep(shotTime,.78,1.13)*(1-THREE.MathUtils.smoothstep(shotTime,1.32,1.76));
+     const prediction=ballStart&&ballTarget?pointOnFlightAtZ(-5.18):null;
+     const catching=shotOutcome==='caught';
+     const react=catching?1:shotTime==null||!prediction?0:
+       THREE.MathUtils.smoothstep(shotTime,releaseTime+.045,1.20)*(1-THREE.MathUtils.smoothstep(shotTime,1.34,1.76));
+     const px=prediction?prediction.x:0;
+     const low=prediction?1-THREE.MathUtils.smoothstep(prediction.y,.32,.72):0;
      const sway=Math.sin(time*2.15)*.027*(1-react);
-     rig.position.copy(base).addScaledVector(right,sway);
-     rig.position.y-=.13+.012*(1+Math.sin(time*2.8))+.035*react;
+     const shift=THREE.MathUtils.clamp(px,-.38,.38)*react;
+     rig.position.copy(base).addScaledVector(right,sway);rig.position.x+=shift;
+     rig.position.y-=.13+.012*(1+Math.sin(time*2.8))+.05*react+.10*low*react;
      rig.updateMatrixWorld(true);
      // Mírné předklonění a pružné přenášení váhy, bez poskakování.
      const spine=joints.Spine1||joints.Spine2||joints.Spine;
@@ -514,23 +541,78 @@ function createGoalkeeper(source,sourceCenter){
      for(const side of sides){
        const sign=side==='Right'?1:-1;
        const thigh=joints[side+'UpLeg'],shin=joints[side+'Leg'],foot=joints[side+'Foot'];
-       solveLimb(thigh,shin,foot,feet[side].position,front);
+       const footTarget=feet[side].position.clone();
+       const leading=Math.sign(footTarget.x)===Math.sign(px);
+       footTarget.x+=THREE.MathUtils.clamp(px,-.55,.55)*react*(leading?.9:.30);
+       if(leading){footTarget.y+=.035*Math.sin(Math.PI*react);footTarget.z+=.17*low*react;}
+       solveLimb(thigh,shin,foot,footTarget,front);
        setWorld(foot,feet[side].rotation);
        const arm=joints[side+'Arm'],forearm=joints[side+'ForeArm'],hand=joints[side+'Hand'];
        const a=pos(arm).distanceTo(pos(forearm)),b=pos(forearm).distanceTo(pos(hand));
        const upper=direction(sign*.87,.32+Math.sin(time*2.8+sign)*.035,.20);
        const lower=direction(sign*.26,.90,.34);
        const readyHand=pos(arm).addScaledVector(upper,a).addScaledVector(lower,b);
-       // Při středové střele se ruce plynule vysunou před hruď ke střele.
-       const target=new THREE.Vector3(ballTarget?ballTarget.x:0,1.25,-5.17).addScaledVector(right,sign*.15);
-       const desired=readyHand.lerp(target,react);
+       // Rozliš střely nahoře, u těla a k zemi. Vzdálenější paže
+       // nepřekračuje nemožný dosah; vedoucí paže jde směrem k míči.
+       const target=prediction?prediction.clone():new THREE.Vector3(0,1.25,-5.18);
+       target.y=THREE.MathUtils.clamp(target.y,.40,1.98);
+       target.addScaledVector(right,sign*.105);target.z=-5.18;
+       if(catching){
+         const hold=THREE.MathUtils.smoothstep(shotTime,savedAt,savedAt+.22);
+         const chest=pos(joints.RightArm).add(pos(joints.LeftArm)).multiplyScalar(.5);
+         const held=chest.add(new THREE.Vector3(0,-.18,.40)).addScaledVector(right,sign*.105);
+         target.lerp(held,hold);
+       }
+       const leadingArm=Math.sign(right.x*sign)===Math.sign(px);
+       const support=catching||Math.abs(px)<.40||leadingArm?1:.52;
+       const desired=readyHand.lerp(target,react*support);
        const bend=upper.clone().lerp(direction(sign*.94,-.25,.04),react).normalize();
        solveLimb(arm,forearm,hand,desired,bend);
        openPalm(side);
      }
      rig.updateMatrixWorld(true);
    }
-   const result={rig,update};
+   // Kontaktní objemy odpovídají skutečné animované kostře. Vzorkování
+   // celé úsečky letu zabrání průletu míče končetinou mezi dvěma snímky.
+   function handCenter(side){
+     const hand=joints[side+'Hand'],p=pos(hand);
+     const f=hand.children.find(b=>b.isBone&&/middle/i.test(b.name))||hand.children.find(b=>b.isBone&&/index/i.test(b.name));
+     return f?p.lerp(pos(f),.8).addScaledVector(front,.018):p.addScaledVector(front,.055);
+   }
+   function catchPosition(){return handCenter('Right').add(handCenter('Left')).multiplyScalar(.5).addScaledVector(front,ballRadius*.48);}
+   function intersectBall(from,to){
+     if(Math.min(from.z,to.z)>-4.45||Math.max(from.z,to.z)<-6.25)return null;
+     const rightHand=handCenter('Right'),leftHand=handCenter('Left');
+     const upper=pos(joints.RightArm).add(pos(joints.LeftArm)).multiplyScalar(.5);
+     const capsules=[{a:pos(joints.Hips),b:upper,r:.16,kind:'body'},
+       {a:pos(joints.RightArm),b:pos(joints.LeftArm),r:.115,kind:'body'}];
+     for(const side of sides){
+       const h=side==='Right'?rightHand:leftHand;
+       const wrist=pos(joints[side+'Hand']),elbow=pos(joints[side+'ForeArm']),shoulder=pos(joints[side+'Arm']);
+       const hip=pos(joints[side+'UpLeg']),knee=pos(joints[side+'Leg']),ankle=pos(joints[side+'Foot']);
+       capsules.push({a:wrist,b:h,r:.079,kind:'hand'},{a:elbow,b:wrist,r:.058,kind:'arm'},
+         {a:shoulder,b:elbow,r:.075,kind:'arm'},{a:hip,b:knee,r:.081,kind:'leg'},
+         {a:knee,b:ankle,r:.061,kind:'leg'},{a:ankle,b:ankle.clone().addScaledVector(front,.14),r:.064,kind:'foot'});
+     }
+     function distanceToSegment(p,a,b){
+       const v=b.clone().sub(a),len=v.lengthSq();
+       if(len<1e-10)return p.distanceTo(a);
+       const u=THREE.MathUtils.clamp(p.clone().sub(a).dot(v)/len,0,1);
+       return p.distanceTo(a.clone().addScaledVector(v,u));
+     }
+     const steps=Math.max(1,Math.ceil(from.distanceTo(to)/.035));
+     for(let i=0;i<=steps;i++){
+       const p=from.clone().lerp(to,i/steps);
+       for(const c of capsules){
+         if(distanceToSegment(p,c.a,c.b)<=ballRadius+c.r){
+           const caught=c.kind==='hand'&&p.distanceTo(rightHand)<.23&&p.distanceTo(leftHand)<.23;
+           return {point:p,caught};
+         }
+       }
+     }
+     return null;
+   }
+   const result={rig,update,intersectBall,catchPosition};
    update(0,null);return result;
  }catch(e){scene.remove(rig);throw e;}
 }
@@ -661,47 +743,74 @@ function createHandball(){
 }
 // Míč pevně sleduje dlaň do okamžiku vypuštění. Poté letí k brance
 // a po dopadu zůstane na podlaze. Klid nebo další hod jej vrátí hráči.
+// Přesný průsečík dráhy míče s rovinou před brankářem.
+function pointOnFlightAtZ(z){
+ const p=THREE.MathUtils.clamp((z-ballStart.z)/(ballTarget.z-ballStart.z),0,1);
+ const result=ballStart.clone().lerp(ballTarget,p);result.y+=.16*4*p*(1-p);return result;
+}
 function updateBall(){
  if(!ball||!ballHand||!ballAnchor)return;
+ flightSegment=null;goalPending=false;
  const t=activeShot?activeShot.time:0;
- // Otevření dlaně je načasováno na vypuštění míče, ne až po skončení hodu.
  const open=activeShot?THREE.MathUtils.smoothstep(t,releaseTime-.015,releaseTime+.12):0;
  for(const joint of gripJoints)joint.bone.quaternion.copy(joint.grip).slerp(joint.rest,open);
  model.updateMatrixWorld(true);
  const inHand=ballHand.localToWorld(ballAnchor.clone());
+ aimMarker.visible=!!(shotAction&&!shotButton.hidden&&(!activeShot||t>=1.819));
  if(!activeShot||t<releaseTime){
    ball.position.copy(inHand);
    ball.quaternion.copy(ballHand.getWorldQuaternion(new THREE.Quaternion()));
    return;
  }
- if(!ballStart){
-   // Jediný cíl letu je uvnitř brány. Z pohledu zepředu se hod
-   // nemůže spustit a při otočení se případný rozběhnutý hod ukončí.
-   ballStart=inHand.clone();
-   ballTarget=new THREE.Vector3(0,1.25,-6.12);
+ if(shotOutcome==='caught'&&goalkeeper){ball.position.copy(goalkeeper.catchPosition());return;}
+ if(shotOutcome==='save'&&savedPoint&&savedVelocity){
+   const elapsed=Math.max(0,keeperTime-savedSceneTime);
+   const landing=(savedVelocity.y+Math.sqrt(savedVelocity.y*savedVelocity.y+19.62*Math.max(0,savedPoint.y-ballRadius)))/9.81;
+   const travel=Math.min(elapsed,landing);
+   ball.position.copy(savedPoint).addScaledVector(savedVelocity,travel);
+   ball.position.y=Math.max(ballRadius,savedPoint.y+savedVelocity.y*travel-4.905*travel*travel);
+   ball.rotation.set(travel*13,travel*5,travel*2);return;
  }
- const elapsed=t-releaseTime;
- const p=THREE.MathUtils.clamp(elapsed/flightTime,0,1);
- if(p<1){
+ let previous=ball.position.clone();
+ if(!ballStart){
+   ballStart=inHand.clone();previous=ballStart.clone();
+   ballTarget=(shotAim||aimPoint).clone();
+ }
+ const elapsed=t-releaseTime,p=THREE.MathUtils.clamp(elapsed/flightTime,0,1);
+ if(!shotOutcome){
    ball.position.copy(ballStart).lerp(ballTarget,p);
    ball.position.y+=.16*4*p*(1-p);
- }else{
-   const fall=Math.min(1,(elapsed-flightTime)/.46);
+   flightSegment={from:previous,to:ball.position.clone()};
+   goalPending=p>=1;
+ }else if(shotOutcome==='goal'){
+   const fall=Math.min(1,Math.max(0,(elapsed-flightTime)/.46));
    ball.position.copy(ballTarget);
    ball.position.y=THREE.MathUtils.lerp(ballTarget.y,ballRadius,fall*fall);
  }
  ball.rotation.set(elapsed*13,elapsed*4,elapsed*2);
 }
+function resolveShot(){
+ if(!activeShot||shotOutcome||!flightSegment)return;
+ const hit=goalkeeper?goalkeeper.intersectBall(flightSegment.from,flightSegment.to):null;
+ if(hit){
+   savedPoint=hit.point.clone();savedAt=activeShot.time;savedSceneTime=keeperTime;ball.position.copy(hit.point);
+   if(hit.caught){shotOutcome='caught';status.textContent='CHYCENO! Brankář má míč.';}
+   else{
+     shotOutcome='save';savedVelocity=new THREE.Vector3(hit.point.x<0?-1.5:1.5,.65,3.8);
+     status.textContent='ZÁKROK! Brankář míč vyrazil.';
+   }
+ }else if(goalPending){shotOutcome='goal';status.textContent='GÓL! Míč prošel do brány.';}
+}
 const clock=new THREE.Clock();renderer.setAnimationLoop(()=>{
  const dt=Math.min(clock.getDelta(),.05);keeperTime+=dt;keeperTick+=dt;
  if(mixer)mixer.update(dt);
  updateBall();
- // Brankář má vlastní animaci i v klidu. 30 aktualizací za sekundu
- // šetří výkon telefonu a stále dává plynulý pohyb.
- if(goalkeeper&&keeperTick>=1/30){
-   keeperTick%=1/30;
-   goalkeeper.update(keeperTime,activeShot?activeShot.time:null);
+ // Ve fázi střely se kostra aktualizuje před testem kontaktu.
+ if(goalkeeper&&(flightSegment||shotOutcome==='caught'||keeperTick>=1/30)){
+   keeperTick%=1/30;goalkeeper.update(keeperTime,activeShot?activeShot.time:null);
  }
+ resolveShot();
+ if(shotOutcome==='caught'&&goalkeeper)ball.position.copy(goalkeeper.catchPosition());
  renderer.render(scene,camera);
 });
 // Kamera je umístěna jako u sportovního penaltového pohledu, ale
