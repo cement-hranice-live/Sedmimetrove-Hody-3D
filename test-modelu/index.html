@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#071827">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Házená 3D">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-192.png">
 <title>Sedmimetrové hody 3D – série pěti hodů</title>
 <style>
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#071827;color:#eef7fb;font-family:system-ui,-apple-system,Segoe UI,sans-serif}
@@ -213,8 +220,21 @@ body[data-mode]:not([data-mode="keeper"]) #powerRow{justify-content:flex-end}
 @media(max-width:500px){.helpGrid{grid-template-columns:1fr}.helpCard{padding:10px 11px}.helpHeader h2{font-size:17px}.helpCard p,.helpCard li{font-size:13px}.helpWide{grid-column:auto}}
 @media(orientation:landscape) and (max-height:520px){#helpDialog{width:min(820px,calc(100% - 24px))}.helpHeader{padding:8px 12px}.helpHeader h2{font-size:16px}#helpScroll{padding:8px 11px}.helpGrid{gap:7px}.helpCard{padding:9px 10px}#helpToggle{min-width:49px;padding:5px 6px;font-size:9px}}
 </style>
+<style>
+#appLaunch[hidden],#appInstall[hidden],#installHelp[hidden]{display:none!important}
+#appLaunch{position:fixed;inset:0;z-index:100;background:#071827;display:grid;place-content:center;justify-items:center;gap:14px;pointer-events:none;transition:opacity .25s ease}
+#appLaunch img{width:112px;height:112px;object-fit:contain}
+#appLaunch strong{font-size:clamp(20px,4vw,30px);letter-spacing:.07em;color:#eef7ff;text-align:center}
+#appLaunch small{font-size:12px;letter-spacing:.16em;color:#8fb7d2}
+#appLaunch.fading{opacity:0}
+#appInstall{flex:0 0 auto;padding:5px 7px;border-color:#64cdef;background:#143b58;color:#e4faff;font-size:9px;white-space:nowrap;pointer-events:auto}
+#installHelp{margin:0 0 10px;padding:12px 14px;border:1px solid #41657b;border-radius:12px;background:#102e43;color:#cfe8f6}
+#installHelp h3{font-size:14px;margin:0 0 5px;color:#f0f8ff}#installHelp p{font-size:12px;line-height:1.45;margin:4px 0}
+#pwaReady{color:#a7e4c9}
+</style>
 </head>
 <body>
+<div id="appLaunch" hidden aria-hidden="true"><img src="./icon-192.png" alt=""><strong>HÁZENÁ 3D</strong><small>TJ CEMENT HRANICE</small></div>
 <div id="scene"></div><div id="swipeTrace" hidden></div>
 <header><h1>TEST 3D POSTAVY A ANIMACE</h1><p>Sedmimetrové hody 3D · oddělená testovací scéna</p></header>
 <section id="scoreboard" aria-label="Výsledky série">
@@ -227,7 +247,7 @@ body[data-mode]:not([data-mode="keeper"]) #powerRow{justify-content:flex-end}
 </section>
 <section id="panel">
   <div id="status" role="status" aria-live="polite">Načítám 3D postavy…</div>
-  <div id="powerRow"><div id="powerFeedback" hidden>Švihni ve směru zákroku</div><button id="soundToggle" type="button" aria-pressed="true" aria-label="Zapnout nebo vypnout zvuk">ZVUK ZAP.</button><a id="soundCredits" href="audio/credits.txt" target="_blank" rel="noopener" title="Zdroje zvuků" aria-label="Zdroje zvukových nahrávek">ⓘ</a><button id="helpToggle" type="button" aria-haspopup="dialog" aria-controls="helpDialog" aria-expanded="false">? NÁVOD</button></div>
+  <div id="powerRow"><div id="powerFeedback" hidden>Švihni ve směru zákroku</div><button id="soundToggle" type="button" aria-pressed="true" aria-label="Zapnout nebo vypnout zvuk">ZVUK ZAP.</button><a id="soundCredits" href="audio/credits.txt" target="_blank" rel="noopener" title="Zdroje zvuků" aria-label="Zdroje zvukových nahrávek">ⓘ</a><button id="appInstall" type="button" hidden>INSTALOVAT</button><button id="helpToggle" type="button" aria-haspopup="dialog" aria-controls="helpDialog" aria-expanded="false">? NÁVOD</button></div>
   <div id="error"></div>
   <details id="diagnostics"><summary>Technická diagnostika (rozbalit)</summary><div id="diagnostic"></div></details>
   <div class="actions"><button id="newSeries" class="primary" disabled>NOVÁ SÉRIE</button><button id="modeToggle" type="button" aria-label="Vybrat režim hry" aria-haspopup="dialog" aria-controls="modePicker" aria-expanded="false" disabled>7M HODY ▾</button><button id="turn" disabled>OTOČIT HRÁČE</button><button id="positionButton" type="button" hidden disabled>MÍSTO HODU</button><button id="fullscreenToggle" type="button" aria-pressed="false" title="Celá obrazovka" disabled>CELÁ OBRAZOVKA</button></div>
@@ -250,6 +270,12 @@ body[data-mode]:not([data-mode="keeper"]) #powerRow{justify-content:flex-end}
  <div class="helpHeader"><h2 id="helpTitle">Jak hrát házenou 3D</h2><button id="helpClose" type="button" aria-label="Zavřít návod">✕ ZAVŘÍT</button></div>
  <div id="helpScroll">
   <p class="helpIntro">Vyber herní režim v horní liště. V každém režimu tě čeká série pěti pokusů.</p>
+  <section id="installHelp">
+   <h3>Instalace hry do telefonu</h3>
+   <div id="installInstructions"><p><strong>Android (Chrome):</strong> otevři nabídku ⋮ a zvol Instalovat aplikaci nebo Přidat na plochu. Pokud se zobrazí tlačítko INSTALOVAT, můžeš použít i to.</p>
+   <p><strong>iPhone (Safari):</strong> klepni na Sdílet a potom Přidat na plochu.</p></div>
+   <p id="pwaReady" role="status">Pro hraní bez internetu nejdřív otevři hru s připojením a vyčkej na uložení souborů.</p>
+  </section>
   <div class="helpGrid">
    <section class="helpCard"><h3>7m hody</h3><ol>
     <li>Vlevo dole nastav <strong>SÍLU HODU (30–100 %)</strong>.</li>
@@ -290,6 +316,35 @@ body[data-mode]:not([data-mode="keeper"]) #powerRow{justify-content:flex-end}
  document.getElementById('helpClose').addEventListener('click',closeGuide);
  document.getElementById('helpDone').addEventListener('click',closeGuide);
  guide.addEventListener('close',()=>toggle.setAttribute('aria-expanded','false'));
+})();
+</script>
+<script>
+(function(){
+ const button=document.getElementById('appInstall'),launch=document.getElementById('appLaunch'),instructions=document.getElementById('installInstructions'),offline=document.getElementById('pwaReady');
+ const standalone=matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches||navigator.standalone===true;
+ let pending=null;
+ function installed(){button.hidden=true;instructions.hidden=true;}
+ if(standalone){
+   installed();launch.hidden=false;
+   const crest=new Image();
+   crest.onload=()=>{launch.querySelector('img').src=crest.src;};
+   crest.src='/Cement-Hranice-Live/znak-tj-cement-hranice-1.png?v=3';
+   setTimeout(()=>{launch.classList.add('fading');setTimeout(()=>{launch.hidden=true;},280);},1100);
+ }
+ window.addEventListener('beforeinstallprompt',event=>{
+   event.preventDefault();pending=event;if(!standalone)button.hidden=false;
+ });
+ button.addEventListener('click',async()=>{
+   if(!pending)return;
+   const prompt=pending;pending=null;button.hidden=true;
+   try{await prompt.prompt();await prompt.userChoice;}catch(e){button.hidden=false;pending=prompt;}
+ });
+ window.addEventListener('appinstalled',()=>{pending=null;installed();});
+ if('serviceWorker' in navigator){
+   navigator.serviceWorker.register('./sw.js',{scope:'./'}).then(()=>{
+     navigator.serviceWorker.ready.then(()=>{offline.textContent='Herní soubory jsou uložené. Můžeš hrát také bez internetu.';});
+   }).catch(()=>{offline.textContent='Hru lze hrát online. Soubory pro hraní bez internetu se zatím nepodařilo uložit.';});
+ }else{offline.textContent='Tento prohlížeč nepodporuje ukládání hry pro hraní bez internetu.';}
 })();
 </script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
