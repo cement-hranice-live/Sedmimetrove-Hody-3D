@@ -98,9 +98,14 @@ try{
  function jointTrack(name,times,rotations){
    const bone=bones[name];
    if(!bone||!Array.isArray(times)||!Array.isArray(rotations)||times.length!==rotations.length)return null;
+   // Zachovej původní orientaci kosti z GLB modelu. Předchozí verze
+   // zapisovala samotné Eulerovy rotace, čímž přepsala bind pose a klouby
+   // se v některých částech pohybu dostávaly do nepřirozených poloh.
+   const rest=bone.quaternion.clone();
    const values=[];
    for(const angles of rotations){
-     const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(angles[0],angles[1],angles[2],'XYZ'));
+     const delta=new THREE.Quaternion().setFromEuler(new THREE.Euler(angles[0],angles[1],angles[2],'XYZ'));
+     const q=rest.clone().multiply(delta).normalize();
      values.push(q.x,q.y,q.z,q.w);
    }
    return new THREE.QuaternionKeyframeTrack(name+'.quaternion',times,values);
