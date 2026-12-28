@@ -460,22 +460,40 @@ const netGeo=new THREE.BufferGeometry();netGeo.setAttribute('position',new THREE
    signAt(2.4,.74,side*11.27,3.36,-5.7,side>0?-Math.PI/2:Math.PI/2,hallSign('LEVELPRO','#4c3441','#f5eff2'));
    signAt(2.10,.74,side*11.27,3.36,29.4,side>0?-Math.PI/2:Math.PI/2,hallSign('SELECT','#24252b','#f4f4f0'));
  }
- // Druhé čelo: typická velká bílá plachta a modré spodní obložení.
+ // Druhé čelo: modré obložení až nad břevno, bílá klubová plachta výše.
  hallBox(26.5,7.35,.25,0,3.675,36.55,matWall);
- hallBox(23.2,2.03,.18,0,1.015,36.37,matBlueWall);
+ hallBox(23.2,2.85,.18,0,1.425,36.37,matBlueWall);
  hallBox(23.2,.19,.19,0,.095,36.26,new THREE.MeshStandardMaterial({color:0x9b3736,roughness:.8}));
- const cBanner=document.createElement('canvas');cBanner.width=2048;cBanner.height=384;
- const cb=cBanner.getContext('2d');cb.fillStyle='#f0eeec';cb.fillRect(0,0,2048,384);
- for(let i=0;i<13;i++){const x=i*157,gr=cb.createLinearGradient(x,0,x+157,0);gr.addColorStop(0,'rgba(87,75,82,.08)');gr.addColorStop(.42,'rgba(255,255,255,.25)');gr.addColorStop(1,'rgba(87,75,82,.06)');cb.fillStyle=gr;cb.fillRect(x,0,157,384);}
- cb.textAlign='center';cb.textBaseline='middle';cb.fillStyle='#202025';cb.font='900 72px Arial,sans-serif';
- for(const x of [492,1556])cb.fillText('SPOJUJE NÁS CEMENT',x,91,900);
- cb.fillStyle='#244b7d';cb.font='700 75px Arial,sans-serif';
- for(const x of [492,1556])cb.fillText('Cement Hranice',x,236,850);
- cb.beginPath();cb.arc(1024,176,77,0,Math.PI*2);cb.strokeStyle='#23477d';cb.lineWidth=7;cb.stroke();cb.fillStyle='#23477d';cb.font='800 24px Arial';cb.fillText('TJ',1024,152);cb.fillText('CEMENT',1024,188,135);cb.fillText('HRANICE',1024,219,140);
+ const cBanner=document.createElement('canvas');cBanner.width=4096;cBanner.height=320;
+ const cb=cBanner.getContext('2d');
  const bTex=new THREE.CanvasTexture(cBanner);bTex.colorSpace=THREE.SRGBColorSpace;bTex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
- const cementBanner=signAt(22.4,3.10,0,3.40,36.245,Math.PI,new THREE.MeshStandardMaterial({map:bTex,roughness:.91,side:THREE.DoubleSide}));cementBanner.name='SPOJUJE NÁS CEMENT';
+ function paintCementBanner(crest){
+   cb.fillStyle='#f5f4f1';cb.fillRect(0,0,cBanner.width,cBanner.height);
+   // Jemné záhyby skutečné plachty; kompaktní střed čitelný i na mobilu.
+   for(let i=0;i<16;i++){const x=i*256,gr=cb.createLinearGradient(x,0,x+256,0);gr.addColorStop(0,'rgba(87,75,82,.055)');gr.addColorStop(.42,'rgba(255,255,255,.18)');gr.addColorStop(1,'rgba(87,75,82,.035)');cb.fillStyle=gr;cb.fillRect(x,0,256,320);}
+   cb.textAlign='center';cb.textBaseline='middle';cb.fillStyle='#203a6c';cb.font='800 61px Arial,sans-serif';
+   cb.fillText('Spojuje nás',1723,110,330);
+   cb.fillText('Kdo vyhraje,',2373,110,330);
+   cb.font='900 83px Arial,sans-serif';
+   cb.fillText('Cement',1723,207,330);
+   cb.fillText('Cement',2373,207,330);
+   if(crest&&crest.naturalWidth&&crest.naturalHeight){
+     const scale=Math.min(268/crest.naturalWidth,268/crest.naturalHeight);
+     const w=crest.naturalWidth*scale,h=crest.naturalHeight*scale;
+     cb.drawImage(crest,2048-w/2,160-h/2,w,h);
+   }else{
+     cb.font='800 39px Arial,sans-serif';cb.fillText('TJ',2048,102,230);
+     cb.fillText('CEMENT',2048,160,230);cb.fillText('HRANICE',2048,218,230);
+   }
+   bTex.needsUpdate=true;
+ }
+ paintCementBanner(null);
+ const cementCrest=new Image();
+ cementCrest.onload=()=>paintCementBanner(cementCrest);
+ cementCrest.src='/Cement-Hranice-Live/znak-tj-cement-hranice-1.png?v=3';
+ const cementBanner=signAt(22.4,1.70,0,3.71,36.245,Math.PI,new THREE.MeshStandardMaterial({map:bTex,roughness:.91,side:THREE.DoubleSide}));cementBanner.name='SPOJUJE NÁS CEMENT';
  for(const x of [-7.3,7.3])signAt(6.35,1.43,x,.98,36.245,Math.PI,hallSign(['KVALITA OD','ZÁKLADŮ'],'#24427a','#f0f3f6'));
- for(let x=-10;x<=10;x+=3.35)upperColumns.push([.23,3.47,.22,x,5.63,36.35]);
+ for(let x=-10;x<=10;x+=3.35)upperColumns.push([.23,2.81,.22,x,5.965,36.35]);
  const farFrame=[[],[]];parts.forEach((list,k)=>list.forEach(p=>farFrame[k].push([p.w,p.h,p.d,p.x,p.y,33.8])));
  hallInstances(farFrame[0],frameBlue,false,scene);hallInstances(farFrame[1],frameWhite,false,scene);
  const farNetPoints=[];for(let i=0;i<netRest.length;i+=3)farNetPoints.push(netRest[i],netRest[i+1],27.6-netRest[i+2]);
