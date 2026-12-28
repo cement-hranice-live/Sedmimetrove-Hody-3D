@@ -47,13 +47,42 @@ button:disabled{opacity:.45}
 .actions button{font-size:10px;letter-spacing:.35px;padding:10px 8px;border-radius:8px;background:#1a3246;color:#edfaff;border-color:#64899c}
 .actions button.primary{background:#e4b85d;color:#17202a;border:0}
 #swipeTrace{background:linear-gradient(90deg,rgba(255,221,136,.20),#ffdf89);box-shadow:0 0 8px #f7c96d}
+/* Moderní výsledková tabule nad bránou. */
+#scoreboard{position:fixed;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:6;
+ width:min(340px,calc(100% - 24px));padding:9px 12px 8px;background:linear-gradient(155deg,rgba(8,29,53,.96),rgba(7,19,34,.96));border:1px solid rgba(160,207,239,.40);border-radius:13px;box-shadow:0 6px 22px rgba(0,0,0,.26);pointer-events:none}
+#scoreStats{display:grid;grid-template-columns:repeat(3,1fr);align-items:center;text-align:center;gap:4px}
+.stat{display:flex;flex-direction:column;align-items:center;gap:1px;font-size:9px;font-weight:800;letter-spacing:1px;color:#a6cde9}
+.stat+ .stat{border-left:1px solid rgba(161,208,238,.18)}
+.stat strong{font-size:23px;line-height:1;font-weight:850;font-variant-numeric:tabular-nums;color:#f4fbff;letter-spacing:-.7px}
+.stat strong span{font-size:13px;color:#a6cde9;font-weight:650}
+#roundDots{justify-content:center;gap:6px;margin-top:8px}
+.roundDot{width:17px;height:17px;font-size:10px;line-height:1}
+#panel{padding:9px 12px;border-color:rgba(160,207,239,.26);background:rgba(9,24,42,.92)}
+.actions button.primary{background:linear-gradient(135deg,#2377c2,#45b0f2);color:white}
+#powerFeedback{color:#aad9f3}
+#swipeTrace{background:linear-gradient(90deg,rgba(128,203,255,.17),#8cd7ff);box-shadow:0 0 8px #61bdf4}
+@media (orientation:landscape) and (max-height:520px){
+ #scoreboard{display:flex;align-items:center;justify-content:space-between;width:min(470px,calc(100% - 24px));padding:6px 10px;gap:13px}
+ #scoreStats{flex:1}
+ #scoreboard .stat{font-size:8px}.stat strong{font-size:19px}
+ #roundDots{margin-top:0;gap:5px}.roundDot{width:16px;height:16px;font-size:9px}
+ #panel{padding:6px 10px}#status{font-size:11px;margin:0 0 3px}#powerFeedback{font-size:10px;margin:0 0 3px;min-height:12px}
+ .actions button{padding:7px 8px}
+}
 </style>
 </head>
 <body>
 <div id="scene"></div><div id="swipeTrace" hidden></div>
 <header><h1>TEST 3D POSTAVY A ANIMACE</h1><p>Sedmimetrové hody 3D · oddělená testovací scéna</p></header>
+<section id="scoreboard" aria-label="Výsledky série">
+ <div id="scoreStats">
+   <div class="stat"><strong id="goalsVal">0<span>/5</span></strong><span>GÓLY</span></div>
+   <div class="stat"><strong id="savesVal">0</strong><span>ZÁKROKY</span></div>
+   <div class="stat"><strong id="missesVal">0</strong><span>MIMO</span></div>
+ </div>
+ <div id="roundDots" aria-label="Pět střel v sérii"></div>
+</section>
 <section id="panel">
-  <div id="roundHud"><div id="roundDots" aria-label="Pět střel v sérii"></div><div id="scoreLine">Góly 0/5</div></div>
   <div id="status" role="status" aria-live="polite">Načítám 3D postavy…</div>
   <div id="powerFeedback">Síla hodu —</div>
   <div id="error"></div>
@@ -79,48 +108,26 @@ key.shadow.camera.top=10;key.shadow.camera.bottom=-10;key.shadow.camera.near=.5;
 key.shadow.normalBias=.025;key.shadow.bias=-.0002;key.target.position.set(0,0,-2.8);
 scene.add(key,key.target);
 const fill=new THREE.DirectionalLight(0xcbe5ff,1.1);fill.position.set(5,6,-5);scene.add(fill);
-function makeWoodTexture(){
- const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=1024;
- const g=canvas.getContext('2d');let seed=7411;
+// Matný sportovní PVC povrch s jemnou strukturou místo parket.
+function makeSportSurfaceTexture(){
+ const canvas=document.createElement('canvas');canvas.width=512;canvas.height=512;
+ const g=canvas.getContext('2d');let seed=4417;
  function rand(){seed=(1664525*seed+1013904223)>>>0;return seed/4294967296;}
- g.fillStyle='#be8b54';g.fillRect(0,0,1024,1024);
- const rowH=64;
- for(let row=0;row<16;row++){
-   const shift=(row%3)*113;
-   for(let col=-1;col<4;col++){
-     const x=col*342+shift,y=row*rowH,w=342,h=rowH;
-     const hue=30+rand()*7,sat=35+rand()*17,light=58+rand()*12;
-     const grad=g.createLinearGradient(x,y,x,y+h);
-     grad.addColorStop(0,'hsl('+hue+','+sat+'%,'+(light+2)+'%)');
-     grad.addColorStop(.55,'hsl('+hue+','+sat+'%,'+light+'%)');
-     grad.addColorStop(1,'hsl('+hue+','+sat+'%,'+(light-3)+'%)');
-     g.fillStyle=grad;g.fillRect(x,y,w,h);
-     g.save();g.beginPath();g.rect(x+1,y+1,w-2,h-2);g.clip();
-     for(let k=0;k<28;k++){
-       const gy=y+rand()*h,amp=.5+rand()*2.2;
-       g.beginPath();g.moveTo(x,gy);
-       g.bezierCurveTo(x+w*.33,gy+amp,x+w*.66,gy-amp,x+w,gy+rand()*2-1);
-       g.strokeStyle='rgba(88,52,24,'+(.025+rand()*.10)+')';
-       g.lineWidth=.5+rand()*.6;g.stroke();
-     }
-     if(rand()>.74){
-       const kx=x+40+rand()*(w-80),ky=y+12+rand()*(h-24);
-       for(let j=0;j<3;j++){g.beginPath();g.ellipse(kx,ky,8+j*4,1.1+j*.8,0,0,Math.PI*2);g.strokeStyle='rgba(90,57,28,.12)';g.lineWidth=.7;g.stroke();}
-     }
-     g.restore();
-     g.strokeStyle='rgba(85,55,26,.36)';g.lineWidth=1.5;g.strokeRect(x+.75,y+.75,w-1.5,h-1.5);
-     g.strokeStyle='rgba(255,235,194,.20)';g.lineWidth=.7;g.beginPath();g.moveTo(x+2,y+2);g.lineTo(x+w-2,y+2);g.stroke();
-   }
+ g.fillStyle='#53849d';g.fillRect(0,0,512,512);
+ for(let i=0;i<18000;i++){
+   const x=rand()*512,y=rand()*512,size=.45+rand()*1.25;
+   g.fillStyle=rand()>.5?'rgba(234,244,249,.055)':'rgba(18,45,64,.058)';
+   g.fillRect(x,y,size,size);
  }
  const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;
- tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(8,8);
+ tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(10,10);
  tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return tex;
 }
-const floor=new THREE.Mesh(new THREE.PlaneGeometry(30,30),new THREE.MeshStandardMaterial({map:makeWoodTexture(),color:0xffffff,roughness:.43,metalness:.015}));
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(30,30),new THREE.MeshStandardMaterial({map:makeSportSurfaceTexture(),color:0xffffff,roughness:.80,metalness:0}));
 floor.rotation.x=-Math.PI/2;floor.position.y=-.035;floor.receiveShadow=true;scene.add(floor);
 // Čáry mají skutečnou šířku, nikoli jednobodový barevný grid.
 const courtWhite=new THREE.MeshStandardMaterial({color:0xf4f3e7,roughness:.58,side:THREE.DoubleSide});
-const courtBlue=new THREE.MeshStandardMaterial({color:0x326b88,roughness:.65,side:THREE.DoubleSide});
+const courtBlue=new THREE.MeshStandardMaterial({color:0xc2d6e0,roughness:.65,side:THREE.DoubleSide});
 function paintedLine(points,width,material,dashed=false){
  const v=[],Y=-.031;let distance=0;
  for(let i=1;i<points.length;i++){
@@ -149,8 +156,8 @@ paintedLine([[-10,-6.2],[-10,12]],.055,courtWhite);paintedLine([[10,-6.2],[10,12
 paintedLine(goalArc(5.12),.055,courtWhite);paintedLine(goalArc(7.7),.045,courtBlue,true);
 paintedLine([[-.50,-.27],[.50,-.27]],.06,courtWhite);
 paintedLine([[-.22,-2.65],[.22,-2.65]],.055,courtWhite);
-// Červenobílé díly rámu, přesně kolem stávajícího herního otvoru.
-const frameRed=new THREE.MeshStandardMaterial({color:0xa92331,roughness:.36,metalness:.08});
+// Modrobílé díly rámu, přesně kolem stávajícího herního otvoru.
+const frameBlue=new THREE.MeshStandardMaterial({color:0x1265b4,roughness:.36,metalness:.08});
 const frameWhite=new THREE.MeshStandardMaterial({color:0xf4f2e7,roughness:.35,metalness:.06});
 const parts=[[],[]];
 for(const x of [-1.5,1.5]){
@@ -160,7 +167,7 @@ for(let i=0;i<12;i++){
  const w=3.12/12;parts[(i+1)%2].push({x:-1.56+(i+.5)*w,y:2,z:-6.2,w,h:.12,d:.12});
 }
 parts.forEach((list,i)=>{
- const inst=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),i?frameWhite:frameRed,list.length);
+ const inst=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),i?frameWhite:frameBlue,list.length);
  const temp=new THREE.Object3D();
  list.forEach((p,index)=>{temp.position.set(p.x,p.y,p.z);temp.scale.set(p.w,p.h,p.d);temp.updateMatrix();inst.setMatrixAt(index,temp.matrix);});
  inst.castShadow=true;inst.receiveShadow=true;scene.add(inst);
@@ -187,6 +194,7 @@ for(let i=0;i<=8;i++){
 const netGeo=new THREE.BufferGeometry();netGeo.setAttribute('position',new THREE.Float32BufferAttribute(netLines,3));
 const net=new THREE.LineSegments(netGeo,new THREE.LineBasicMaterial({color:0xe9eff0,transparent:true,opacity:.76,depthWrite:false}));scene.add(net);
 const matWall=new THREE.MeshStandardMaterial({color:0xd9e1e3,roughness:.94});
+const matBack=new THREE.MeshStandardMaterial({color:0x1e4162,roughness:.90});
 const matBase=new THREE.MeshStandardMaterial({color:0x324d62,roughness:.83});
 const matColumn=new THREE.MeshStandardMaterial({color:0xb1bfc5,roughness:.85});
 const matGlass=new THREE.MeshStandardMaterial({color:0xb2d0db,emissive:0x93bdce,emissiveIntensity:.31,roughness:.45});
@@ -195,7 +203,7 @@ const matMetal=new THREE.MeshStandardMaterial({color:0x465b68,roughness:.55,meta
 function hallBox(w,h,d,x,y,z,material,shadow=false){
  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);m.position.set(x,y,z);m.castShadow=shadow;m.receiveShadow=true;scene.add(m);return m;
 }
-hallBox(22,6.6,.24,0,3.3,-10.05,matWall);
+hallBox(22,6.6,.24,0,3.3,-10.05,matBack);
 hallBox(22,1.30,.26,0,.65,-9.90,matBase);
 for(const x of [-10.2,10.2]){
  hallBox(.24,6.6,26,x,3.3,1.5,matWall);
@@ -204,7 +212,7 @@ for(const x of [-10.2,10.2]){
 for(let i=-4;i<=4;i++){
  const x=i*2.35;
  hallBox(.13,5.25,.18,x,3.75,-9.83,matColumn);
- if(i<4)hallBox(1.70,1.00,.08,x+1.175,4.45,-9.79,matGlass);
+ if(i<4&&Math.abs(x+1.175)>3.5)hallBox(1.70,1.00,.08,x+1.175,4.45,-9.79,matGlass);
 }
 hallBox(22,.085,.20,0,1.32,-9.75,matColumn);
 hallBox(22,.13,.20,0,5.28,-9.75,matColumn);
@@ -212,6 +220,37 @@ for(const x of [-5.5,5.5]){
  hallBox(3.0,.085,.36,x,.47,-8.70,matBench,true);
  for(const dx of [-1.22,1.22])hallBox(.065,.46,.30,x+dx,.23,-8.70,matMetal,true);
 }
+// Klubové pozadí s existujícím originálním znakem z klubového webu.
+function cementBackdrop(){
+ const c=document.createElement('canvas');c.width=1024;c.height=460;
+ const g=c.getContext('2d');
+ const texture=new THREE.CanvasTexture(c);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+ function draw(logo){
+   const grad=g.createLinearGradient(0,0,1024,460);grad.addColorStop(0,'#183b62');grad.addColorStop(1,'#0c2543');
+   g.fillStyle=grad;g.fillRect(0,0,1024,460);
+   g.fillStyle='#f1f5f7';g.beginPath();g.moveTo(0,0);g.lineTo(382,0);g.lineTo(316,460);g.lineTo(0,460);g.closePath();g.fill();
+   if(logo){
+     const fit=Math.min(276/logo.width,310/logo.height);
+     const w=logo.width*fit,h=logo.height*fit;
+     g.drawImage(logo,171-w/2,230-h/2,w,h);
+   }else{
+     g.textAlign='center';g.fillStyle='#173b62';g.font='800 44px system-ui';g.fillText('TJ CEMENT',170,215);
+     g.font='800 32px system-ui';g.fillText('HRANICE',170,260);
+   }
+   g.textAlign='left';g.textBaseline='alphabetic';g.fillStyle='#f1f5f7';
+   g.font='700 63px system-ui';g.fillText('spojuje nás',402,200);
+   g.font='900 110px system-ui';g.fillText('Cement',391,315);
+   g.fillStyle='#79c4f6';g.fillRect(402,345,486,9);
+   texture.needsUpdate=true;
+ }
+ draw(null);
+ const logo=new Image();
+ logo.onload=()=>draw(logo);
+ logo.src='/Cement-Hranice-Live/znak-tj-cement-hranice-1.png?v=3';
+ const banner=new THREE.Mesh(new THREE.PlaneGeometry(4.4,2.0),new THREE.MeshBasicMaterial({map:texture,toneMapped:false}));
+ banner.position.set(0,1.60,-9.60);scene.add(banner);
+}
+cementBackdrop();
 // Nenápadná zadní konstrukce, která drží síť v prostoru.
 for(const x of [-1.5,1.5]){
  hallBox(.045,2,.045,x,1,backZ,matMetal);
@@ -230,7 +269,7 @@ const seriesLength=5;let roundResults=[],resultShownAt=0,gesture=null,shotDestin
 let shotAim=null,shotOutcome=null,flightSegment=null,goalPending=false,savedAt=0,savedSceneTime=0,savedPoint=null,savedVelocity=null;
 const loader=new GLTFLoader();
 const newSeriesButton=document.querySelector('#newSeries'),turnButton=document.querySelector('#turn');
-const roundDots=document.querySelector('#roundDots'),scoreLine=document.querySelector('#scoreLine'),powerFeedback=document.querySelector('#powerFeedback'),swipeTrace=document.querySelector('#swipeTrace');
+const roundDots=document.querySelector('#roundDots'),goalsVal=document.querySelector('#goalsVal'),savesVal=document.querySelector('#savesVal'),missesVal=document.querySelector('#missesVal'),powerFeedback=document.querySelector('#powerFeedback'),swipeTrace=document.querySelector('#swipeTrace');
 renderRound();
 try{
  status.textContent='Načítám hráče z našeho webu…';
@@ -552,7 +591,7 @@ function renderRound(){
    dot.setAttribute('aria-label','Hod '+(i+1)+': '+(r==='goal'?'gól':type==='save'?'zákrok':r?'mimo nebo konstrukce':'čeká'));
    dot.title=dot.getAttribute('aria-label');roundDots.appendChild(dot);
  }
- scoreLine.textContent='Góly '+goals+'/5 · Zákroky '+saves+' · Mimo '+misses;
+ goalsVal.innerHTML=goals+'<span>/5</span>';savesVal.textContent=saves;missesVal.textContent=misses;
 }
 function refreshShotControl(){
  const allowed=canThrow(),complete=roundResults.length>=seriesLength;
@@ -1166,33 +1205,39 @@ function framePenaltyCamera(){
  if(!cameraFramingCenter){camera.updateProjectionMatrix();return;}
  const c=cameraFramingCenter;
  const wide=THREE.MathUtils.clamp((camera.aspect-.60)/1.20,0,1);
- const distance=5+3.1*wide;
- const lateral=.55+1.6*wide;
- const height=2.65+.65*wide;
+ // Delší ohnisko opticky přiblíží bránu a ořízne zbytečné okolí.
+ const distance=7.6+4.4*wide,lateral=.57+1.6*wide,height=2.15+.45*wide;
  camera.position.set(c.x+lateral,height,c.z+distance);
- // Přímka pohledu protíná střed brány; sklon dolů ji umisťuje
- // výš na displeji a ponechává prostor pro celé tělo a ovládání.
- camera.lookAt(0,-.35-.48*wide,-6.2);
- camera.updateMatrixWorld(true);
- let halfTan=Math.tan(THREE.MathUtils.degToRad((42-17*wide)/2));
- const panel=document.querySelector('#panel');
- const reserved=Math.max(82,innerHeight-panel.getBoundingClientRect().top+12);
- const lowerNdc=THREE.MathUtils.clamp(1-2*reserved/Math.max(1,innerHeight),.42,.85);
+ const panel=document.querySelector('#panel'),score=document.querySelector('#scoreboard');
+ const bottomReserved=Math.max(50,innerHeight-panel.getBoundingClientRect().top+8);
+ const topReserved=Math.max(44,score.getBoundingClientRect().bottom+7);
+ const lowerNdc=THREE.MathUtils.clamp(1-2*bottomReserved/Math.max(1,innerHeight),.40,.89);
+ const upperNdc=THREE.MathUtils.clamp(1-2*topReserved/Math.max(1,innerHeight),.40,.90);
  const points=[];
- // Rezerva na krajní polohy těla i házecí paže a míče.
- for(const x of [c.x-.43,c.x+.72])
+ for(const x of [c.x-.39,c.x+.72])
    for(const y of [0,2.14])
-     for(const z of [c.z-.55,c.z+.55])points.push(new THREE.Vector3(x,y,z));
+     for(const z of [c.z-.5,c.z+.5])points.push(new THREE.Vector3(x,y,z));
  for(const x of [-1.56,1.56])
    for(const y of [0,2.06])points.push(new THREE.Vector3(x,y,-6.2));
- for(const point of points){
-   const v=point.applyMatrix4(camera.matrixWorldInverse),depth=-v.z;
-   if(depth<=.1)continue;
-   halfTan=Math.max(halfTan,Math.abs(v.x)/(depth*camera.aspect*.92),
-       v.y/(depth*.89),-v.y/(depth*lowerNdc));
+ for(const x of [-2.2,2.2])
+   for(const y of [.60,2.60])points.push(new THREE.Vector3(x,y,-9.60));
+ let best={cost:Infinity,y:.1,halfTan:1};
+ const goalMid=new THREE.Vector3(0,1.03,-6.2);
+ for(let i=-25;i<=30;i++){
+   const y=i*.05;
+   camera.lookAt(0,y,-6.2);camera.updateMatrixWorld(true);
+   let k=.07;
+   for(const point of points){
+     const v=point.clone().applyMatrix4(camera.matrixWorldInverse),depth=-v.z;
+     if(depth<=.1)continue;
+     k=Math.max(k,Math.abs(v.x)/(depth*camera.aspect*.96),v.y/(depth*upperNdc),-v.y/(depth*lowerNdc));
+   }
+   const g=goalMid.clone().applyMatrix4(camera.matrixWorldInverse),goalNdc=g.y/(-g.z*k);
+   const cost=k+Math.abs(goalNdc-.24)*.04;
+   if(cost<best.cost)best={cost,y,halfTan:k};
  }
- camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(halfTan));
- camera.updateProjectionMatrix();
+ camera.lookAt(0,best.y,-6.2);camera.updateMatrixWorld(true);
+ camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(best.halfTan));camera.updateProjectionMatrix();
 }
 addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);framePenaltyCamera()});
 </script>
