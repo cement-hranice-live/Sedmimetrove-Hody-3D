@@ -1490,42 +1490,78 @@ function refineFace(rig,joints,keeper){
     // Původní delší vlasová skořepina by i po přebarvení vytvářela ofinu;
     // krátký sestřih proto vykreslíme přímo na povrchu hlavy.
     if(keeper&&isHair){mesh.visible=false;continue;}
-    const geo=mesh.geometry.clone(),face=new Float32Array(raw.length),shift=new Float32Array(raw.length);
+    const geo=mesh.geometry.clone(),face=new Float32Array(raw.length);
    const inv=new THREE.Matrix3().setFromMatrix4(mesh.matrixWorld).invert();
    const faceAxes={up:up.clone().applyMatrix3(inv),right:right.clone().applyMatrix3(inv),front:front.clone().applyMatrix3(inv)};
-   for(let i=0;i<raw.length;i+=3){
-     const x=(raw[i]-cx)/halfW,y=(raw[i+1]-minY)/height,z=(raw[i+2]-minZ)/depth;
-     face.set([x,y,z],i);
-     // Odlišné proporce hlav, plynule navázané na krk. Deformace
-     // se vyhodnotí stejně pro všechny části hlavy (včetně samostatných očí).
-     const smooth=(x,a,b)=>{const u=THREE.MathUtils.clamp((x-a)/(b-a),0,1);return u*u*(3-2*u);};
-     const mask=smooth(y,-.025,.16)*(1-smooth(y,1.00,1.12))*(1-smooth(Math.abs(x),1.04,1.23))*smooth(z,-.10,.02)*(1-smooth(z,1.08,1.20));
-     const jaw=Math.exp(-Math.pow((y-.27)/.19,2))*Math.exp(-Math.pow((Math.abs(x)-.72)/.31,2));
-     const cheek=Math.exp(-Math.pow((y-.45)/.15,2))*Math.exp(-Math.pow((Math.abs(x)-.65)/.36,2));
-     const cranium=Math.exp(-Math.pow((y-.78)/.31,2));
-     const nose=Math.exp(-Math.pow(x/.21,2))*Math.exp(-Math.pow((y-.47)/.15,2))*smooth(z,.77,.93);
-     const chin=Math.exp(-Math.pow(x/.46,2))*Math.exp(-Math.pow((y-.17)/.12,2))*smooth(z,.66,.91);
-     // Havran: výraznější lícní kosti, užší spodní čelist, rovnější nos.
-      // Mrkva: vyšší čelo, širší hranatá čelist, plnější brada a nos.
-      const brow=Math.exp(-Math.pow((y-.635)/.105,2))*Math.exp(-Math.pow((Math.abs(x)-.42)/.30,2))*smooth(z,.61,.85);
-      const bridge=Math.exp(-Math.pow(x/.16,2))*Math.exp(-Math.pow((y-.55)/.12,2))*smooth(z,.75,.91);
-      const forehead=Math.exp(-Math.pow((y-.77)/.19,2))*smooth(z,.53,.80);
-      const mouth=Math.exp(-Math.pow(x/.40,2))*Math.exp(-Math.pow((y-.31)/.07,2))*smooth(z,.70,.90);
-      let lateral=halfW*x*(keeper?.083:-.044)*(.45+.55*cranium)+Math.sign(x)*(jaw*(keeper?.010:-.0040)+cheek*(keeper?.003:.0025));
-      let vertical=height*(y-.15)*(keeper?.018:.032)+chin*(keeper?-.003:.0015);
-      const tip=!keeper?Math.exp(-Math.pow(x/.32,2))*Math.exp(-Math.pow((y-.28)/.17,2))*(1-smooth(z,.22,.53)):0;
-      let forward=nose*(keeper?.0035:-.0018)+chin*(keeper?.0045:.0005)+tip*.005+bridge*(keeper?.0024:.0014)+brow*(keeper?.0025:.0016)+forehead*(keeper?-.0010:.0008)+mouth*(keeper?-.0015:.0010);
-      if(isHair&&!keeper){
-        // Mírné zvednutí vpředu a učesání k levé straně Havrana.
-        const quiff=smooth(y,.67,.87)*smooth(z,.37,.69)*(1-smooth(Math.abs(x),.75,1.04));
-        vertical+=quiff*(.0075+.0025*Math.cos((x+.15)*2.6));
-        lateral-=quiff*.008;
-        forward+=quiff*.0035;
-      }
-      v.copy(right).multiplyScalar(lateral*mask).addScaledVector(up,vertical*mask).addScaledVector(front,forward*mask);
-     v.applyMatrix3(inv);shift.set([v.x,v.y,v.z],i);
+   // Individuální prostorový profil podle čelních a šikmých portrétů.
+   // Posun v metrech v anatomických osách, nikoli pouze barva či shaderová silueta.
+   const smooth=(x,a,b)=>THREE.MathUtils.smoothstep(x,a,b);
+   const bell=(x,c,w)=>Math.exp(-Math.pow((x-c)/w,2));
+   function headDelta(x,y,z,out){
+     const ax=Math.abs(x);
+     const mask=smooth(y,-.025,.16)*(1-smooth(y,1.04,1.13))*(1-smooth(ax,1.08,1.28))*smooth(z,-.12,.025)*(1-smooth(z,1.08,1.22));
+     if(mask<1e-7)return out.set(0,0,0);
+     const cheek=bell(y,.46,.13),jaw=bell(y,.25,.135)*bell(ax,.70,.36);
+     const chin=bell(y,.17,.10)*bell(x,0,.40)*smooth(z,.60,.84);
+     const temple=bell(y,.67,.16),upper=bell(y,.81,.19);
+     const forehead=bell(y,.77,.15)*smooth(z,.57,.84);
+     const noseWing=bell(y,.44,.105)*bell(x,0,.40)*smooth(z,.79,.96);
+     const noseTip=bell(y,.455,.12)*bell(x,0,.18)*smooth(z,.77,.96);
+     const bridge=bell(y,.54,.11)*bell(x,0,.19)*smooth(z,.74,.90);
+     const brow=bell(y,.64,.082)*bell(ax,.42,.25)*smooth(z,.68,.86);
+     const rear=(1-smooth(z,.20,.53))*smooth(y,.43,.70);
+     const sideJaw=jaw*smooth(z,.23,.70);
+     let lateral=halfW*x*(keeper?(.025*cheek+.038*temple+.062*upper):(.119*cheek+.065*temple+.067*upper));
+     // Havran: obrys se od lícních kostí zužuje k měkčeji zaoblené bradě.
+     // Mrkva: spánky a čelo zůstávají širší než spodní čelist.
+     lateral+=Math.sign(x)*jaw*(keeper?-.0065:-.0070);
+     lateral+=halfW*x*chin*(keeper?.025:.135);
+     lateral-=halfW*x*noseWing*(keeper?.14:.18);
+     let vertical=keeper?(.0085*smooth(y,.62,.92)-.0025*chin):(-.013*(y-.52)+.004*chin);
+     // Méně kulovitý horní obrys Mrkvy, jemně plnější strany čela.
+     vertical+=keeper?.0075*bell(y,.85,.14)*bell(ax,.65,.26):.0015*upper*bell(ax,.58,.28);
+     vertical+=sideJaw*(keeper?.0038:.0048);
+     let forward=rear*(keeper?.0058:.0070)-sideJaw*(keeper?.0055:.0047)
+        -noseTip*(keeper?.0030:.0038)+bridge*(keeper?.0008:.0012)
+        +forehead*(keeper?.0030:.0010)-brow*(keeper?.0010:.0017)
+        +chin*(keeper?.0018:-.0010);
+     if(isHair&&!keeper){
+       const quiff=smooth(y,.67,.87)*smooth(z,.37,.69)*(1-smooth(ax,.75,1.04));
+       vertical+=quiff*(.0075+.0025*Math.cos((x+.15)*2.6)); lateral-=quiff*.008; forward+=quiff*.0035;
+     }
+     return out.set(lateral*mask,vertical*mask,forward*mask);
    }
-   geo.setAttribute('faceCoord',new THREE.BufferAttribute(face,3));geo.setAttribute('faceShift',new THREE.BufferAttribute(shift,3));mesh.geometry=geo;
+   const posAttr=geo.attributes.position,normAttr=geo.attributes.normal;
+   const normalWorld=new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld),normalLocal=normalWorld.clone().invert();
+   const delta=new THREE.Vector3(),plus=new THREE.Vector3(),minus=new THREE.Vector3(),dx=new THREE.Vector3(),dy=new THREE.Vector3(),dz=new THREE.Vector3();
+   const n=new THREE.Vector3(),j=new THREE.Matrix3(),basis=new THREE.Vector3();
+   const e=.0005;
+   for(let i=0;i<raw.length;i+=3){
+     const index=i/3,x=(raw[i]-cx)/halfW,y=(raw[i+1]-minY)/height,z=(raw[i+2]-minZ)/depth;
+     face.set([x,y,z],i);
+     headDelta(x,y,z,delta);
+     if(delta.lengthSq()<1e-15)continue;
+     // Upravit skutečné vrcholy i jejich normály; původní kostra, váhy,
+     // UV a mimika zůstávají. Normála je přenesena inverzní transpozicí Jacobiánu.
+     v.copy(right).multiplyScalar(delta.x).addScaledVector(up,delta.y).addScaledVector(front,delta.z).applyMatrix3(inv);
+     posAttr.setXYZ(index,posAttr.getX(index)+v.x,posAttr.getY(index)+v.y,posAttr.getZ(index)+v.z);
+     if(normAttr){
+       dx.copy(headDelta(x+e/halfW,y,z,plus)).sub(headDelta(x-e/halfW,y,z,minus)).multiplyScalar(.5/e);
+       dy.copy(headDelta(x,y+e/height,z,plus)).sub(headDelta(x,y-e/height,z,minus)).multiplyScalar(.5/e);
+       dz.copy(headDelta(x,y,z+e/depth,plus)).sub(headDelta(x,y,z-e/depth,minus)).multiplyScalar(.5/e);
+       j.set(1+dx.x,dy.x,dz.x,dx.y,1+dy.y,dz.y,dx.z,dy.z,1+dz.z);
+       if(Math.abs(j.determinant())>.08){
+         n.fromBufferAttribute(normAttr,index).applyMatrix3(normalWorld);
+         basis.set(n.dot(right),n.dot(up),n.dot(front)).applyMatrix3(j.invert().transpose());
+         n.copy(right).multiplyScalar(basis.x).addScaledVector(up,basis.y).addScaledVector(front,basis.z).applyMatrix3(normalLocal).normalize();
+         normAttr.setXYZ(index,n.x,n.y,n.z);
+       }
+     }
+   }
+   geo.setAttribute('faceCoord',new THREE.BufferAttribute(face,3));
+   posAttr.needsUpdate=true;if(normAttr)normAttr.needsUpdate=true;
+   geo.computeBoundingBox();geo.computeBoundingSphere();mesh.geometry=geo;
+   if(mesh.isSkinnedMesh){mesh.computeBoundingBox();mesh.computeBoundingSphere();}
    function patch(old){
      if(!old?.isMeshStandardMaterial)return old;
      const mat=old.clone(),previous=old.onBeforeCompile.bind(old),oldKey=old.customProgramCacheKey();
@@ -1539,9 +1575,9 @@ function refineFace(rig,joints,keeper){
         shader.uniforms.faceMaterial={value:new THREE.Vector3(materialSkin?1:0,isHair?1:0,explicitEye?1:0)};
        shader.uniforms.faceMotion=motion.params;shader.uniforms.faceEye={value:new THREE.Vector2(eyeX,eyeY)};
        shader.uniforms.faceLocalUp={value:faceAxes.up};shader.uniforms.faceLocalRight={value:faceAxes.right};shader.uniforms.faceLocalFront={value:faceAxes.front};
-       shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 faceCoord; attribute vec3 faceShift; varying vec3 vFaceCoord; uniform vec4 faceMotion; uniform vec2 faceEye; uniform vec3 faceLocalUp,faceLocalRight,faceLocalFront;');
+       shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 faceCoord; varying vec3 vFaceCoord; uniform vec4 faceMotion; uniform vec2 faceEye; uniform vec3 faceLocalUp,faceLocalRight,faceLocalFront;');
        shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-         vFaceCoord=faceCoord; transformed+=faceShift;
+         vFaceCoord=faceCoord;
          vec3 fp=faceCoord;
          float frontFace=smoothstep(.57,.85,fp.z)*(1.0-smoothstep(1.02,1.13,fp.z));
          vec2 lid=(vec2(abs(fp.x),fp.y)-faceEye)/vec2(.21,.105);
@@ -1655,7 +1691,7 @@ function refineFace(rig,joints,keeper){
          normal=faceRelief(normal,-vViewPosition,faceSurfaceHeight);
        `);
      };
-     mat.customProgramCacheKey=()=>oldKey+'-face-portraits-v7-'+(keeper?'mrkva':'havran')+'-'+(materialSkin?'skin':isHair?'hair':explicitEye?'eye':'other');
+     mat.customProgramCacheKey=()=>oldKey+'-face-shape-v8-'+(keeper?'mrkva':'havran')+'-'+(materialSkin?'skin':isHair?'hair':explicitEye?'eye':'other');
      mat.needsUpdate=true;return mat;
    }
    mesh.material=Array.isArray(mesh.material)?mesh.material.map(patch):patch(mesh.material);
