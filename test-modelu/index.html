@@ -725,10 +725,10 @@ function refreshShotControl(){
  newSeriesButton.disabled=!ready||!!activeShot||portraitMode!==0;
  turnButton.disabled=!ready||!!activeShot||portraitMode!==0;
  portraitButton.disabled=!ready||!!activeShot||!portraitHeads.has(model);
- portraitButton.textContent=portraitMode===1?'DETAIL BRANKÁŘE':portraitMode===2?'ZPĚT DO HRY':'DETAIL TVÁŘE';
+ portraitButton.textContent=portraitMode===1?'DETAIL ZÁTYLKU':portraitMode===3?'DETAIL BRANKÁŘE':portraitMode===2?'ZPĚT DO HRY':'DETAIL TVÁŘE';
  renderRound();
  if(portraitMode){
-   status.textContent=portraitMode===1?'Detail střelce · dalším stisknutím zobrazíš brankáře.':'Detail brankáře · stiskni ZPĚT DO HRY.';
+   status.textContent=portraitMode===1?'Detail střelce · dalším stisknutím zobrazíš zátylek.':portraitMode===3?'Detail zátylku střelce · dalším stisknutím zobrazíš brankáře.':'Detail brankáře · stiskni ZPĚT DO HRY.';
  }else if(complete){
    const goals=roundResults.filter(r=>r==='goal').length;
    status.textContent='Konec série: '+goals+' z 5 gólů ('+goals*20+' %).';
@@ -778,7 +778,7 @@ turnButton.addEventListener('click',()=>{
 });
 portraitButton.addEventListener('click',()=>{
  if(!ready||activeShot||!portraitHeads.has(model))return;
- portraitMode=portraitMode===0?1:portraitMode===1&&goalkeeper&&portraitHeads.has(goalkeeper.rig)?2:0;
+ portraitMode=portraitMode===0?1:portraitMode===1?3:portraitMode===3&&goalkeeper&&portraitHeads.has(goalkeeper.rig)?2:0;
  refreshShotControl();
 });
 // Jediné herní gesto: začátek u střelce, švih směrem k bráně.
@@ -1239,8 +1239,8 @@ function refineFace(rig,joints,keeper){
      const lateral=halfW*x*(keeper?.095:-.071)*(.45+.55*cranium)+Math.sign(x)*(jaw*(keeper?.0105:-.008)+cheek*(keeper?.005:-.002));
      const vertical=height*(y-.15)*(keeper?-.031:.046)+chin*(keeper?-.002:.003);
      // Lehké vyhlazení případného geometrického výběžku uprostřed zátylku.
-     const tip=!keeper?Math.exp(-Math.pow(x/.27,2))*Math.exp(-Math.pow((y-.61)/.12,2))*(1-smooth(z,.19,.48)):0;
-     const forward=nose*(keeper?.0045:-.0025)+chin*(keeper?.004:-.002)+tip*.004;
+     const tip=!keeper?Math.exp(-Math.pow(x/.32,2))*Math.exp(-Math.pow((y-.28)/.17,2))*(1-smooth(z,.22,.53)):0;
+     const forward=nose*(keeper?.0045:-.0025)+chin*(keeper?.004:-.002)+tip*.006;
      v.copy(right).multiplyScalar(lateral*mask).addScaledVector(up,vertical*mask).addScaledVector(front,forward*mask);
      v.applyMatrix3(inv);shift.set([v.x,v.y,v.z],i);
    }
@@ -1276,18 +1276,21 @@ function refineFace(rig,joints,keeper){
          complexion*=mix(vec3(1.035,1.005,.982),vec3(.98,.965,.948),faceKeeper)*skinMask+vec3(1.0-skinMask);
          // Krátký tmavý střih střelce a zřetelně teplejší odstín u brankáře.
          // Střelec: mělké zaoblení linie krku, bez špičatého zakončení.
-         float roundBack=.685+.038*fc.x*fc.x;
+         float roundBack=.355+.062*fc.x*fc.x;
          float sideFront=.78+.015*abs(fc.x)-.012*sin(fc.x*8.0);
          float shooterLine=mix(roundBack,sideFront,smoothstep(.22,.80,fc.z));
          float keeperLine=mix(.62,.75,frontMask)+.027*abs(fc.x)-.018*sin(fc.x*8.0+1.25);
          float hairLine=mix(shooterLine,keeperLine,faceKeeper);
          float cap=smoothstep(hairLine-.018,hairLine+.030,fc.y)*faceMask;
          float oldHair=(1.0-smoothstep(.066,.24,lightness))*smoothstep(.60,.78,fc.y)*faceMask;
-         float backOnly=(1.0-smoothstep(.20,.53,fc.z))*(1.0-smoothstep(.77,1.02,abs(fc.x)))*(1.0-faceKeeper);
-         float clipped=backOnly*(1.0-smoothstep(roundBack-.020,roundBack+.010,fc.y))*smoothstep(.38,.49,fc.y)*faceMask;
-         float oldDark=1.0-smoothstep(.11,.29,lightness);
-         complexion=mix(complexion,faceNapeTone,clipped*oldDark*.96);
-         oldHair*=1.0-clipped;
+         float backOnly=(1.0-smoothstep(.42,.68,fc.z))*(1.0-smoothstep(.91,1.10,abs(fc.x)))*(1.0-faceKeeper)*step(-.09,fc.z);
+         // Odstraň celý starý hrot i pod dříve zvolenou hranicí.
+         float cleanNape=backOnly*(1.0-smoothstep(roundBack-.018,roundBack+.010,fc.y))*smoothstep(-.12,.025,fc.y);
+         float oldDark=1.0-smoothstep(.105,.265,lightness);
+         complexion=mix(complexion,faceNapeTone,cleanNape*oldDark);
+         oldHair*=1.0-cleanNape;
+         // Jeden nepřerušený tmavý střih od temene až po mělký oblouk.
+         float rearCoverage=backOnly*faceMask*smoothstep(roundBack-.009,roundBack+.017,fc.y);
          float grain=.88+.22*sin(fc.x*110.0+fc.y*175.0+sin(fc.z*43.0))+.12*pores;
          vec3 hairTone=faceHair*max(.42,grain);
          // Krátké strniště brankáře sleduje čelist, bradu a kotlety;
@@ -1300,14 +1303,16 @@ function refineFace(rig,joints,keeper){
          float whisker=step(.51,fract(sin(dot(floor(fc*vec3(220.0,170.0,230.0)),vec3(12.9898,78.233,39.3468)))*43758.5453));
          vec3 beardTone=mix(complexion*.63,vec3(.135,.095,.065),whisker*.48);
          complexion=mix(complexion,beardTone,beardZone*(.55+.33*whisker));
-         diffuseColor.rgb=mix(complexion,hairTone,max(cap*skinMask*.94,oldHair*.86));
+         diffuseColor.rgb=mix(complexion,hairTone,max(cap*skinMask*.94,oldHair*.86)*(1.0-cleanNape));
+         vec3 continuousHair=faceHair*(.89+.10*grain);
+         diffuseColor.rgb=mix(diffuseColor.rgb,continuousHair,rearCoverage);
        `);
        shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
          roughnessFactor=mix(roughnessFactor,.64,skinMask*.6);
-         roughnessFactor=mix(roughnessFactor,.83,max(cap*skinMask,oldHair)*.5);
+         roughnessFactor=mix(roughnessFactor,.83,max(max(cap*skinMask,oldHair),rearCoverage)*.5);
        `);
      };
-     mat.customProgramCacheKey=()=>oldKey+'-face-v3-'+(keeper?'keeper':'shooter');
+     mat.customProgramCacheKey=()=>oldKey+'-face-v4-'+(keeper?'keeper':'shooter');
      mat.needsUpdate=true;return mat;
    }
    mesh.material=Array.isArray(mesh.material)?mesh.material.map(patch):patch(mesh.material);
@@ -1877,7 +1882,7 @@ const clock=new THREE.Clock();renderer.setAnimationLoop(()=>{
 // Kamera je umístěna jako u sportovního penaltového pohledu, ale
 // při změně orientace telefonu automaticky zachová celého hráče i bránu.
 function framePortrait(){
- const rig=portraitMode===1?model:goalkeeper?.rig,data=rig&&portraitHeads.get(rig);
+ const rig=portraitMode===1||portraitMode===3?model:goalkeeper?.rig,data=rig&&portraitHeads.get(rig);
  if(!data)return false;
  rig.updateMatrixWorld(true);
  const center=data.head.localToWorld(data.focus.clone());
@@ -1886,7 +1891,7 @@ function framePortrait(){
  // Obličej vždy sledujeme z jeho přední strany, i když byl hráč otočen.
  const narrow=Math.max(.36,Math.min(1,camera.aspect));
  const distance=Math.max(.66,data.width/(2*Math.tan(THREE.MathUtils.degToRad(17))*narrow*.80));
- camera.position.copy(center).addScaledVector(forward,distance).addScaledVector(right,.028);
+ camera.position.copy(center).addScaledVector(forward,portraitMode===3?-distance:distance).addScaledVector(right,.028);
  camera.position.y+=.018;
  const aim=center.clone();aim.y-=.055;camera.lookAt(aim);
  camera.fov=34;camera.updateProjectionMatrix();return true;
