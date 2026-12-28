@@ -120,9 +120,14 @@ body[data-mode] #panel .actions select:disabled{opacity:.45}
 #positionPicker{padding:14px 16px;width:min(420px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;border:1px solid #688fa5;border-radius:16px;background:#0b2238;color:#edfaff;box-shadow:0 12px 48px #071827b0}
 #positionPicker::backdrop{background:rgba(4,16,29,.78)}
 #positionPicker h2{font-size:17px;margin:0 0 4px}#positionPicker p{font-size:12px;color:#bedce9;margin:0 0 10px}
-#positionCourt{display:block;width:auto;height:min(65dvh,520px);max-width:100%;margin:0 auto 10px;touch-action:manipulation;cursor:crosshair;border-radius:8px}
+#positionCourt{display:block;width:min(100%,33dvh,280px);height:auto;margin:0 auto 10px;touch-action:manipulation;cursor:crosshair;border-radius:8px}
+#positionHelp{min-height:2.7em;line-height:1.35}
+#positionHelp[data-invalid="true"]{color:#ffd099;font-weight:750}
+#positionLegend{display:flex;flex-wrap:wrap;gap:6px 12px;margin:0 0 8px;font-size:11px;color:#daedf5}
+#positionLegend span{display:inline-flex;align-items:center;gap:4px}#positionLegend i{width:12px;height:12px;display:inline-block;border:1px solid #d5e5ee;border-radius:3px}
+#positionLegend .allowed{background:#84949d}#positionLegend .forbidden{background:repeating-linear-gradient(135deg,#203f68 0 4px,#52739b 4px 5px)}#positionLegend .selected{background:#ffd46b;border-radius:50%}
 #cancelPosition{display:block;width:100%;padding:10px;font-size:12px}
-@media (orientation:landscape) and (max-height:520px){#positionPicker{width:min(610px,calc(100% - 24px));padding:10px 15px}#positionPicker form{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;align-items:center}#positionCourt{grid-column:2;grid-row:1 / span 3;height:min(76dvh,350px);margin:0 auto}#cancelPosition{grid-column:1}}
+@media (orientation:landscape){#positionPicker{width:min(960px,calc(100% - 24px));padding:10px 14px}#positionPicker form{display:grid;grid-template-columns:minmax(135px,1fr) minmax(0,3fr);gap:8px 12px;align-items:center}#positionCourt{grid-column:2;grid-row:1 / span 2;width:min(100%,calc((100dvh - 46px)*1.9444),700px);height:auto;margin:0 auto}#cancelPosition{grid-column:1;align-self:start}}
 </style>
 </head>
 <body>
@@ -145,7 +150,7 @@ body[data-mode] #panel .actions select:disabled{opacity:.45}
   <div id="credit">Model Athletic Man a sportovní animace: vinish.dev · CC BY 4.0. Model postavy se načítá z našeho webu; animace je zatím samostatný soubor. Technický test, ne hotová herní animace.</div>
 </section>
 <div id="keeperShotDock" hidden><button id="keeperShoot" type="button" aria-label="Spustit střelu" disabled>STŘELA</button></div>
-<dialog id="positionPicker" aria-labelledby="positionTitle"><form method="dialog"><div><h2 id="positionTitle">Odkud chceš střílet?</h2><p>Klepni na místo na hřišti. Střílíš do označené brány nahoře.</p></div><canvas id="positionCourt" width="360" height="700" aria-label="Plánek házenkářského hřiště"></canvas><button id="cancelPosition" value="cancel">ZPĚT DO HRY</button></form></dialog>
+<dialog id="positionPicker" aria-labelledby="positionTitle"><form method="dialog"><div><h2 id="positionTitle">Umístění hráče</h2><p id="positionHelp" role="status" aria-live="polite">Klepni do šedého hracího pole.</p><div id="positionLegend"><span><i class="allowed"></i> Hrací pole</span><span><i class="forbidden"></i> Zakázaný prostor</span><span><i class="selected"></i> Hráč</span></div></div><canvas id="positionCourt" width="360" height="700" aria-label="Plánek házenkářského hřiště"></canvas><button id="cancelPosition" value="cancel">ZPĚT DO HRY</button></form></dialog>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
@@ -586,6 +591,7 @@ const seriesLength=5;let roundResults=[],resultShownAt=0,gesture=null,shotDestin
  let gameRole=['shooter','keeper','free'].includes(requestedRole)?requestedRole:'shooter';
  const roleRounds={shooter:[],keeper:[],free:[]};
  const freePosition=new THREE.Vector2(0,2.8);
+ const freeCourtPad=.65,freeAreaRadius=5.12,freeNearGoal=-6.2,freeFarGoal=33.8;
  let penaltyCenter=null,penaltyRoot=null,penaltyYaw=0,penaltyTurned=false;
  let manualSave=null,cpuLastZone=-1;
  const keeperHeights=[.23,1.06,1.79],keeperReachHeights=[.43,1.28,1.92];
@@ -594,7 +600,7 @@ const referenceLogos={"chest":"data:image/webp;base64,UklGRpARAABXRUJQVlA4WAoAAA
 const loader=new GLTFLoader();
 const newSeriesButton=document.querySelector('#newSeries'),turnButton=document.querySelector('#turn'),portraitButton=document.querySelector('#portrait');
  const modeToggle=document.querySelector('#modeToggle'),keeperShotDock=document.querySelector('#keeperShotDock'),keeperShoot=document.querySelector('#keeperShoot'),goalsLabel=document.querySelector('#goalsLabel');
- const positionButton=document.querySelector('#positionButton'),positionPicker=document.querySelector('#positionPicker'),positionCourt=document.querySelector('#positionCourt');
+ const positionButton=document.querySelector('#positionButton'),positionPicker=document.querySelector('#positionPicker'),positionCourt=document.querySelector('#positionCourt'),positionHelp=document.querySelector('#positionHelp');
  document.body.dataset.mode=gameRole;modeToggle.value=gameRole;
 const roundDots=document.querySelector('#roundDots'),goalsVal=document.querySelector('#goalsVal'),savesVal=document.querySelector('#savesVal'),missesVal=document.querySelector('#missesVal'),powerFeedback=document.querySelector('#powerFeedback'),swipeTrace=document.querySelector('#swipeTrace');
 renderRound();
@@ -910,15 +916,23 @@ try{
  if(gameRole==='free')openPositionPicker();
 }catch(e){console.error(e);error.style.display='block';error.textContent='Technický problém při načítání postavy: '+(e.message||'neznámá chyba');status.textContent='Test se nepodařilo dokončit. Hlavní hra zůstává nedotčená.'}
 // Nová poloha je základ celé kostry i opěrných chodidel, ne jen posun viditelného modelu.
-function clampFreePosition(x,z){
- x=THREE.MathUtils.clamp(x,-9.45,9.45);z=THREE.MathUtils.clamp(z,-5.35,33.20);
- // U brankáře ponech prostor na postoj a nápřah; na křídlech lze k brankové čáře.
- if(Math.abs(x)<2.05)z=Math.max(z,-3.85);
- return new THREE.Vector2(x,z);
+// Vzdálenost od úsečky mezi tyčemi: rovná část a dva čtvrtoblouky
+// přesně jako goalArc(). Rezerva chrání i špičky chodidel a postoj.
+function freePositionError(x,z){
+ if(!Number.isFinite(x)||!Number.isFinite(z))return 'Klepni do hracího pole.';
+ if(Math.abs(x)>=10-freeCourtPad||z<=freeNearGoal+freeCourtPad||z>=freeFarGoal-freeCourtPad)
+   return 'Hráč musí zůstat uvnitř čar hřiště.';
+ const lateral=Math.max(0,Math.abs(x)-1.5);
+ if(Math.hypot(lateral,z-freeNearGoal)<=freeAreaRadius+freeCourtPad||
+    Math.hypot(lateral,freeFarGoal-z)<=freeAreaRadius+freeCourtPad)
+   return 'Do brankoviště ani na jeho čáru hráč nesmí. Vyber místo dále od čáry.';
+ return '';
 }
 function applyShooterLocation(){
  if(!model||!penaltyCenter||!playerFacingLocal)return;
- const free=gameRole==='free',x=free?freePosition.x:penaltyCenter.x,z=free?freePosition.y:penaltyCenter.z;
+ const free=gameRole==='free';
+ if(free&&freePositionError(freePosition.x,freePosition.y))freePosition.set(0,2.8);
+ const x=free?freePosition.x:penaltyCenter.x,z=free?freePosition.y:penaltyCenter.z;
  const dx=x-penaltyCenter.x,dz=z-penaltyCenter.z;
  if(shooterStance?.setPosition)shooterStance.setPosition(dx,dz,free);
  else {model.position.x=penaltyRoot.x+dx;model.position.z=penaltyRoot.z+dz;}
@@ -932,46 +946,87 @@ function applyShooterLocation(){
  key.updateMatrixWorld(true);key.target.updateMatrixWorld(true);
  model.updateMatrixWorld(true);if(applyReadyPose)applyReadyPose();updateBall();
 }
+function setPositionHelp(message=''){
+ positionHelp.textContent=message||'Klepni do šedého hracího pole. Cílová brána je modře označená.';
+ positionHelp.dataset.invalid=message?'true':'false';
+}
+function courtMapPoint(x,z,horizontal){
+ return horizontal?[50+(z-freeNearGoal)*15,180+x*15]:[180+x*15,50+(z-freeNearGoal)*15];
+}
+function courtWorldPoint(px,py,horizontal){
+ return horizontal?[(py-180)/15,(px-50)/15+freeNearGoal]:[(px-180)/15,(py-50)/15+freeNearGoal];
+}
 function drawPositionCourt(){
- const c=positionCourt,g=c.getContext('2d'),X=x=>180+x*15,Z=z=>50+(z+6.2)*15;
+ const c=positionCourt,g=c.getContext('2d'),horizontal=matchMedia('(orientation: landscape)').matches;
+ c.width=horizontal?700:360;c.height=horizontal?360:700;
+ const P=(x,z)=>courtMapPoint(x,z,horizontal);
+ const rect=(x,z,w,d)=>{const a=P(x,z),b=P(x+w,z+d);return [a[0],a[1],b[0]-a[0],b[1]-a[1]];};
+ const line=(points,color,width=2,dash=[])=>{
+   g.beginPath();g.moveTo(...points[0]);for(const p of points.slice(1))g.lineTo(...p);
+   g.strokeStyle=color;g.lineWidth=width;g.setLineDash(dash);g.stroke();g.setLineDash([]);
+ };
+ const hatch=()=>{const h=document.createElement('canvas');h.width=h.height=12;const hg=h.getContext('2d');
+   hg.fillStyle='#203f68';hg.fillRect(0,0,12,12);hg.strokeStyle='#52739b';hg.lineWidth=1.5;
+   hg.beginPath();hg.moveTo(-2,2);hg.lineTo(2,-2);hg.moveTo(0,12);hg.lineTo(12,0);hg.moveTo(10,14);hg.lineTo(14,10);hg.stroke();
+   return g.createPattern(h,'repeat');};
+ const restricted=hatch();
  g.fillStyle='#132b43';g.fillRect(0,0,c.width,c.height);
- g.fillStyle='#718395';g.fillRect(30,50,300,600);
- // Hřiště má poměr 20 × 40 m, obě brankoviště i středovou čáru.
+ g.fillStyle='#344d65';g.fillRect(...rect(-10,freeNearGoal,20,40));
+ g.fillStyle='#84949d';g.fillRect(...rect(-10+freeCourtPad,freeNearGoal+freeCourtPad,20-2*freeCourtPad,40-2*freeCourtPad));
+ const arc=(r,reverse)=>goalArc(r).map(([x,z])=>P(x,reverse?27.6-z:z));
+ const fillArea=(pts,color)=>{g.beginPath();g.moveTo(...pts[0]);for(const p of pts.slice(1))g.lineTo(...p);g.closePath();g.fillStyle=color;g.fill();};
  for(const reverse of [false,true]){
-   const path=r=>goalArc(r).map(([x,z])=>[X(x),Z(reverse?27.6-z:z)]);
-   const area=path(5.12);g.beginPath();g.moveTo(...area[0]);for(const p of area.slice(1))g.lineTo(...p);g.closePath();g.fillStyle='#274b79';g.fill();
-   for(const [r,dash] of [[5.12,[]],[7.7,[5,6]]]){
-     const pts=path(r);g.beginPath();g.moveTo(...pts[0]);for(const p of pts.slice(1))g.lineTo(...p);
-     g.strokeStyle='#e7eaf0';g.lineWidth=1.5;g.setLineDash(dash);g.stroke();g.setLineDash([]);
-   }
+   fillArea(arc(freeAreaRadius+freeCourtPad,reverse),'#344d65');
+   fillArea(arc(freeAreaRadius,reverse),restricted);
+   line(arc(freeAreaRadius,reverse),'#f4f6fa',2);
+   line(arc(7.7,reverse),'#e2e8ef',1.5,[5,6]);
+   const mark=reverse?27.6-(-.27):-.27;
+   line([P(-.50,mark),P(.50,mark)],'#edf5fa',2);
  }
- g.strokeStyle='#edf5fa';g.lineWidth=2;g.strokeRect(30,50,300,600);
- g.beginPath();g.moveTo(30,350);g.lineTo(330,350);g.stroke();
- g.beginPath();g.moveTo(172.5,155);g.lineTo(187.5,155);g.moveTo(172.5,545);g.lineTo(187.5,545);g.stroke();
- g.fillStyle='#76d4ff';g.fillRect(157.5,42,45,8);g.fillStyle='#adbac4';g.fillRect(157.5,650,45,8);
- g.font='800 16px system-ui';g.textAlign='center';g.fillStyle='#b8e4ff';g.fillText('CÍLOVÁ BRÁNA',180,25);
- const px=X(freePosition.x),py=Z(freePosition.y);g.strokeStyle='#ffdc8a';g.lineWidth=2;g.setLineDash([6,6]);g.beginPath();g.moveTo(px,py);g.lineTo(180,50);g.stroke();g.setLineDash([]);
- g.beginPath();g.arc(px,py,9,0,Math.PI*2);g.fillStyle='#ffd46b';g.fill();g.strokeStyle='#152a42';g.lineWidth=2;g.stroke();
+ g.strokeStyle='#edf5fa';g.lineWidth=2;g.strokeRect(...rect(-10,freeNearGoal,20,40));
+ line([P(-10,13.8),P(10,13.8)],'#edf5fa',2);
+ g.fillStyle='#76d4ff';g.fillRect(...rect(-1.5,freeNearGoal-.55,3,.55));
+ g.fillStyle='#adbac4';g.fillRect(...rect(-1.5,freeFarGoal,3,.55));
+ g.textAlign='center';g.textBaseline='middle';g.font='800 16px system-ui';g.fillStyle='#b8e4ff';
+ if(horizontal){g.save();g.translate(23,180);g.rotate(-Math.PI/2);g.fillText('CÍLOVÁ BRÁNA',0,0);g.restore();}
+ else g.fillText('CÍLOVÁ BRÁNA',180,25);
+ g.font='750 15px system-ui';g.fillStyle='#e2ebf5';
+ for(const z of [freeNearGoal+2.05,freeFarGoal-2.05]){
+   const [x,y]=P(0,z);
+   if(horizontal){g.save();g.translate(x,y);g.rotate(-Math.PI/2);g.fillText('BRANKOVIŠTĚ',0,0);g.restore();}
+   else g.fillText('BRANKOVIŠTĚ',x,y);
+ }
+ const [px,py]=P(freePosition.x,freePosition.y),target=P(0,freeNearGoal);
+ line([[px,py],target],'#ffe098',2,[5,6]);
+ g.beginPath();g.arc(px,py,11,0,Math.PI*2);g.fillStyle='#ffd46b';g.fill();g.strokeStyle='#152a42';g.lineWidth=2.5;g.stroke();
+ const angle=Math.atan2(target[1]-py,target[0]-px);
+ g.beginPath();g.moveTo(px+Math.cos(angle)*9,py+Math.sin(angle)*9);
+ for(const a of [angle+2.35,angle-2.35])g.lineTo(px+Math.cos(a)*7,py+Math.sin(a)*7);
+ g.closePath();g.fillStyle='#152a42';g.fill();
 }
 function openPositionPicker(){
  if(gameRole!=='free'||activeShot||!ready||portraitMode)return;
- gesture=null;hideTrace();drawPositionCourt();if(!positionPicker.open)positionPicker.showModal();
+ gesture=null;hideTrace();setPositionHelp();drawPositionCourt();if(!positionPicker.open)positionPicker.showModal();
 }
 function selectFreePosition(x,z){
  if(gameRole!=='free'||activeShot||portraitMode||!ready)return false;
- freePosition.copy(clampFreePosition(x,z));
+ const message=freePositionError(x,z);
+ if(message){setPositionHelp(message);return false;}
+ freePosition.set(x,z);
  if(positionPicker.open)positionPicker.close();
  applyShooterLocation();resetThrow();powerFeedback.textContent='Síla hodu —';refreshShotControl();
  return true;
 }
 positionButton.addEventListener('click',openPositionPicker);
 positionCourt.addEventListener('click',event=>{
- const rect=positionCourt.getBoundingClientRect(),px=(event.clientX-rect.left)*360/rect.width,py=(event.clientY-rect.top)*700/rect.height;
- if(px>=30&&px<=330&&py>=50&&py<=650)selectFreePosition((px-180)/15,(py-50)/15-6.2);
+ const rect=positionCourt.getBoundingClientRect(),px=(event.clientX-rect.left)*positionCourt.width/rect.width,py=(event.clientY-rect.top)*positionCourt.height/rect.height;
+ selectFreePosition(...courtWorldPoint(px,py,positionCourt.width>positionCourt.height));
 });
+addEventListener('resize',()=>{if(positionPicker.open)drawPositionCourt();});
 // Hod je povolen jen tehdy, když skutečný předek hráče míří na bránu.
 function canThrow(){
  if(!ready||!model||!shotAction||!playerFacingLocal)return false;
+ if(gameRole==='free'&&freePositionError(freePosition.x,freePosition.y))return false;
  const forward=playerFacingLocal.clone().applyQuaternion(model.getWorldQuaternion(new THREE.Quaternion()));
  forward.y=0;forward.normalize();
  const towardGoal=new THREE.Vector3(0,0,-6.2).sub(model.getWorldPosition(new THREE.Vector3()));
