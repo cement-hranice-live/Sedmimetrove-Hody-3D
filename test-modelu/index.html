@@ -390,7 +390,7 @@ const netGeo=new THREE.BufferGeometry();netGeo.setAttribute('position',new THREE
  hallBox(26.5,4.90,.25,0,5.25,-13.02,matBack);
  hallBox(23.2,.23,3.58,0,2.79,-11.25,matBase);
  hallBox(23.2,.29,.26,0,2.92,-9.44,matPurple);
- const posts=[],rails=[],wires=[],woodColumns=[],steps=[],benches=[],benchBacks=[],riser=[],roofBeams=[],roofLamps=[],upperColumns=[],sideDecks=[],sideFascias=[],lowerBraces=[],upperBraces=[],stairRail=[],ventFrames=[],ventSlats=[];
+ const posts=[],rails=[],wires=[],woodColumns=[],benches=[],benchBacks=[],riser=[],roofBeams=[],roofLamps=[],upperColumns=[],sideDecks=[],sideFascias=[],lowerBraces=[],upperBraces=[],ventFrames=[],ventSlats=[];
  for(let i=0;i<=22;i++)posts.push([.045,.90,.045,-11+i,3.40,-9.44]);
  for(const y of [2.99,3.84])rails.push([22.3,.055,.055,0,y,-9.44]);
  for(const y of [3.19,3.39,3.60])wires.push([22.3,.015,.015,0,y,-9.44]);
@@ -399,17 +399,13 @@ const netGeo=new THREE.BufferGeometry();netGeo.setAttribute('position',new THREE
    const x=side*9.55;hallBox(1.03,2.19,.06,x,1.095,-9.46,matDoor);
    hallBox(.052,.15,.06,x-side*.36,1.10,-9.41,matGalvanized);
  }
- // Sedm strmějších řad a dvě schodišťové uličky.
+ // Sedm strmějších řad; samotné schody a jejich zábradlí nezobrazujeme.
  for(let row=0;row<7;row++){
    const y=2.94+row*.355,z=-9.89-row*.45;
    for(const [x,w] of [[-7.9,6.45],[0,6.45],[7.9,6.45]]){
      riser.push([w,.34,.46,x,y+.10,z]);benches.push([w,.075,.32,x,y+.40,z-.02]);
      benchBacks.push([w,.17,.055,x,y+.57,z-.17]);rails.push([w,.038,.038,x,y+.68,z-.18]);
      for(const dx of [-w*.46,0,w*.46])posts.push([.038,.37,.038,x+dx,y+.49,z-.18]);
-   }
-   for(const x of [-3.95,3.95]){
-     steps.push([.98,.17,.45,x,y+.075,z]);steps.push([.98,.17,.225,x,y+.245,z-.112]);
-     posts.push([.045,.76,.045,x-.47,y+.52,z]);
    }
  }
  function beamItem(list,a,b,width,depth=width){list.push({a,b,width,depth});}
@@ -445,11 +441,8 @@ const netGeo=new THREE.BufferGeometry();netGeo.setAttribute('position',new THREE
      ventFrames.push([.055,.34,1.04,side*11.46,2.31,z]);
      for(let r=0;r<5;r++)ventSlats.push([.065,.027,.93,side*11.42,2.20+r*.055,z]);
    }
-   for(let i=0;i<15;i++){
-     const y=.18*(i+1),z=35.28-i*.28;steps.push([1.06,.17,.31,side*10.91,y-.085,z]);
-     if(i%3===0)posts.push([.045,.83,.045,side*10.36,y+.415,z]);
-   }
-   beamItem(stairRail,[side*10.36,.94,35.28],[side*10.36,3.58,31.08],.054,.054);
+   // Boční výstupové schodiště dříve zasahovalo do kamery za střelcem.
+   // V herní hale je vynechané včetně madel a sloupků.
  }
  // Vlastní textové materiály, žádná fotografie ani kopie loga.
  const hallSignCache=new Map();
@@ -511,9 +504,9 @@ const netGeo=new THREE.BufferGeometry();netGeo.setAttribute('position',new THREE
  scene.add(new THREE.LineSegments(farNetGeo,new THREE.LineBasicMaterial({color:0xf0eee7,transparent:true,opacity:.57,depthWrite:false})));
  for(const x of [-1.5,1.5])hallBox(.045,2,.045,x,1,34.86,matMetal,false,scene);
  hallInstances(posts,matPurple);hallInstances(rails,matPurple);hallInstances(wires,matGalleryWire);hallInstances(woodColumns,matBeam);
- hallInstances(riser,matBase);hallInstances(benches,matBench);hallInstances(benchBacks,matBench);hallInstances(steps,matColumn);
+ hallInstances(riser,matBase);hallInstances(benches,matBench);hallInstances(benchBacks,matBench);
  hallInstances(upperColumns,matNavySteel);hallInstances(sideDecks,matBase);hallInstances(sideFascias,matPurple);hallInstances(ventFrames,matColumn);hallInstances(ventSlats,matMetal);
- hallBeams(lowerBraces,matBeam);hallBeams(upperBraces,matGalvanized);hallBeams(stairRail,matPurple);
+ hallBeams(lowerBraces,matBeam);hallBeams(upperBraces,matGalvanized);
  signAt(.58,.22,-7.1,2.45,-9.41,0,hallSign('EXIT','#276e4f','#fff'));
  signAt(.58,.22,7.1,2.45,-9.41,0,hallSign('EXIT','#276e4f','#fff'));
  // Zadní ochranná síť haly je samostatná: nesouvisí s brankovou sítí ani skórováním.
