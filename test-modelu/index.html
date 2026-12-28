@@ -1194,18 +1194,27 @@ function refineFace(rig,joints,keeper){
  const cx=(minX+maxX)/2,halfW=Math.max(.05,(maxX-minX)/2),height=Math.max(.12,maxY-minY),depth=Math.max(.08,maxZ-minZ);
  const focus=origin.clone().addScaledVector(right,cx).addScaledVector(front,minZ+depth*.59).addScaledVector(up,minY+height*.54);
  portraitHeads.set(rig,{head,right:rightBone,left:leftBone,focus:head.worldToLocal(focus),width:halfW*2});
- const hair=new THREE.Color(keeper?0x42301f:0x282625);
+ const hair=new THREE.Color(keeper?0x916238:0x1e1c1c);
  for(const {mesh,raw} of meshes){
    const geo=mesh.geometry.clone(),face=new Float32Array(raw.length),shift=new Float32Array(raw.length);
    const inv=new THREE.Matrix3().setFromMatrix4(mesh.matrixWorld).invert();
    for(let i=0;i<raw.length;i+=3){
      const x=(raw[i]-cx)/halfW,y=(raw[i+1]-minY)/height,z=(raw[i+2]-minZ)/depth;
      face.set([x,y,z],i);
-     // Velmi jemný rozdíl čelistí; oči, ústa a kostra zůstávají na svém místě.
-     const jaw=Math.exp(-Math.pow((y-.28)/.16,2))*Math.exp(-Math.pow((Math.abs(x)-.77)/.22,2));
-     const lateral=(keeper?.0038:-.0026)*Math.sign(x)*jaw;
-     const amount=(y>0&&y<.56&&Math.abs(x)<1.17&&z>-.06&&z<1.10)?lateral:0;
-     v.copy(right).multiplyScalar(amount).applyMatrix3(inv);shift.set([v.x,v.y,v.z],i);
+     // Odlišné proporce hlav, plynule navázané na krk. Deformace
+     // se vyhodnotí stejně pro všechny části hlavy (včetně samostatných očí).
+     const smooth=(x,a,b)=>{const u=THREE.MathUtils.clamp((x-a)/(b-a),0,1);return u*u*(3-2*u);};
+     const mask=smooth(y,-.025,.16)*(1-smooth(y,1.00,1.12))*(1-smooth(Math.abs(x),1.04,1.23))*smooth(z,-.10,.02)*(1-smooth(z,1.08,1.20));
+     const jaw=Math.exp(-Math.pow((y-.27)/.19,2))*Math.exp(-Math.pow((Math.abs(x)-.72)/.31,2));
+     const cheek=Math.exp(-Math.pow((y-.45)/.15,2))*Math.exp(-Math.pow((Math.abs(x)-.65)/.36,2));
+     const cranium=Math.exp(-Math.pow((y-.78)/.31,2));
+     const nose=Math.exp(-Math.pow(x/.21,2))*Math.exp(-Math.pow((y-.47)/.15,2))*smooth(z,.77,.93);
+     const chin=Math.exp(-Math.pow(x/.46,2))*Math.exp(-Math.pow((y-.17)/.12,2))*smooth(z,.66,.91);
+     const lateral=halfW*x*(keeper?.095:-.071)*(.45+.55*cranium)+Math.sign(x)*(jaw*(keeper?.0105:-.008)+cheek*(keeper?.005:-.002));
+     const vertical=height*(y-.15)*(keeper?-.031:.046)+chin*(keeper?-.002:.003);
+     const forward=nose*(keeper?.0045:-.0025)+chin*(keeper?.004:-.002);
+     v.copy(right).multiplyScalar(lateral*mask).addScaledVector(up,vertical*mask).addScaledVector(front,forward*mask);
+     v.applyMatrix3(inv);shift.set([v.x,v.y,v.z],i);
    }
    geo.setAttribute('faceCoord',new THREE.BufferAttribute(face,3));geo.setAttribute('faceShift',new THREE.BufferAttribute(shift,3));mesh.geometry=geo;
    function patch(old){
@@ -1236,21 +1245,31 @@ function refineFace(rig,joints,keeper){
          float pores=sin(fc.x*390.0+sin(fc.y*225.0))*sin(fc.y*487.0+fc.z*280.0);
          vec3 complexion=diffuseColor.rgb*(1.0+skinMask*(.025*pores-.055*eyes+.037*nose));
          complexion+=skinMask*cheeks*vec3(.046,-.009,-.017);
-         complexion*=mix(vec3(1.025,.995,.982),vec3(.98,1.005,1.025),faceKeeper)*skinMask+vec3(1.0-skinMask);
+         complexion*=mix(vec3(1.035,1.005,.982),vec3(.98,.965,.948),faceKeeper)*skinMask+vec3(1.0-skinMask);
          // Krátký tmavý střih střelce a zřetelně teplejší odstín u brankáře.
-         float hairLine=mix(mix(.69,.80,frontMask),mix(.64,.77,frontMask),faceKeeper)+.025*abs(fc.x)-.018*sin(fc.x*8.0);
-         float cap=smoothstep(hairLine-.012,hairLine+.026,fc.y)*faceMask;
-         float oldHair=(1.0-smoothstep(.060,.17,lightness))*smoothstep(.65,.82,fc.y)*faceMask;
-         float grain=.8+.24*sin(fc.x*110.0+fc.y*175.0+sin(fc.z*43.0))+.10*pores;
-         vec3 hairTone=faceHair*max(.48,grain);
-         diffuseColor.rgb=mix(complexion,hairTone,max(cap*skinMask*.83,oldHair*.37));
+         float hairLine=mix(mix(.72,.80,frontMask),mix(.62,.75,frontMask),faceKeeper)+.027*abs(fc.x)-.018*sin(fc.x*8.0+faceKeeper*1.25);
+         float cap=smoothstep(hairLine-.018,hairLine+.030,fc.y)*faceMask;
+         float oldHair=(1.0-smoothstep(.066,.24,lightness))*smoothstep(.60,.78,fc.y)*faceMask;
+         float grain=.88+.22*sin(fc.x*110.0+fc.y*175.0+sin(fc.z*43.0))+.12*pores;
+         vec3 hairTone=faceHair*max(.42,grain);
+         // Krátké strniště brankáře sleduje čelist, bradu a kotlety;
+         // nejde o nalepený vous ani nový objekt na postavě.
+         float beardFront=smoothstep(.30,.73,fc.z);
+         float beardJaw=smoothstep(.055,.15,fc.y)*(1.0-smoothstep(.31+.14*abs(fc.x),.43+.13*abs(fc.x),fc.y));
+         float lipClear=faceBell(fc.x,0.0,.29)*faceBell(fc.y,.325,.060);
+         float sideburn=smoothstep(.66,.80,abs(fc.x))*smoothstep(.30,.42,fc.y)*(1.0-smoothstep(.55,.65,fc.y))*smoothstep(.22,.48,fc.z);
+         float beardZone=max(beardJaw*beardFront*(1.0-lipClear),sideburn)*skinMask*faceKeeper;
+         float whisker=step(.51,fract(sin(dot(floor(fc*vec3(220.0,170.0,230.0)),vec3(12.9898,78.233,39.3468)))*43758.5453));
+         vec3 beardTone=mix(complexion*.63,vec3(.135,.095,.065),whisker*.48);
+         complexion=mix(complexion,beardTone,beardZone*(.55+.33*whisker));
+         diffuseColor.rgb=mix(complexion,hairTone,max(cap*skinMask*.94,oldHair*.86));
        `);
        shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
          roughnessFactor=mix(roughnessFactor,.64,skinMask*.6);
          roughnessFactor=mix(roughnessFactor,.83,max(cap*skinMask,oldHair)*.5);
        `);
      };
-     mat.customProgramCacheKey=()=>oldKey+'-face-v1-'+(keeper?'keeper':'shooter');
+     mat.customProgramCacheKey=()=>oldKey+'-face-v2-'+(keeper?'keeper':'shooter');
      mat.needsUpdate=true;return mat;
    }
    mesh.material=Array.isArray(mesh.material)?mesh.material.map(patch):patch(mesh.material);
