@@ -54,7 +54,8 @@ goalBar(.12,2,.12,-1.5,1,-6.2);goalBar(.12,2,.12,1.5,1,-6.2);goalBar(3.12,.12,.1
 const net=new THREE.GridHelper(3,10,0xeaf3f5,0xa9c2ca);net.position.set(0,1,-6.15);scene.add(net);
 let mixer=null,model=null,shotAction=null,ready=false,turned=false;
 let activeShot=null,ball=null,ballHand=null,ballAnchor=null,ballStart=null,ballTarget=null,applyReadyPose=null;
-const ballRadius=.092,releaseTime=.93,flightTime=.36;
+const ballRadius=.087,releaseTime=.93,flightTime=.36;
+let gripJoints=[];
 const loader=new GLTFLoader();
 const idleButton=document.querySelector('#idle'),shotButton=document.querySelector('#shot');
 try{
@@ -328,8 +329,10 @@ try{
    palmNormal.addScaledVector(along,-palmNormal.dot(along)).normalize();
    if(palmNormal.lengthSq()<1e-8)palmNormal.copy(outward);
  }
- const palmCenter=wrist.clone().lerp(tipBase,.72);
- ballAnchor=ballHand.worldToLocal(palmCenter.addScaledVector(palmNormal,ballRadius*.96));
+ const palmCenter=wrist.clone().lerp(tipBase,.94);
+ const gripCenter=palmCenter.addScaledVector(palmNormal,ballRadius*.99);
+ ballAnchor=ballHand.worldToLocal(gripCenter.clone());
+ gripJoints=buildFingerGrip(ballHand,gripCenter,palmNormal,along);
  ball=createHandball();scene.add(ball);updateBall();
 
  if(!tracks.length)throw new Error('Na kostře nebyly nalezeny potřebné kosti pro základní hod.');
@@ -340,35 +343,141 @@ try{
 idleButton.addEventListener('click',()=>{if(!ready||!mixer)return;mixer.stopAllAction();activeShot=null;ballStart=null;ballTarget=null;if(applyReadyPose)applyReadyPose();updateBall();status.textContent='Klidová pozice hráče.'});
 shotButton.addEventListener('click',()=>{if(!ready||!mixer||!shotAction)return;mixer.stopAllAction();activeShot=null;ballStart=null;ballTarget=null;if(applyReadyPose)applyReadyPose();const a=mixer.clipAction(shotAction,model);a.reset();a.setLoop(THREE.LoopOnce,1);a.clampWhenFinished=true;a.play();activeShot=a;updateBall();status.textContent='Sedmimetrový hod s míčem'});
 document.querySelector('#turn').addEventListener('click',()=>{if(!model)return;turned=!turned;model.rotation.y=turned?Math.PI:0;status.textContent=turned?'Hráč je otočený o 180° – zkontroluj, která orientace míří k brance.':'Původní orientace hráče.'});
-// Vlastní barevný povrch házenkářského míče: matná kůže a tenké švy.
-function createHandball(){
- const c=document.createElement('canvas');c.width=1024;c.height=512;
- const g=c.getContext('2d');
- g.fillStyle='#f4edce';g.fillRect(0,0,c.width,c.height);
- const colors=['#f4edce','#176aa9','#eab72b','#f4edce'];
- // Vzor obšitých dílů po obvodu, posunutý v každém dalším pásu.
- for(let row=0;row<4;row++){
-   for(let col=-1;col<8;col++){
-     const x=col*128+(row%2)*64,y=row*128;
-     g.beginPath();g.moveTo(x,y);g.lineTo(x+128,y);
-     g.quadraticCurveTo(x+150,y+64,x+128,y+128);
-     g.lineTo(x,y+128);g.quadraticCurveTo(x-22,y+64,x,y);
-     g.closePath();g.fillStyle=colors[((row+col)%4+4)%4];g.fill();
-     g.strokeStyle='#394c53';g.lineWidth=3;g.stroke();
+// Skutečný úchop: ohyb jednotlivých článků prstů vzhledem ke kouli.
+// Směr článku omezíme tak, aby kost neprocházela skrz povrch míče.
+function buildFingerGrip(hand,center,normal,along){
+ const joints=[];
+ const pos=b=>b.getWorldPosition(new THREE.Vector3());
+ const next=b=>b.children.find(c=>c.isBone&&c.position.lengthSq()>1e-10);
+ const roots=hand.children.filter(b=>b.isBone&&/thumb|index|middle|ring|pinky|little/i.test(b.name));
+ function aim(b,c,target){
+   const old=pos(c).sub(pos(b)).normalize();
+   if(old.lengthSq()<1e-8||target.lengthSq()<1e-8)return;
+   const world=b.getWorldQuaternion(new THREE.Quaternion());
+   const parent=b.parent.getWorldQuaternion(new THREE.Quaternion());
+   const swing=new THREE.Quaternion().setFromUnitVectors(old,target.clone().normalize());
+   b.quaternion.copy(parent.invert().multiply(swing).multiply(world)).normalize();
+   model.updateMatrixWorld(true);
+ }
+ for(const root of roots){
+   const segments=[];
+   let b=root;
+   while(b&&segments.length<3){
+     const c=next(b);if(!c)break;
+     const delta=pos(c).sub(pos(b));
+     segments.push({bone:b,child:c,rest:b.quaternion.clone(),direction:delta.clone().normalize(),length:delta.length()});
+     b=c;
+   }
+   const thumb=/thumb/i.test(root.name);
+   for(let i=0;i<segments.length;i++){
+     const {bone,child,rest,direction,length}=segments[i];
+     const base=pos(bone),radial=base.clone().sub(center),dist=radial.length();
+     if(!length||dist<1e-6)continue;
+     const n=radial.clone().divideScalar(dist);
+     // Prsty se postupně obtáčejí – palec je v opozici k ostatním.
+     const angle=(thumb?[.38,.68,1.02]:[.30,.72,1.19])[i];
+     let target=direction.clone().multiplyScalar(Math.cos(angle))
+       .addScaledVector(normal,Math.sin(angle)).normalize();
+     if(thumb){
+       const oppose=center.clone().sub(base).normalize();
+       target.lerp(oppose,.24).normalize();
+     }
+     // Ochranný poloměr kolem koule zahrnuje i tloušťku prstu.
+     const clearance=ballRadius+.0035;
+     const minimum=THREE.MathUtils.clamp((clearance*clearance-dist*dist-length*length)/(2*dist*length),-1,1);
+     if(target.dot(n)<minimum){
+       let tangent=target.clone().addScaledVector(n,-target.dot(n));
+       if(tangent.lengthSq()<1e-8)tangent=along.clone().addScaledVector(n,-along.dot(n));
+       if(tangent.lengthSq()<1e-8)tangent=normal.clone().cross(n);
+       tangent.normalize();
+       target=tangent.multiplyScalar(Math.sqrt(Math.max(0,1-minimum*minimum))).addScaledVector(n,minimum).normalize();
+     }
+     aim(bone,child,target);
+     joints.push({bone,rest,grip:bone.quaternion.clone()});
    }
  }
- const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;
- const mesh=new THREE.Mesh(new THREE.SphereGeometry(ballRadius,48,32),
-   new THREE.MeshStandardMaterial({map:tex,roughness:.72,metalness:0}));
- mesh.castShadow=true;mesh.receiveShadow=true;return mesh;
+ return joints;
+}
+// Šité pěti- a šestiúhelníkové díly jako na klasickém házenkářském míči.
+// Každý díl je skutečně zakřivená plocha, mezi díly je tenký tmavý šev.
+function createHandball(){
+ const group=new THREE.Group();
+ const core=new THREE.Mesh(new THREE.SphereGeometry(ballRadius-.0007,40,28),
+   new THREE.MeshStandardMaterial({color:0x263e50,roughness:.9}));
+ group.add(core);core.castShadow=true;
+ const source=new THREE.IcosahedronGeometry(1,0),positions=source.attributes.position;
+ const vertices=[],ids=new Map(),triangles=[];
+ for(let i=0;i<positions.count;i+=3){
+   const face=[];
+   for(let j=0;j<3;j++){
+     const v=new THREE.Vector3().fromBufferAttribute(positions,i+j).normalize();
+     const key=[v.x,v.y,v.z].map(n=>Math.round(n*1e5)).join(',');
+     if(!ids.has(key)){ids.set(key,vertices.length);vertices.push(v);}
+     face.push(ids.get(key));
+   }
+   triangles.push(face);
+ }
+ source.dispose();
+ const adjacency=vertices.map(()=>new Set());
+ for(const [a,b,c] of triangles){
+   adjacency[a].add(b).add(c);adjacency[b].add(a).add(c);adjacency[c].add(a).add(b);
+ }
+ const cut=(a,b)=>vertices[a].clone().multiplyScalar(2).add(vertices[b]).normalize();
+ const panelMaterials=[0xf4f3e8,0x1265a0,0xffcb37,0x18436a].map(color=>
+   new THREE.MeshStandardMaterial({color,roughness:.86,metalness:0,side:THREE.DoubleSide}));
+ const geometryByColor=panelMaterials.map(()=>({p:[],n:[]}));
+ function addPanel(corners,colorIndex){
+   const center=corners.reduce((sum,v)=>sum.add(v),new THREE.Vector3()).normalize();
+   const edge=corners.map(v=>v.clone().lerp(center,.026).normalize());
+   const out=geometryByColor[colorIndex];
+   const level=7;
+   function emit(a,b,c){
+     const cross=b.clone().sub(a).cross(c.clone().sub(a));
+     if(cross.dot(a)<0){const t=b;b=c;c=t;}
+     for(const v of [a,b,c]){
+       const n=v.clone().normalize();out.n.push(n.x,n.y,n.z);
+       out.p.push(n.x*ballRadius,n.y*ballRadius,n.z*ballRadius);
+     }
+   }
+   for(let k=0;k<edge.length;k++){
+     const a=center,b=edge[k],c=edge[(k+1)%edge.length];
+     const point=(i,j)=>a.clone().multiplyScalar(1-(i+j)/level).addScaledVector(b,i/level).addScaledVector(c,j/level).normalize();
+     for(let i=0;i<level;i++){
+       for(let j=0;j<level-i;j++){
+         emit(point(i,j),point(i+1,j),point(i,j+1));
+         if(i+j<level-1)emit(point(i+1,j),point(i+1,j+1),point(i,j+1));
+       }
+     }
+   }
+ }
+ triangles.forEach(([a,b,c],i)=>addPanel([cut(a,b),cut(b,a),cut(b,c),cut(c,b),cut(c,a),cut(a,c)],i%5===0?2:i%3===0?1:0));
+ vertices.forEach((v,i)=>{
+   const neighbors=[...adjacency[i]];
+   const u=vertices[neighbors[0]].clone().addScaledVector(v,-vertices[neighbors[0]].dot(v)).normalize();
+   const w=v.clone().cross(u).normalize();
+   neighbors.sort((a,b)=>Math.atan2(vertices[a].dot(w),vertices[a].dot(u))-Math.atan2(vertices[b].dot(w),vertices[b].dot(u)));
+   addPanel(neighbors.map(j=>cut(i,j)),i%3===0?3:1);
+ });
+ geometryByColor.forEach((data,i)=>{
+   if(!data.p.length)return;
+   const geometry=new THREE.BufferGeometry();
+   geometry.setAttribute('position',new THREE.Float32BufferAttribute(data.p,3));
+   geometry.setAttribute('normal',new THREE.Float32BufferAttribute(data.n,3));
+   geometry.computeBoundingSphere();
+   const mesh=new THREE.Mesh(geometry,panelMaterials[i]);mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);
+ });
+ return group;
 }
 // Míč pevně sleduje dlaň do okamžiku vypuštění. Poté letí k brance
 // a po dopadu zůstane na podlaze. Klid nebo další hod jej vrátí hráči.
 function updateBall(){
  if(!ball||!ballHand||!ballAnchor)return;
+ const t=activeShot?activeShot.time:0;
+ // Otevření dlaně je načasováno na vypuštění míče, ne až po skončení hodu.
+ const open=activeShot?THREE.MathUtils.smoothstep(t,releaseTime-.015,releaseTime+.12):0;
+ for(const joint of gripJoints)joint.bone.quaternion.copy(joint.grip).slerp(joint.rest,open);
  model.updateMatrixWorld(true);
  const inHand=ballHand.localToWorld(ballAnchor.clone());
- const t=activeShot?activeShot.time:0;
  if(!activeShot||t<releaseTime){
    ball.position.copy(inHand);
    ball.quaternion.copy(ballHand.getWorldQuaternion(new THREE.Quaternion()));
