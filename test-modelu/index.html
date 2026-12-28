@@ -73,6 +73,10 @@ button:disabled{opacity:.45}
 #status[data-result="goal"]{color:#7df0ab}
 #status[data-result="save"],#status[data-result="caught"]{color:#ffdc91}
 #status[data-result="miss"],#status[data-result="post"]{color:#ffaaaa}
+#powerRow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px}
+#powerRow #powerFeedback{margin:0 2px;flex:1}
+#soundToggle{flex:0 0 auto;min-width:76px;padding:5px 8px;border-color:#58758b;border-radius:7px;background:#1a3246;color:#c5eafb;font-size:9px;white-space:nowrap}
+#soundToggle[aria-pressed="false"]{color:#a6b0bd;background:#172536}
 </style>
 </head>
 <body>
@@ -88,7 +92,7 @@ button:disabled{opacity:.45}
 </section>
 <section id="panel">
   <div id="status" role="status" aria-live="polite">Načítám 3D postavy…</div>
-  <div id="powerFeedback">Síla hodu —</div>
+  <div id="powerRow"><div id="powerFeedback">Síla hodu —</div><button id="soundToggle" type="button" aria-pressed="true" aria-label="Zapnout nebo vypnout zvuk">ZVUK ZAP.</button></div>
   <div id="error"></div>
   <details id="diagnostics"><summary>Technická diagnostika (rozbalit)</summary><div id="diagnostic"></div></details>
   <div class="actions"><button id="newSeries" class="primary" disabled>NOVÁ SÉRIE</button><button id="turn" disabled>OTOČIT HRÁČE</button><button id="portrait" disabled>DETAIL TVÁŘE</button></div>
@@ -428,6 +432,7 @@ const ballRadius=.087,releaseTime=.93;
 let shotPower=70,shotSpeed=20,flightDuration=.36,releaseSceneTime=null;
 let gripJoints=[],playerFacingLocal=null,groundShooter=null,shooterStance=null,ballShadow=null;
  let freeMotion=null,netImpact=null;
+let ballSpin=new THREE.Vector3(),flightGroundT=Infinity,lastFlightTime=0,flightFloorPlayed=false,shotFootSound=false,keeperFootSound=false;
 let goalkeeper=null,keeperTime=0,keeperTick=0;
 const aimPoint=new THREE.Vector3(0,1.25,-6.2);
 const seriesLength=5;let roundResults=[],resultShownAt=0,gesture=null,shotDestination='goal';
@@ -756,7 +761,7 @@ function canThrow(){
 function resetThrow(){
  if(mixer)mixer.stopAllAction();
  activeShot=null;ballStart=null;ballTarget=null;shotAim=null;shotOutcome=null;flightSegment=null;goalPending=false;savedPoint=null;savedVelocity=null;savedAt=0;savedSceneTime=0;releaseSceneTime=null;flightDuration=.36;
- freeMotion=null;netImpact=null;netGeo.attributes.position.array.set(netRest);netGeo.attributes.position.needsUpdate=true;syncNet();
+ freeMotion=null;netImpact=null;ballSpin.set(0,0,0);flightGroundT=Infinity;lastFlightTime=0;flightFloorPlayed=false;shotFootSound=false;keeperFootSound=false;netGeo.attributes.position.array.set(netRest);netGeo.attributes.position.needsUpdate=true;syncNet();
  status.removeAttribute('data-result');
  gesture=null;swipeTrace.hidden=true;swipeTrace.style.display='none';
  if(applyReadyPose)applyReadyPose();
@@ -807,6 +812,7 @@ function classifyAim(p){
 }
 function startSwipeShot(rawPoint,power){
  if(!canStartShot()||!mixer)return;
+ unlockSportAudio();
  resetThrow();
  shotPower=THREE.MathUtils.clamp(Math.round(power),30,100);
  shotSpeed=THREE.MathUtils.lerp(12,27,(shotPower-30)/70);
@@ -1936,11 +1942,9 @@ function createGoalkeeper(source,sourceCenter){
          {a:shoulder,b:elbow,r:.075,kind:'arm'},{a:hip,b:knee,r:.081,kind:'leg'},
          {a:knee,b:ankle,r:.061,kind:'leg'},{a:ankle,b:ankle.clone().addScaledVector(front,.14),r:.064,kind:'foot'});
      }
-     function distanceToSegment(p,a,b){
-       const v=b.clone().sub(a),len=v.lengthSq();
-       if(len<1e-10)return p.distanceTo(a);
-       const u=THREE.MathUtils.clamp(p.clone().sub(a).dot(v)/len,0,1);
-       return p.distanceTo(a.clone().addScaledVector(v,u));
+     function closestToSegment(p,a,b){
+       const v=b.clone().sub(a),len=v.lengthSq();if(len<1e-10)return a.clone();
+       const u=THREE.MathUtils.clamp(p.clone().sub(a).dot(v)/len,0,1);return a.clone().addScaledVector(v,u);
      }
      const steps=Math.max(1,Math.ceil(from.distanceTo(to)/.035));
      // V případě souběžného kontaktu má přednost dlaň před trupem.
@@ -1950,9 +1954,11 @@ function createGoalkeeper(source,sourceCenter){
      for(let i=0;i<=steps;i++){
        const p=from.clone().lerp(to,i/steps);
        for(const c of capsules){
-         if(distanceToSegment(p,c.a,c.b)<=ballRadius+c.r){
+         const closest=closestToSegment(p,c.a,c.b),delta=p.clone().sub(closest);
+         if(delta.lengthSq()<=(ballRadius+c.r)**2){
            const caught=!betweenFeet&&c.kind==='hand'&&p.distanceTo(rightHand)<catchDistance&&p.distanceTo(leftHand)<catchDistance;
-           return {point:p,caught,kind:c.kind};
+           const normal=delta.lengthSq()>.000001?delta.normalize():front.clone();
+           return {point:p,caught,kind:c.kind,normal,fraction:i/steps};
          }
        }
      }
@@ -2090,9 +2096,84 @@ function createHandball(){
 // Míč pevně sleduje dlaň do okamžiku vypuštění. Poté letí k brance
 // a po dopadu zůstane na podlaze. Klid nebo další hod jej vrátí hráči.
 // Balistický oblouk vychází z doby letu a gravitace, ne z pevné animace.
-function flightPoint(p){
+// Krátké originální zvukové efekty, syntetizované podle událostí hry.
+ // WebAudio se odemkne až gestem; bez internetu a bez zvukových souborů.
+ const soundToggle=document.querySelector('#soundToggle');
+ let soundEnabled=true,sportAudio=null;
+ try{soundEnabled=localStorage.getItem('handball-sound')!=='off';}catch(e){}
+ function showSoundState(){soundToggle.textContent=soundEnabled?'ZVUK ZAP.':'ZVUK VYP.';soundToggle.setAttribute('aria-pressed',String(soundEnabled));}
+ showSoundState();soundToggle.addEventListener('click',()=>{soundEnabled=!soundEnabled;showSoundState();
+   try{localStorage.setItem('handball-sound',soundEnabled?'on':'off');}catch(e){}
+   if(soundEnabled)unlockSportAudio();else if(sportAudio)sportAudio.master.gain.setTargetAtTime(0,sportAudio.ctx.currentTime,.025);
+ });
+ function unlockSportAudio(){
+   if(!soundEnabled)return;
+   try{
+     if(!sportAudio){
+       const A=window.AudioContext||window.webkitAudioContext;if(!A)return;
+       const ctx=new A(),master=ctx.createGain(),dry=ctx.createGain(),wet=ctx.createGain(),reverb=ctx.createConvolver();
+       master.gain.value=.62;dry.gain.value=.94;wet.gain.value=.20;
+       dry.connect(master);reverb.connect(wet);wet.connect(master);master.connect(ctx.destination);
+       // Krátké rozptýlené odrazy od stěn tělocvičny, nikoli hudba.
+       const n=Math.floor(ctx.sampleRate*.62),imp=ctx.createBuffer(2,n,ctx.sampleRate);
+       let seed=54733;const rnd=()=>((seed=(1664525*seed+1013904223)>>>0)/4294967296);
+       for(let ch=0;ch<2;ch++){const d=imp.getChannelData(ch);for(let i=0;i<n;i++){const t=i/ctx.sampleRate;d[i]=(rnd()*2-1)*Math.pow(1-t/.62,3.8)*.58*(1-Math.exp(-t*135));}for(const [ms,amp] of [[28,.44],[53,.28],[89,.13]])d[Math.min(n-1,Math.floor((ms+ch*4)*ctx.sampleRate/1000))]+=amp;}
+       reverb.buffer=imp;
+       const buffers={};
+       // Různé materiály: pružná kůže, kov, nylonová síť, guma podrážky.
+       const profiles={
+         floor:[.19,[[95,.58,30,44],[176,.23,45,65],[420,.12,80,40]],.28,62,2200],
+         post:[.41,[[382,.48,9,0],[733,.27,14,0],[1240,.19,21,0],[1945,.09,29,0]],.48,100,4800],
+         glove:[.16,[[105,.34,38,27],[235,.26,58,22]],.46,65,2600],
+         body:[.17,[[85,.60,33,28],[147,.19,49,22]],.24,56,1500],
+         net:[.27,[[80,.12,28,0],[172,.10,40,0]],.65,19,1550],
+         release:[.095,[[198,.16,65,0]],.44,49,3700],
+         squeak:[.17,[[1350,.23,25,-470],[2070,.105,32,-720]],.14,25,5200]};
+       for(const [name,q] of Object.entries(profiles)){
+         const [dur,modes,nAmp,nDecay,cut]=q,len=Math.floor(ctx.sampleRate*dur),buf=ctx.createBuffer(1,len,ctx.sampleRate),d=buf.getChannelData(0);
+         let filtered=0,previous=0;
+         const alpha=1-Math.exp(-2*Math.PI*cut/ctx.sampleRate);
+         for(let i=0;i<len;i++){const t=i/ctx.sampleRate,attack=Math.min(1,t/.0025),end=Math.min(1,(dur-t)/.015);
+           filtered+=alpha*((rnd()*2-1)-filtered);const hiss=filtered-previous*.43;previous=filtered;
+           let sample=hiss*nAmp*Math.exp(-nDecay*t);
+           for(const [hz,amp,decay,sweep] of modes)sample+=amp*Math.sin(2*Math.PI*(hz*t-.5*sweep*t*t/dur))*Math.exp(-decay*t);
+           if(name==='net')sample*=.70+.30*Math.sin(t*112.0);
+           d[i]=Math.max(-.95,Math.min(.95,sample*attack*end));
+         }
+         buffers[name]=buf;
+       }
+       sportAudio={ctx,master,dry,reverb,buffers,last:{}};
+     }
+     sportAudio.ctx.resume().catch(()=>{});sportAudio.master.gain.setTargetAtTime(.62,sportAudio.ctx.currentTime,.035);
+   }catch(e){/* Zvuk nesmí zablokovat hru. */}
+ }
+ function sportSound(name,strength=1,x=0){
+   if(!soundEnabled||!sportAudio||sportAudio.ctx.state!=='running')return;
+   try{const a=sportAudio,now=a.ctx.currentTime,buffer=a.buffers[name];if(!buffer)return;
+     if(now-(a.last[name]??-10)<.055)return;a.last[name]=now;
+     const src=a.ctx.createBufferSource(),gain=a.ctx.createGain();src.buffer=buffer;
+     src.playbackRate.value=.93+.14*Math.random();gain.gain.value=THREE.MathUtils.clamp(strength,.045,1)*.52;
+     src.connect(gain);let output=gain;
+     if(a.ctx.createStereoPanner){const pan=a.ctx.createStereoPanner();pan.pan.value=THREE.MathUtils.clamp(x/3,-.65,.65);gain.connect(pan);output=pan;}
+     output.connect(a.dry);output.connect(a.reverb);src.start();
+   }catch(e){}
+ }
+ function spinBall(dt){
+   const speed=ballSpin.length();if(speed>.001&&dt>0){
+     ball.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(ballSpin.clone().divideScalar(speed),speed*dt)).normalize();
+   }
+ }
+ function ballVertical(time){
+   const vy=(ballTarget.y-ballStart.y)/flightDuration+.5*9.81*flightDuration;
+   if(time<=flightGroundT)return {y:ballStart.y+vy*time-4.905*time*time,vy:vy-9.81*time};
+   const rebound=Math.max(0,-(vy-9.81*flightGroundT)*.57);
+   const elapsed=time-flightGroundT;
+   const y=ballRadius+rebound*elapsed-4.905*elapsed*elapsed;
+   return y<=ballRadius?{y:ballRadius,vy:0}:{y,vy:rebound-9.81*elapsed};
+ }
+ function flightPoint(p){
  const result=ballStart.clone().lerp(ballTarget,p);
- result.y+=.5*9.81*flightDuration*flightDuration*p*(1-p);return result;
+ result.y=ballVertical(p*flightDuration).y;return result;
 }
 function pointOnFlightAtZ(z){
  const p=THREE.MathUtils.clamp((z-ballStart.z)/(ballTarget.z-ballStart.z),0,1);
@@ -2102,51 +2183,95 @@ function pointOnFlightAtZ(z){
  const goalCrossZ=-6.26-ballRadius;
  function flightVelocity(p){
    const v=ballTarget.clone().sub(ballStart).divideScalar(flightDuration);
-   v.y+=.5*9.81*flightDuration*(1-2*p);return v;
+   v.y=ballVertical(p*flightDuration).vy;return v;
  }
- function startFree(point,velocity){
+ function startFree(point,velocity,pending=null){
    ball.position.copy(point);
-   freeMotion={velocity:velocity.clone(),time:keeperTime,settled:false};
+   freeMotion={velocity:velocity.clone(),time:keeperTime,started:keeperTime,settled:false,pending};
+ }
+ function netContact(kind,p,speed){
+   if(speed<.42)return;
+   if(!netImpact||keeperTime-netImpact.time>.23)netImpact={kind,x:p.x,y:p.y,z:p.z,time:keeperTime,amp:THREE.MathUtils.clamp(.048+speed*.011,.055,.27)};
+   sportSound('net',Math.min(.9,.22+speed*.036),p.x);
  }
  function updateNet(){
    if(!netImpact)return;
-   const age=keeperTime-netImpact.time,a=netGeo.attributes.position;
-   const wave=.21*Math.exp(-age*4.8)*Math.sin(Math.min(age,.10)/.10*Math.PI/2+Math.max(0,age-.10)*21);
+   const impact=netImpact,age=keeperTime-impact.time,a=netGeo.attributes.position;
+   const wave=impact.amp*Math.exp(-age*4.7)*Math.sin(Math.min(age,.095)/.095*Math.PI/2+Math.max(0,age-.095)*19);
    for(let i=0;i<a.count;i++){
      const x=netRest[i*3],y=netRest[i*3+1],z=netRest[i*3+2];
-     const weight=Math.exp(-((x-netImpact.x)**2+(y-netImpact.y)**2)/.26)*Math.max(0,1-Math.abs(x)/1.5)*Math.sin(Math.PI*y/2);
-     a.array[i*3+2]=z+(z<backZ+.05?-wave*weight:0);
+     let dx=0,dy=0,dz=0;
+     if(impact.kind==='rear'&&z<backZ+.05){
+       const w=Math.exp(-((x-impact.x)**2+(y-impact.y)**2)/.26)*Math.max(0,1-Math.abs(x)/1.5)*Math.sin(Math.PI*y/2);dz=-wave*w;
+     }else if(impact.kind==='side'&&Math.abs(x-Math.sign(impact.x)*1.5)<.013){
+       const w=Math.exp(-((z-impact.z)**2+(y-impact.y)**2)/.20)*Math.sin(Math.PI*y/2)*THREE.MathUtils.clamp((-6.2-z)/.9,0,1);dx=Math.sign(impact.x)*wave*w;
+     }else if(impact.kind==='roof'&&y>1.99){
+       const w=Math.exp(-((x-impact.x)**2+(z-impact.z)**2)/.22)*Math.max(0,1-Math.abs(x)/1.5)*THREE.MathUtils.clamp((-6.2-z)/.9,0,1);dy=wave*w;
+     }
+     a.array[i*3]=x+dx;a.array[i*3+1]=y+dy;a.array[i*3+2]=z+dz;
    }
-   if(age>1.1){a.array.set(netRest);netImpact=null;}
+   if(age>1.15){a.array.set(netRest);netImpact=null;}
    a.needsUpdate=true;syncNet();
  }
- // Gravitace, pružnost dopadu a tření. Po gólu zůstane míč v síti.
+ function reboundVelocity(v,n,restitution,tangent){
+   const dot=v.dot(n);if(dot>=0)return v;
+   const normal=n.clone().multiplyScalar(dot);v.sub(normal).multiplyScalar(tangent).addScaledVector(normal,-restitution);
+   return v;
+ }
+ function insideGoal(p){return Math.abs(p.x)<=1.44-ballRadius&&p.y<=1.94-ballRadius&&p.y>=ballRadius-.002;}
+ // Po odhodu se rychlost rozloží na normálovou a tečnou složku.
  function advanceFree(){
    const f=freeMotion,v=f.velocity,p=ball.position;
    let remaining=Math.min(.06,Math.max(0,keeperTime-f.time));f.time=keeperTime;
    while(remaining>1e-6&&!f.settled){
-     const dt=Math.min(remaining,.008);remaining-=dt;
+     const dt=Math.min(remaining,.006);remaining-=dt;
+     const prev=p.clone();
      const onFloor=p.y<=ballRadius+.001&&Math.abs(v.y)<.22;
-     if(onFloor){v.y=0;const damping=Math.max(0,1-3.0*dt);v.x*=damping;v.z*=damping;}
-     else v.y-=9.81*dt;
+     if(onFloor){v.y=0;const damping=Math.exp(-(shotOutcome==='goal'?3.4:1.55)*dt);v.x*=damping;v.z*=damping;}
+     else {v.y-=9.81*dt;v.multiplyScalar(Math.exp(-.065*dt));}
      p.addScaledVector(v,dt);
      if(p.y<ballRadius){
-       p.y=ballRadius;if(v.y<0)v.y=-v.y*.39;v.x*=.76;v.z*=.76;
+       const speed=Math.max(0,-v.y);p.y=ballRadius;
+       if(speed>.30)sportSound('floor',Math.min(1,.13+speed*.15),p.x);
+       if(v.y<0)v.y=-v.y*(shotOutcome==='goal'?.26:.57);
+       v.x*=shotOutcome==='goal'?.67:.80;v.z*=shotOutcome==='goal'?.67:.80;
+       ballSpin.multiplyScalar(.72);
        if(v.y<.24)v.y=0;
      }
-     if(shotOutcome==='goal'){
-       const rear=sag(p.x,p.y)+ballRadius;
-       if(p.z<rear){p.z=rear;if(v.z<-1&&!netImpact)netImpact={x:p.x,y:p.y,time:keeperTime};v.z=Math.abs(v.z)*.11;v.x*=.24;v.y*=.32;}
-       const edge=1.5-ballRadius;
-       if(Math.abs(p.x)>edge){p.x=Math.sign(p.x)*edge;v.x=-v.x*.16;v.z*=.60;}
-       if(p.y>2-ballRadius){p.y=2-ballRadius;v.y=-Math.abs(v.y)*.19;}
-       if(p.z>goalCrossZ){p.z=goalCrossZ;v.z=-Math.abs(v.z)*.08;}
-     }else{
-       if(p.z<-9.73+ballRadius){p.z=-9.73+ballRadius;v.z=Math.abs(v.z)*.35;v.x*=.7;}
-       if(Math.abs(p.x)>10.0-ballRadius){p.x=Math.sign(p.x)*(10.0-ballRadius);v.x=-v.x*.35;}
+     if(f.pending){
+       // Po kontaktu s konstrukcí může míč pokračovat dovnitř. Rozhoduje
+       // až překročení čáry; výsledek se nikdy nezapočítá dvakrát.
+       const frame=hitFrame(prev,p);
+       if(frame&&v.dot(frame.normal)<-.15){
+         p.copy(frame.point);sportSound('post',Math.min(1,v.length()*.065),p.x);
+         reboundVelocity(v,frame.normal,.62,.86);ballSpin.multiplyScalar(.73);
+       }
+       if(prev.z>goalCrossZ&&p.z<=goalCrossZ){
+         const q=prev.clone().lerp(p,(goalCrossZ-prev.z)/(p.z-prev.z));
+         if(insideGoal(q)){finishShot('goal','GÓL OD KONSTRUKCE!');}
+         else finishShot('post','TYČ NEBO BŘEVNO!');
+         f.pending=null;
+       }else if(v.z>=-.12||keeperTime-f.started>.90){
+         finishShot('post','TYČ NEBO BŘEVNO!');f.pending=null;
+       }
      }
-     ball.rotation.x+=v.z/ballRadius*dt;ball.rotation.z-=v.x/ballRadius*dt;
-     if(p.y<=ballRadius+.001&&v.lengthSq()<.012){v.set(0,0,0);f.settled=true;}
+     if(shotOutcome==='goal'){
+       const edge=1.5-ballRadius;
+       if(Math.abs(p.x)>edge){if(Math.sign(p.x)*v.x>.4)netContact('side',p,Math.abs(v.x));p.x=Math.sign(p.x)*edge;v.x=-v.x*.13;v.z*=.56;ballSpin.multiplyScalar(.66);}
+       if(p.y>2-ballRadius){if(v.y>.4)netContact('roof',p,v.y);p.y=2-ballRadius;v.y=-Math.abs(v.y)*.13;v.z*=.60;ballSpin.multiplyScalar(.66);}
+       const rear=sag(p.x,p.y)+ballRadius;
+       if(p.z<rear){if(v.z<-.4)netContact('rear',p,-v.z);p.z=rear;v.z=Math.abs(v.z)*.065;v.x*=.28;v.y*=.32;ballSpin.multiplyScalar(.43);}
+       if(p.z>goalCrossZ){p.z=goalCrossZ;v.z=-Math.abs(v.z)*.05;}
+     }else{
+       // Ochranná síť za brankou pohltí chybnou střelu.
+       if(p.z<-8.88+ballRadius){if(v.z<-.5)sportSound('net',Math.min(.65,Math.abs(v.z)*.045),p.x);p.z=-8.88+ballRadius;v.z=Math.abs(v.z)*.18;v.x*=.52;v.y*=.72;}
+       if(Math.abs(p.x)>10.0-ballRadius){p.x=Math.sign(p.x)*(10.0-ballRadius);v.x=-v.x*.35;sportSound('body',.22,p.x);}
+     }
+     if(p.y<=ballRadius+.003&&Math.abs(v.y)<.23){
+       const rolling=new THREE.Vector3(v.z/ballRadius,0,-v.x/ballRadius);ballSpin.lerp(rolling,1-Math.exp(-14*dt));
+     }else ballSpin.multiplyScalar(Math.exp(-.40*dt));
+     spinBall(dt);
+     if(p.y<=ballRadius+.001&&v.lengthSq()<.012){v.set(0,0,0);ballSpin.set(0,0,0);f.settled=true;if(f.pending){finishShot('post','TYČ NEBO BŘEVNO!');f.pending=null;}}
    }
  }
  // Kontrola kontaktu koule s hranoly sloupků/břevna v celé úsečce.
@@ -2161,7 +2286,7 @@ function pointOnFlightAtZ(z){
        const normal=p.clone().sub(q),d=normal.length();
        if(d<ballRadius){
          if(d<1e-6)normal.set(0,0,1);else normal.divideScalar(d);
-         return {point:q.addScaledVector(normal,ballRadius+.002),normal};
+         return {point:q.addScaledVector(normal,ballRadius+.002),normal,fraction:i/n};
        }
      }
    }
@@ -2171,6 +2296,7 @@ function pointOnFlightAtZ(z){
    if(!ball||!ballHand||!ballAnchor)return;
    flightSegment=null;goalPending=false;
    const t=activeShot?activeShot.time:0;
+   if(activeShot&&!shotFootSound&&t>.68){shotFootSound=true;sportSound('squeak',.26,0);}
    const open=activeShot?THREE.MathUtils.smoothstep(t,releaseTime-.015,releaseTime+.12):0;
    for(const joint of gripJoints)joint.bone.quaternion.copy(joint.grip).slerp(joint.rest,open);
    if(shooterStance)shooterStance(activeShot?activeShot.time:null,keeperTime,shotAim);
@@ -2186,15 +2312,22 @@ function pointOnFlightAtZ(z){
      ballStart=inHand.clone();previous=ballStart.clone();ballTarget=(shotAim||aimPoint).clone();
      const dx=ballTarget.x-ballStart.x,dz=ballTarget.z-ballStart.z;
      flightDuration=Math.max(.12,Math.hypot(dx,dz)/shotSpeed);releaseSceneTime=keeperTime;
+     const vy=(ballTarget.y-ballStart.y)/flightDuration+.5*9.81*flightDuration;
+     flightGroundT=(vy+Math.sqrt(Math.max(0,vy*vy+19.62*(ballStart.y-ballRadius))))/9.81;
+     // Rotace navazuje na orientaci míče v dlani, osa vychází z dráhy.
+     ballSpin.set(dz,0,-dx).normalize().multiplyScalar(5.5+shotSpeed*.58);ballSpin.y=(dx<0?-1:1)*shotSpeed*.095;
+     lastFlightTime=keeperTime;sportSound('release',.30+shotPower*.003,ballStart.x);
    }
    const endP=(goalCrossZ-ballStart.z)/(ballTarget.z-ballStart.z);
    const elapsed=Math.max(0,keeperTime-releaseSceneTime),p=Math.min(endP,elapsed/flightDuration);
    if(!shotOutcome){
      ball.position.copy(flightPoint(p));ball.position.y=Math.max(ballRadius,ball.position.y);
+     if(!flightFloorPlayed&&elapsed>=flightGroundT){flightFloorPlayed=true;sportSound('floor',Math.min(.85,.22+Math.abs(ballVertical(flightGroundT).vy)*.12),ball.position.x);ballSpin.multiplyScalar(.76);}
+     if(!keeperFootSound&&elapsed>.11&&Math.abs(ballTarget.x)>.5){keeperFootSound=true;sportSound('squeak',.20,ballTarget.x);}
      flightSegment={from:previous,to:ball.position.clone(),progress:p};
      goalPending=p>=endP-1e-6;
    }
-   ball.rotation.set(elapsed*shotSpeed*.58,elapsed*shotSpeed*.18,elapsed*shotSpeed*.1);
+   spinBall(Math.max(0,keeperTime-lastFlightTime));lastFlightTime=keeperTime;
  }
  function finishShot(outcome,message){
  if(shotOutcome)return;
@@ -2205,24 +2338,33 @@ function pointOnFlightAtZ(z){
 function resolveShot(){
    if(!activeShot||shotOutcome||!flightSegment)return;
    const {from,to,progress}=flightSegment;
-   const hit=goalkeeper?goalkeeper.intersectBall(from,to):null;
-   if(hit){
+   const hit=goalkeeper?goalkeeper.intersectBall(from,to):null,frame=hitFrame(from,to);
+   const velocity=flightVelocity(progress);
+   if(hit&&(!frame||hit.fraction<=frame.fraction)){
      savedPoint=hit.point.clone();savedAt=activeShot.time;savedSceneTime=keeperTime;ball.position.copy(hit.point);
-     if(hit.caught)finishShot('caught','CHYCENO!');
+     const leg=hit.kind==='foot'||hit.kind==='leg';
+     sportSound(hit.kind==='hand'||hit.kind==='arm'?'glove':'body',Math.min(1,.30+shotSpeed*.022),hit.point.x);
+     if(hit.caught){ballSpin.set(0,0,0);finishShot('caught','CHYCENO!');}
      else{
-       savedVelocity=new THREE.Vector3((hit.point.x<0?-1:1)*(1+shotSpeed*.035),.65,2.4+shotSpeed*.09);
-       startFree(savedPoint,savedVelocity);
-       finishShot('save',hit.kind==='foot'||hit.kind==='leg'?'ZÁKROK NOHOU!':'ZÁKROK!');
+       savedVelocity=reboundVelocity(velocity.clone(),hit.normal,leg?.46:.30,leg?.68:.55);
+       // Zákrok v této herní sérii vrací míč před bránu; mírný boční odraz.
+       savedVelocity.z=Math.max(1.25,Math.abs(savedVelocity.z)*.72);
+       savedVelocity.y=THREE.MathUtils.clamp(savedVelocity.y+.36,-3.0,4.2);
+       savedVelocity.x=THREE.MathUtils.clamp(savedVelocity.x,-7.5,7.5);
+       ballSpin.multiplyScalar(.66);startFree(savedPoint,savedVelocity);
+       finishShot('save',leg?'ZÁKROK NOHOU!':'ZÁKROK!');
      }
      return;
    }
-   const frame=hitFrame(from,to),velocity=flightVelocity(progress);
    if(frame){
-     velocity.reflect(frame.normal).multiplyScalar(.50);
-     startFree(frame.point,velocity);finishShot('post','TYČ NEBO BŘEVNO!');return;
+     sportSound('post',Math.min(1,.35+velocity.length()*.028),frame.point.x);
+     reboundVelocity(velocity,frame.normal,.66,.85);ballSpin.multiplyScalar(.72);
+     const canContinue=velocity.z<-.12&&frame.point.z>goalCrossZ;
+     startFree(frame.point,velocity,canContinue?'post':null);
+     if(!canContinue)finishShot('post','TYČ NEBO BŘEVNO!');return;
    }
    if(goalPending){
-     const inside=Math.abs(to.x)<=1.44-ballRadius&&to.y<=1.94-ballRadius&&to.y>=ballRadius-.001;
+     const inside=insideGoal(to);
      startFree(to,velocity);
      finishShot(inside?'goal':'miss',inside?'GÓL!':'MIMO BRÁNU!');
    }
