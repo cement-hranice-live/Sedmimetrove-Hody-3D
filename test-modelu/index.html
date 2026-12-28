@@ -194,9 +194,12 @@ body[data-mode] #powerRow{flex-wrap:wrap}
 .jerseyField h3{grid-column:1/-1;margin:0;font-size:14px;display:flex;align-items:center;gap:8px}
 .jerseySwatch{display:inline-block;width:25px;height:24px;clip-path:polygon(25% 0,40% 0,50% 12%,60% 0,75% 0,100% 24%,80% 47%,72% 38%,72% 100%,28% 100%,28% 38%,20% 47%,0 24%);background:linear-gradient(115deg,#f3f5f8 52%,#0753b7 52%)}
 .jerseySwatch.keeper{background:linear-gradient(115deg,#a7d33e 68%,#263a43 68%)}
+.jerseySwatch[data-kit="alternate"]{background:linear-gradient(115deg,#f3f5f8 52%,#c52237 52%)}
+.jerseySwatch.keeper[data-kit="alternate"]{background:linear-gradient(115deg,#ff9c31 68%,#263a43 68%)}
+.jerseyField .jerseyColor{grid-column:1/-1}
 .jerseyField label{display:grid;gap:5px;font-size:11px;font-weight:750;color:#c7e4f3;min-width:0}
-.jerseyField input{width:100%;min-width:0;padding:9px 7px;border:1px solid #638ca6;border-radius:8px;background:#091e2f;color:#f3fbff;font:650 16px system-ui}
-.jerseyField input:focus{outline:2px solid #70c4f4;outline-offset:1px}
+.jerseyField input,.jerseyField select{width:100%;min-width:0;padding:9px 7px;border:1px solid #638ca6;border-radius:8px;background:#091e2f;color:#f3fbff;font:650 16px system-ui}
+.jerseyField input:focus,.jerseyField select:focus{outline:2px solid #70c4f4;outline-offset:1px}
 #jerseyButtons{display:flex;gap:8px;margin-top:12px}#jerseyButtons button{padding:11px 6px;font-size:11px}
 #jerseySave{background:linear-gradient(135deg,#2377c2,#45b0f2);color:white;border:0}
 #jerseySaveNotice{color:#ffd099;font-size:12px;margin:9px 0 0}
@@ -315,8 +318,8 @@ body[data-mode]:not([data-mode="keeper"]) #powerRow{justify-content:flex-end}
 <dialog id="jerseyPicker" aria-labelledby="jerseyTitle"><h2 id="jerseyTitle">Nastavení dresů</h2>
  <form id="jerseyForm">
   <div id="jerseyFields">
-   <section class="jerseyField"><h3><span class="jerseySwatch" aria-hidden="true"></span>Střelec</h3><label>Jméno na dresu<input id="shooterJerseyName" type="text" maxlength="24" required autocomplete="off"></label><label>Číslo<input id="shooterJerseyNumber" type="number" inputmode="numeric" min="1" max="99" step="1" required></label></section>
-   <section class="jerseyField"><h3><span class="jerseySwatch keeper" aria-hidden="true"></span>Brankář</h3><label>Jméno na dresu<input id="keeperJerseyName" type="text" maxlength="24" required autocomplete="off"></label><label>Číslo<input id="keeperJerseyNumber" type="number" inputmode="numeric" min="1" max="99" step="1" required></label></section>
+   <section class="jerseyField"><h3><span id="shooterJerseySwatch" class="jerseySwatch" aria-hidden="true"></span>Střelec</h3><label>Jméno na dresu<input id="shooterJerseyName" type="text" maxlength="24" required autocomplete="off"></label><label>Číslo<input id="shooterJerseyNumber" type="number" inputmode="numeric" min="1" max="99" step="1" required></label><label class="jerseyColor">Barva dresu<select id="shooterJerseyColor"><option value="original">Bílá / modrá</option><option value="alternate">Bílá / červená</option></select></label></section>
+   <section class="jerseyField"><h3><span id="keeperJerseySwatch" class="jerseySwatch keeper" aria-hidden="true"></span>Brankář</h3><label>Jméno na dresu<input id="keeperJerseyName" type="text" maxlength="24" required autocomplete="off"></label><label>Číslo<input id="keeperJerseyNumber" type="number" inputmode="numeric" min="1" max="99" step="1" required></label><label class="jerseyColor">Barva dresu<select id="keeperJerseyColor"><option value="original">Zelená</option><option value="alternate">Oranžová</option></select></label></section>
   </div>
   <div id="jerseyButtons"><button id="jerseyCancel" type="button">ZPĚT</button><button id="jerseySave" type="submit">ULOŽIT DRESY</button></div>
   <p id="jerseySaveNotice" role="status" hidden></p>
@@ -380,7 +383,7 @@ body[data-mode]:not([data-mode="keeper"]) #powerRow{justify-content:flex-end}
     <li><strong>OBTÍŽNOST</strong> (tlačítko LEHKÁ, STŘEDNÍ nebo TĚŽKÁ v horní liště) mění schopnosti soupeře v každém režimu samostatně. Zvol ji před začátkem nebo po dokončení série. Volba se ukládá.</li>
     <li><strong>CELÁ OBRAZOVKA</strong> rozšíří herní pohled; stejným tlačítkem se vrátíš zpět.</li>
     <li><strong>ZVUK</strong> zapíná nebo vypíná ozvučení.</li>
-    <li><strong>DRESY</strong> umožní nastavit jméno a číslo 1–99 střelce a brankáře. Změny se ihned zobrazí na dresech a uloží v tomto zařízení.</li>
+    <li><strong>DRESY</strong> umožní nastavit jméno, číslo 1–99 a jednu ze dvou barevných variant střelce a brankáře. Změny se ihned zobrazí na dresech a uloží v tomto zařízení.</li>
     <li><strong>OTOČIT HRÁČE</strong> změní pohled u sedmimetrových hodů; pro hod musí hráč mířit k bráně.</li>
    </ul><div class="helpScore" aria-label="Výsledky střel"><span><b class="helpGoal">✓</b> Gól</span><span><b class="helpSave">■</b> Zákrok</span><span><b class="helpMiss">×</b> Mimo / tyč</span></div><p>V režimu brankáře se zeleně zvýrazňují úspěšné zákroky.</p></section>
   </div>
@@ -1122,11 +1125,16 @@ const seriesLength=5;let roundResults=[],resultShownAt=0,gesture=null,shotDestin
  const requestedRole=new URLSearchParams(location.search).get('mode');
  let gameRole=['shooter','keeper','free'].includes(requestedRole)?requestedRole:'shooter';
  const roleRounds={shooter:[],keeper:[],free:[]};
- const defaultJerseys={shooter:{name:'HRANICE',number:2},keeper:{name:'CEMENT HRANICE',number:1}};
+ const defaultJerseys={shooter:{name:'HRANICE',number:2,kit:'original'},keeper:{name:'CEMENT HRANICE',number:1,kit:'original'}};
+ const jerseyPalettes={
+   shooter:{original:{accent:'#0753b7',dark:'#06449f',sleeve:'#074cab',base:'#0753b7'},alternate:{accent:'#c52237',dark:'#a7192b',sleeve:'#b91e32',base:'#c52237'}},
+   keeper:{original:{main:'#a7d33e',shade:'#8fbd31',accent:'#263a43',dark:'#20343d',trim:'#d7ed9b',edge:'#eef5d5',base:'#accd42'},alternate:{main:'#ff9c31',shade:'#e67b16',accent:'#263a43',dark:'#20343d',trim:'#ffd39b',edge:'#fff0df',base:'#f58f27'}}
+ };
+ function kitPalette(role){return jerseyPalettes[role][jerseys[role].kit];}
  function cleanJerseyName(value){return Array.from(String(value??'').normalize('NFC').replace(/[\x00-\x1f\x7f]/g,' ').trim().replace(/\s+/g,' ').toLocaleUpperCase('cs')).slice(0,24).join('');}
  function cleanJersey(value,role){
    const fallback=defaultJerseys[role],name=cleanJerseyName(value?.name),number=Number(value?.number);
-   return {name:name||fallback.name,number:Number.isInteger(number)&&number>=1&&number<=99?number:fallback.number};
+   return {name:name||fallback.name,number:Number.isInteger(number)&&number>=1&&number<=99?number:fallback.number,kit:value?.kit==='alternate'?'alternate':'original'};
  }
  const jerseys={shooter:cleanJersey(null,'shooter'),keeper:cleanJersey(null,'keeper')};
  try{const saved=JSON.parse(localStorage.getItem('handball-jerseys-v1')||'{}');
@@ -1177,7 +1185,10 @@ const newSeriesButton=document.querySelector('#newSeries'),turnButton=document.q
  const fullscreenToggle=document.querySelector('#fullscreenToggle'),fullscreenNotice=document.querySelector('#fullscreenNotice');
  const helpDialog=document.querySelector('#helpDialog'),helpToggle=document.querySelector('#helpToggle');
  const jerseyToggle=document.querySelector('#jerseyToggle'),jerseyPicker=document.querySelector('#jerseyPicker'),jerseyForm=document.querySelector('#jerseyForm'),jerseySaveNotice=document.querySelector('#jerseySaveNotice');
- const jerseyInputs={shooter:{name:document.querySelector('#shooterJerseyName'),number:document.querySelector('#shooterJerseyNumber')},keeper:{name:document.querySelector('#keeperJerseyName'),number:document.querySelector('#keeperJerseyNumber')}};
+ const jerseyInputs={
+   shooter:{name:document.querySelector('#shooterJerseyName'),number:document.querySelector('#shooterJerseyNumber'),kit:document.querySelector('#shooterJerseyColor'),swatch:document.querySelector('#shooterJerseySwatch')},
+   keeper:{name:document.querySelector('#keeperJerseyName'),number:document.querySelector('#keeperJerseyNumber'),kit:document.querySelector('#keeperJerseyColor'),swatch:document.querySelector('#keeperJerseySwatch')}
+ };
  const freeShotDock=document.querySelector('#freeShotDock'),jumpButton=document.querySelector('#jumpButton'),goalAimPad=document.querySelector('#goalAimPad'),aimNet=goalAimPad.querySelector('.aimNet');
  document.body.dataset.mode=gameRole;modeToggle.textContent=modeNames[gameRole]+' ▾';
 const roundDots=document.querySelector('#roundDots'),goalsVal=document.querySelector('#goalsVal'),savesVal=document.querySelector('#savesVal'),missesVal=document.querySelector('#missesVal'),powerFeedback=document.querySelector('#powerFeedback'),swipeTrace=document.querySelector('#swipeTrace');
@@ -1795,12 +1806,16 @@ function startSwipeShot(rawPoint,power,cpu=false,aimPad=false,cpuType="normal"){
      jerseyInputs[role].name.setCustomValidity('');
      jerseyInputs[role].name.value=jerseys[role].name;
      jerseyInputs[role].number.value=String(jerseys[role].number);
+      jerseyInputs[role].kit.value=jerseys[role].kit;jerseyInputs[role].swatch.dataset.kit=jerseys[role].kit;
    }
    jerseyPicker.showModal();jerseyToggle.setAttribute('aria-expanded','true');
  });
  jerseyPicker.addEventListener('close',()=>{jerseyToggle.setAttribute('aria-expanded','false');if(ready)syncKeeperControls();});
  document.querySelector('#jerseyCancel').addEventListener('click',()=>jerseyPicker.close());
- for(const fields of Object.values(jerseyInputs))fields.name.addEventListener('input',()=>fields.name.setCustomValidity(''));
+ for(const fields of Object.values(jerseyInputs)){
+   fields.name.addEventListener('input',()=>fields.name.setCustomValidity(''));
+   fields.kit.addEventListener('change',()=>fields.swatch.dataset.kit=fields.kit.value);
+ }
  jerseyForm.addEventListener('submit',event=>{
    event.preventDefault();
    if(!jerseyPicker.open||activeShot||!ready)return;
@@ -1808,7 +1823,7 @@ function startSwipeShot(rawPoint,power,cpu=false,aimPad=false,cpuType="normal"){
      fields.name.setCustomValidity(cleanJerseyName(fields.name.value)?'':'Zadej jméno na dres.');
    }
    if(!jerseyForm.reportValidity())return;
-   for(const role of Object.keys(jerseys))jerseys[role]=cleanJersey({name:jerseyInputs[role].name.value,number:jerseyInputs[role].number.value},role);
+   for(const role of Object.keys(jerseys))jerseys[role]=cleanJersey({name:jerseyInputs[role].name.value,number:jerseyInputs[role].number.value,kit:jerseyInputs[role].kit.value},role);
    // Přebarví se původní textury. Kostry, animace i stav série zůstávají stejné.
    for(const repaint of kitPrintRefresh)repaint();
    try{localStorage.setItem('handball-jerseys-v1',JSON.stringify(jerseys));}
@@ -2045,29 +2060,29 @@ function keeperPrint(back,keeper){
   const role=keeper?'keeper':'shooter';let crestImage=null;
  const {g,tex}=makeKitPrintCanvas();
  function draw(crest){
-   const grad=g.createLinearGradient(0,0,512,768);
-   grad.addColorStop(0,keeper?'#a7d33e':'#f8fafc');grad.addColorStop(1,keeper?'#8fbd31':'#e9edf3');
+   const colors=kitPalette(role),grad=g.createLinearGradient(0,0,512,768);
+   grad.addColorStop(0,keeper?colors.main:'#f8fafc');grad.addColorStop(1,keeper?colors.shade:'#e9edf3');
    g.fillStyle=grad;g.fillRect(0,0,512,768);
-   const accent=keeper?'#263a43':'#1356a4',dark=keeper?'#20343d':'#164b87';
+   const accent=colors.accent,dark=colors.dark;
    // Sportovní střih, modré boční panely, ramenní sedlo a úzký lem.
    g.fillStyle=accent;
    for(const flip of [false,true]){
      g.save();if(flip){g.translate(512,0);g.scale(-1,1);}
      g.beginPath();g.moveTo(0,0);g.lineTo(156,0);g.lineTo(145,62);g.lineTo(84,127);g.lineTo(79,280);g.lineTo(47,537);g.lineTo(84,768);g.lineTo(0,768);g.closePath();g.fill();
-     g.strokeStyle=keeper?'#d7ed9b':'#75aee5';g.lineWidth=7;g.beginPath();g.moveTo(84,127);g.lineTo(77,280);g.lineTo(48,537);g.lineTo(81,768);g.stroke();g.restore();
+     g.strokeStyle=keeper?colors.trim:'#75aee5';g.lineWidth=7;g.beginPath();g.moveTo(84,127);g.lineTo(77,280);g.lineTo(48,537);g.lineTo(81,768);g.stroke();g.restore();
    }
    g.fillStyle=dark;g.fillRect(0,746,512,22);
    // Tištěný název a čitelné číslo; bez vymyšlených osobních jmen.
    g.textAlign='center';g.textBaseline='middle';
    g.fillStyle=dark;
    if(back){
-     paintKitLabel(g,jerseys[role].name,256,132,75,372,8,dark,'#eef5d5');
-     paintKitLabel(g,String(jerseys[role].number),256,371,272,310,9,dark,'#eef5d5');
+     paintKitLabel(g,jerseys[role].name,256,132,75,372,8,dark,keeper?colors.edge:'#fff');
+     paintKitLabel(g,String(jerseys[role].number),256,371,272,310,9,dark,keeper?colors.edge:'#fff');
      g.fillStyle=accent;g.font='800 22px Arial';g.fillText('TJ CEMENT',256,615,240);
    }else{
      g.font='800 27px Arial';g.fillText('TJ CEMENT',256,210,310);
      g.font='800 22px Arial';g.fillText('HRANICE',256,242,300);
-     paintKitLabel(g,String(jerseys[role].number),256,398,144,238,6,dark,'#eef5d5');
+     paintKitLabel(g,String(jerseys[role].number),256,398,144,238,6,dark,keeper?colors.edge:'#fff');
      if(crest){const w=57,h=w*crest.height/crest.width;g.drawImage(crest,314,94,w,h);}
      else {g.fillStyle=accent;g.beginPath();g.arc(341,120,23,0,Math.PI*2);g.fill();g.fillStyle='#fff';g.font='bold 14px Arial';g.fillText('TJ',341,120);}
    }
@@ -2121,7 +2136,7 @@ function jerseyPrint(back,keeper){
  let currentAssets={};
  function draw(assets){
    currentAssets=assets;
-   const blue='#0753b7',navy='#06449f',white='#f6f7f8';
+   const colors=kitPalette('shooter'),blue=colors.accent,navy=colors.dark,white='#f6f7f8';
    g.clearRect(0,0,512,768);
    g.fillStyle=white;g.fillRect(0,0,512,768);
    // Asymetrický modrý panel podle přední a zadní fotografie.
@@ -2176,17 +2191,18 @@ function jerseyPrint(back,keeper){
  return tex;
 }
 function sleevePrint(withCrest){
- const {g,tex}=makePrintCanvas(512,256,1.5);
+ const {g,tex}=makePrintCanvas(512,256,1.5);let currentAssets={};
  function draw(assets){
+   currentAssets=assets;
    g.fillStyle='#f7f8fa';g.fillRect(0,0,512,256);
-   g.fillStyle='#074cab';g.fillRect(0,194,512,62);
+   g.fillStyle=kitPalette('shooter').sleeve;g.fillRect(0,194,512,62);
    g.fillStyle='#fff';g.font='bold 13px Arial';g.textAlign='center';g.textBaseline='middle';
    for(let x=64;x<512;x+=128)g.fillText('TJ Cement Hranice',x,207,118);
    g.strokeStyle='rgba(0,0,0,.15)';g.lineWidth=1.4;g.beginPath();g.moveTo(0,250);g.lineTo(512,250);g.stroke();
    if(withCrest&&assets.sleeve)g.drawImage(assets.sleeve,214,44,84,83);
    tex.needsUpdate=true;
  }
- draw({});if(withCrest)loadPrintAssets(['sleeve'],draw);return tex;
+ draw({});kitPrintRefresh.push(()=>draw(currentAssets));if(withCrest)loadPrintAssets(['sleeve'],draw);return tex;
 }
 function sportShoeAtlas(keeper){
  const {g,tex}=makePrintCanvas(512,512,1.5);
@@ -2368,10 +2384,11 @@ function dressRig(rig,joints,keeper){
    kitShoeFrameL:{value:new THREE.Vector4(shoeFrames[1].center.x,shoeFrames[1].center.z,shoeFrames[1].dir.x,shoeFrames[1].dir.z)},
    kitShoeBoundsR:{value:shoeMeasuredBounds(shoeFrames[0])},kitShoeBoundsL:{value:shoeMeasuredBounds(shoeFrames[1])},
    kitShoeHeightR:{value:shoeMeasuredHeight(shoeFrames[0])},kitShoeHeightL:{value:shoeMeasuredHeight(shoeFrames[1])},
-   kitKeeper:{value:keeper?1:0},kitBlue:{value:new THREE.Color(keeper?0xaccd42:0x0753b7)},
+   kitKeeper:{value:keeper?1:0},kitBlue:{value:new THREE.Color(kitPalette(keeper?'keeper':'shooter').base)},
    kitShorts:{value:new THREE.Color(keeper?0x263542:0x151619)},kitWhite:{value:new THREE.Color(0xf0f2f3)},
    kitDark:{value:new THREE.Color(0x243b52)}
  };
+ kitPrintRefresh.push(()=>uniforms.kitBlue.value.set(kitPalette(keeper?'keeper':'shooter').base));
  rig.traverse(mesh=>{
    if(!mesh.isMesh||!mesh.geometry?.attributes.position)return;
    const count=mesh.geometry.attributes.position.count,coords=new Float32Array(count*3),scratch=new THREE.Vector3();
