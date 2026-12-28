@@ -879,6 +879,110 @@ const netGeo=new THREE.BufferGeometry();netGeo.setAttribute('position',new THREE
  hallBeams(lowerBraces,matBeam);hallBeams(upperBraces,matGalvanized);
  signAt(.58,.22,-7.1,2.45,-9.41,0,hallSign('EXIT','#276e4f','#fff'));
  signAt(.58,.22,7.1,2.45,-9.41,0,hallSign('EXIT','#276e4f','#fff'));
+
+// Lehké prostorové publikum na stávajících lavicích. Sdílené modely bez kostry a stínů.
+const spectators=[];let audienceSeed=72841;
+function audienceRandom(){audienceSeed=(Math.imul(audienceSeed,1664525)+1013904223)>>>0;return audienceSeed/4294967296;}
+const audiencePick=a=>a[Math.floor(audienceRandom()*a.length)];
+const audienceShirts=[0x235b98,0x307eb4,0xe5e8e5,0x1d3d68,0x2d5a91,0x414951,0x969da0,0x85464e,0x515e42,0x574858,0xc0ad8e,0x212a32];
+const audienceSkin=[0xe9bb91,0xd3a27c,0xc58a65,0xac7653,0x8e5e43,0xefc7a6,0x663e2d];
+const audienceHair=[0x241d19,0x593e2c,0x322c25,0x9b7854,0xb7a58d,0x625e5a];
+const audiencePants=[0x283343,0x32353a,0x324d68,0x5a5550,0x242729,0x46525d];
+function seatSpectator(x,y,z,yaw,drop,fill){
+  if(audienceRandom()>fill)return;
+  const scale=.86+audienceRandom()*.22;
+  const shirt=audiencePick(audienceShirts),skin=audiencePick(audienceSkin);
+  spectators.push({x,y,z,yaw,drop,scale,shirt,skin,hair:audiencePick(audienceHair),pants:audiencePick(audiencePants),
+    phase:audienceRandom()*Math.PI*2,tempo:2.4+audienceRandom()*1.5,active:audienceRandom(),club:audienceRandom()<.27,hairStyle:audienceRandom()});
+}
+for(let row=0;row<7;row++){
+  const y=2.94+row*.355+.4375,z=-9.89-row*.45-.03;
+  for(const [x,w] of [[-9.83,2.1],[-4.15,7.85],[4.9,8.75]]){
+    const n=Math.floor(w/.72);
+    for(let i=0;i<n;i++)seatSpectator(x-w/2+(i+.5)*w/n+(audienceRandom()-.5)*.10,y,z,0,.39,(lowEnd?.57:.72)-(row===6?.10:0));
+  }
+}
+// Boční horní lavice naproti reklamám. Spodní lavice hráčů zůstanou volné.
+for(let z=-7.65;z<33;z+=5.2)for(let row=0;row<2;row++){
+  const x=-(11.84+row*.53),y=3.08+row*.24+.0375;
+  for(let i=0;i<6;i++)seatSpectator(x,y,z+2.6+(i-2.5)*.72+(audienceRandom()-.5)*.07,Math.PI/2,row===0?.19:.39,lowEnd?.46:.64);
+}
+const fanMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.88,envMapIntensity:.22});
+const fanSphere=new THREE.SphereGeometry(.5,lowEnd?8:10,lowEnd?5:7);
+const fanLimb=new THREE.CylinderGeometry(.43,.5,1,7,1);
+const fanBody=new THREE.InstancedMesh(fanSphere,fanMat,spectators.length*9);
+const fanLegs=new THREE.InstancedMesh(fanLimb,fanMat,spectators.length*5);
+const fanArms=new THREE.InstancedMesh(fanLimb,fanMat,spectators.length*4);
+const fanHands=new THREE.InstancedMesh(fanSphere,fanMat,spectators.length*2);
+const fanDummy=new THREE.Object3D(),fanTint=new THREE.Color(),fanUp=new THREE.Vector3(0,1,0),fanA=new THREE.Vector3(),fanB=new THREE.Vector3(),fanAxis=new THREE.Vector3();
+for(const mesh of [fanBody,fanLegs,fanArms,fanHands]){
+  mesh.castShadow=false;mesh.receiveShadow=false;mesh.frustumCulled=false;hallDecor.add(mesh);
+}
+fanArms.instanceMatrix.setUsage(THREE.DynamicDrawUsage);fanHands.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+function fanPoint(p,x,y,z,out){
+  const k=p.scale,c=Math.cos(p.yaw),s=Math.sin(p.yaw);
+  return out.set(p.x+k*(x*c+z*s),p.y+k*y,p.z+k*(-x*s+z*c));
+}
+function fanEllipsoid(mesh,i,p,x,y,z,w,h,d,color){
+  fanPoint(p,x,y,z,fanDummy.position);fanDummy.rotation.set(0,p.yaw,0);
+  fanDummy.scale.set(w*p.scale,h*p.scale,d*p.scale);fanDummy.updateMatrix();mesh.setMatrixAt(i,fanDummy.matrix);
+  if(color!==undefined)mesh.setColorAt(i,fanTint.set(color));
+}
+function fanSegment(mesh,i,p,a,b,width,color){
+  fanPoint(p,...a,fanA);fanPoint(p,...b,fanB);fanAxis.subVectors(fanB,fanA);
+  fanDummy.position.copy(fanA).lerp(fanB,.5);
+  fanDummy.scale.set(width*p.scale,fanAxis.length(),width*p.scale);
+  fanDummy.quaternion.setFromUnitVectors(fanUp,fanAxis.normalize());fanDummy.updateMatrix();mesh.setMatrixAt(i,fanDummy.matrix);
+  if(color!==undefined)mesh.setColorAt(i,fanTint.set(color));
+}
+for(const [i,p] of spectators.entries()){
+  let b=i*9,l=i*5;
+  fanEllipsoid(fanBody,b++,p,0,.37,-.04,.43,.58,.32,p.shirt);
+  fanEllipsoid(fanBody,b++,p,0,.105,-.015,.37,.24,.31,p.pants);
+  fanEllipsoid(fanBody,b++,p,0,.66,-.02,.105,.15,.11,p.skin);
+  fanEllipsoid(fanBody,b++,p,0,.80,-.015,.205,.26,.215,p.skin);
+  fanEllipsoid(fanBody,b++,p,0,.865,-.045,.22,p.hairStyle>.6?.22:.15,.22,p.hair);
+  fanEllipsoid(fanBody,b++,p,0,.79,.092,.055,.068,.07,p.skin);
+  fanEllipsoid(fanBody,b++,p,0,.625,.055,.265,.075,.19,p.club?0xe8ecf1:p.shirt);
+  for(const side of [-1,1]){
+    const knee=[side*.108,.065,.30],foot=[side*.11,-p.drop/p.scale+.075,.43];
+    fanSegment(fanLegs,l++,p,[side*.10,.105,.035],knee,.17,p.pants);
+    fanSegment(fanLegs,l++,p,knee,foot,.12,p.pants);
+    fanEllipsoid(fanBody,b++,p,foot[0],foot[1]-.028,foot[2]+.045,.125,.11,.25,0x303337);
+  }
+  fanSegment(fanLegs,l++,p,[0,.59,.114],[0,.41,.13],.075,p.club?0x2868a8:p.shirt);
+}
+fanBody.instanceMatrix.needsUpdate=true;fanLegs.instanceMatrix.needsUpdate=true;
+let crowdCheerAt=-100,crowdLastUpdate=-100;
+function updateAudience(time,force=false){
+  const since=time-crowdCheerAt,cheering=since>=0&&since<3;
+  if(!force&&time-crowdLastUpdate<(cheering?1/18:1/9))return;
+  crowdLastUpdate=time;
+  for(const [i,p] of spectators.entries()){
+    const reaction=cheering?Math.max(0,Math.min(1,(since-p.active*.38)*5,(3-since)*1.8)):0;
+    const wave=Math.sin(time*p.tempo+p.phase);
+    const applaud=reaction>0&&p.active>.17,raised=applaud&&p.active>.78;
+    const occasional=p.active>.86?Math.max(0,Math.sin(time*.7+p.phase))*.18:0;
+    let a=i*4,h=i*2;
+    for(const side of [-1,1]){
+      const shoulder=[side*.182,.55,-.015];
+      let elbow=[side*.235,.29,.135],hand=[side*.12,.16+(wave*.016),.255];
+      if(applaud){
+        const open=(1+Math.sin(time*(11+p.tempo)+p.phase))*.5;
+        const e=raised?[side*.30,.77,.08]:[side*.26,.46,.20];
+        const f=raised?[side*(.21+open*.11),1.02+.055*wave,.14]:[side*(.055+.145*open),.59,.36];
+        elbow=elbow.map((v,j)=>v+(e[j]-v)*reaction);
+        hand=hand.map((v,j)=>v+(f[j]-v)*reaction);
+      }else if(occasional>0){hand[1]+=occasional;hand[2]+=.04*wave;}
+      fanSegment(fanArms,a++,p,shoulder,elbow,.118,force?p.shirt:undefined);
+      fanSegment(fanArms,a++,p,elbow,hand,.085,force?p.skin:undefined);
+      fanEllipsoid(fanHands,h++,p,...hand,.09,.105,.09,force?p.skin:undefined);
+    }
+  }
+  fanArms.instanceMatrix.needsUpdate=true;fanHands.instanceMatrix.needsUpdate=true;
+}
+updateAudience(0,true);
+
  // Zadní ochranná síť haly je samostatná: nesouvisí s brankovou sítí ani skórováním.
  const guardSegments=[],guardZ=-8.88;
  for(let x=-11.2;x<=11.21;x+=.185)guardSegments.push(x,.055,guardZ,x,3.65,guardZ);
@@ -3202,12 +3306,12 @@ function createHandball(){
    if(a.hallSource||!a.hall||!soundEnabled||document.hidden||a.ctx.state!=='running')return;
    const source=a.ctx.createBufferSource(),gain=a.ctx.createGain();
    source.buffer=a.hall;source.loop=true;gain.gain.value=.12;source.connect(gain);gain.connect(a.master);
-   source.start();a.hallSource=source;
+   source.start();a.hallSource=source;a.hallGain=gain;
  }
  function stopHall(a){
    if(!a?.hallSource)return;
    try{a.hallSource.stop(a.ctx.currentTime+.055);}catch(e){}
-   a.hallSource=null;
+   a.hallSource=null;a.hallGain=null;
  }
  function loadRecording(a,key){
    if(a[key])return Promise.resolve(a[key]);
@@ -3536,6 +3640,15 @@ function pointOnFlightAtZ(z){
  function finishShot(outcome,message){
  if(shotOutcome)return;
  shotOutcome=outcome;roundResults.push(outcome);resultShownAt=keeperTime;
+  // Publikum odmění gól střelce nebo zákrok v brankářském režimu.
+  if((gameRole!=='keeper'&&outcome==='goal')||(gameRole==='keeper'&&(outcome==='save'||outcome==='caught'))){
+    crowdCheerAt=keeperTime;
+    try{if(soundEnabled&&sportAudio?.hallGain){
+      const t=sportAudio.ctx.currentTime,g=sportAudio.hallGain.gain;
+      g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);
+      g.linearRampToValueAtTime(.26,t+.25);g.linearRampToValueAtTime(.12,t+2.85);
+    }}catch(e){/* Zvuk nesmí ovlivnit výsledek hodu. */}
+  }
  status.textContent=gameRole==='keeper'&&outcome==='goal'?'INKASOVANÝ GÓL!':message;status.dataset.result=outcome;
  renderRound();syncKeeperControls();
 }
@@ -3615,7 +3728,7 @@ function resolveShot(){
  }
  resolveShot();
  if(shotOutcome==='caught'&&goalkeeper)ball.position.copy(goalkeeper.catchPosition());
- updateNet();
+ updateNet();updateAudience(keeperTime);
  if(ballShadow&&ball){const h=Math.max(0,ball.position.y-ballRadius);ballShadow.position.set(ball.position.x,.004,ball.position.z);ballShadow.scale.set(.23+h*.16,.23+h*.16,1);ballShadow.material.opacity=.8/(1+4*h);}
  updateFaceMotion();nextAttempt();renderer.render(scene,camera);
 });
