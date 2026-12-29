@@ -1191,9 +1191,67 @@ syncNet();
    bannerPos.setXYZ(i,x,y+drift,z);
  }
  bannerGeo.computeVertexNormals();
+ // Zásah deformuje jedinou existující plachtu včetně jejího potisku.
+ const bannerRest=bannerPos.array.slice();
+ bannerPos.setUsage(THREE.DynamicDrawUsage);
+ const bannerImpacts=[];let bannerLastFrame=-Infinity,bannerMoving=false;
  const cementBanner=new THREE.Mesh(bannerGeo,new THREE.MeshStandardMaterial({map:bTex,roughness:.96,metalness:0,envMapIntensity:.22,side:THREE.DoubleSide}));
  cementBanner.position.set(0,2.14,36.20);cementBanner.rotation.y=Math.PI;cementBanner.name='SPOJUJE NÁS CEMENT';hallDecor.add(cementBanner);
- // Reklamní pás pod nápisy je nyní namalován přímo na souvislé plachtě.
+ // Lokální hloubka plachty: stejný průvěs jako u klidové geometrie.
+ function bannerSurface(x,y){
+   const u=THREE.MathUtils.clamp((x+11.2)/22.4,0,1),v=THREE.MathUtils.clamp((y+2.05)/4.10,0,1);
+   const envelope=Math.sin(Math.PI*v),anchor=Math.sin(Math.PI*18*u)**2;
+   const ripples=.038*Math.sin(u*19*Math.PI+v*.83)+.025*Math.sin(u*41*Math.PI-v*1.6)+.012*Math.sin(u*83*Math.PI+v*2);
+   return .026+envelope*ripples+.040*Math.sin(2*Math.PI*u+.7)*envelope+.023*envelope+.011*anchor*(.4+.6*(1-v));
+ }
+ function bannerWave(x,y,impact,age){
+   const d=Math.hypot(x-impact.x,(y-impact.y)*1.12);
+   const t=age-d/6.2;
+   if(t<=0||t>1.8)return 0;
+   const edge=THREE.MathUtils.clamp(Math.min((11.2-Math.abs(x))/.48,(2.05-Math.abs(y))/.44),0,1);
+   return -impact.amp*edge*Math.exp(-t*3.1-d*.80)*(1-Math.exp(-t*38))*Math.cos(t*18);
+ }
+ function updateBanner(){
+   if(!bannerImpacts.length&&!bannerMoving)return;
+   if(keeperTime-bannerLastFrame<1/30)return;
+   bannerLastFrame=keeperTime;
+   while(bannerImpacts.length&&keeperTime-bannerImpacts[0].time>2.25)bannerImpacts.shift();
+   if(!bannerImpacts.length){
+     bannerPos.array.set(bannerRest);bannerMoving=false;
+   }else{
+     bannerMoving=true;
+     for(let i=0;i<bannerPos.count;i++){
+       const j=i*3,x=bannerRest[j],y=bannerRest[j+1],z=bannerRest[j+2];
+       let displacement=0;
+       for(const impact of bannerImpacts)displacement+=bannerWave(x,y,impact,keeperTime-impact.time);
+       // Zeď nedovolí plachtě propadnout; odraz do prostoru zůstane volný.
+       bannerPos.array[j+2]=Math.max(Math.min(z,-.059),Math.min(z+.19,z+displacement));
+     }
+   }
+   bannerPos.needsUpdate=true;bannerGeo.computeVertexNormals();
+ }
+ function hitBanner(prev,p,v){
+   // Hala se pro střelce otáčí o 180°: stejná plachta je pak za aktivní bránou.
+   const facing=gameRole==='keeper'?-1:1,base=facing===1?-8.60:36.20;
+   const toward=v.z*facing;
+   if(toward>=0)return false;
+   const lx=p.x*facing,ly=p.y-2.14;
+   if(Math.abs(lx)>11.2||Math.abs(ly)>2.05)return false;
+   const surface=bannerSurface(lx,ly)+ballRadius;
+   const from=(prev.z-base)*facing,to=(p.z-base)*facing;
+   if(from<surface-.025||to>surface)return false;
+   const t=THREE.MathUtils.clamp((from-surface)/Math.max(.000001,from-to),0,1);
+   const hit=prev.clone().lerp(p,t),x=hit.x*facing,y=hit.y-2.14;
+   const speed=-toward;
+   if(speed>.45){
+     if(bannerImpacts.length>=3)bannerImpacts.shift();
+     bannerImpacts.push({x,y,time:keeperTime,amp:THREE.MathUtils.clamp(.045+speed*.016,.06,.27)});
+     sportSound('net',Math.min(.85,.17+speed*.046),hit.x);
+   }
+   p.z=base+facing*(surface+.002);v.z=facing*speed*.21;v.x*=.64;v.y*=.76;ballSpin.multiplyScalar(.62);
+   return true;
+ }
+ // Reklamní pás pod nápisy je nyní namalován přímo na souvislou plachtě.
  // Výsledková tabule a sponzorská deska na čelní stěně nad plachtou.
  hallBox(4.0,1.13,.14,0,5.27,36.21,matNavySteel);
  signAt(3.82,.99,0,5.27,36.126,Math.PI,hallSign(['DOMÁCÍ                 HOSTÉ','—  :  —'],'#101a20','#d6d9d4'));
@@ -4481,7 +4539,8 @@ function pointOnFlightAtZ(z){
        if(p.z<rear){if(v.z<-.4)netContact('rear',p,-v.z);p.z=rear;v.z=Math.abs(v.z)*.065;v.x*=.28;v.y*=.32;ballSpin.multiplyScalar(.43);}
        if(p.z>goalCrossZ){p.z=goalCrossZ;v.z=-Math.abs(v.z)*.05;}
      }else{
-       // Ochranná síť za brankou pohltí chybnou střelu.
+       // Zásah zavěšené plachty má přednost před vzdálenější ochrannou sítí.
+       hitBanner(prev,p,v);
        if(p.z<-8.88+ballRadius){if(v.z<-.5)sportSound('net',Math.min(.65,Math.abs(v.z)*.045),p.x);p.z=-8.88+ballRadius;v.z=Math.abs(v.z)*.18;v.x*=.52;v.y*=.72;}
        if(Math.abs(p.x)>10.0-ballRadius){p.x=Math.sign(p.x)*(10.0-ballRadius);v.x=-v.x*.35;sportSound('body',.22,p.x);}
        if(gameRole==='free'&&p.y>6.85-ballRadius){p.y=6.85-ballRadius;v.y=-Math.abs(v.y)*.45;}
@@ -4689,7 +4748,7 @@ function resolveShot(){
  }
  resolveShot();
  if(shotOutcome==='caught'&&goalkeeper)ball.position.copy(goalkeeper.catchPosition());
- updateNet();updateAudience(keeperTime);
+ updateNet();updateBanner();updateAudience(keeperTime);
  if(ballShadow&&ball){const h=Math.max(0,ball.position.y-ballRadius);ballShadow.position.set(ball.position.x,.004,ball.position.z);ballShadow.scale.set(.23+h*.16,.23+h*.16,1);ballShadow.material.opacity=.8/(1+4*h);}
  updateFaceMotion();nextAttempt();renderer.render(scene,camera);
  if(firstFrame){firstFrame=false;if(ready)window.dispatchEvent(new Event('handball-first-frame'));}
