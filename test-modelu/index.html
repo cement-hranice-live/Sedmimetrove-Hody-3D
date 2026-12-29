@@ -3702,7 +3702,7 @@ function createGoalkeeper(source,sourceCenter,detailed=false){
    const shoulderRight=pos(joints.RightArm).sub(pos(joints.LeftArm));
    shoulderRight.y=0;shoulderRight.normalize();
    const originalForward=up.clone().cross(shoulderRight).normalize();
-   rig.rotation.y-=Math.atan2(originalForward.x,originalForward.z);
+   rig.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(up,-Math.atan2(originalForward.x,originalForward.z)));
    rig.updateMatrixWorld(true);
    // Střed postoje je uprostřed brány a zhruba půl metru před čárou.
    const middle=pos(joints.RightFoot).add(pos(joints.LeftFoot)).multiplyScalar(.5);
@@ -3824,7 +3824,16 @@ function createGoalkeeper(source,sourceCenter,detailed=false){
      const aimedBetween=useActualAim&&localAim&&Math.abs(localAim.x-readyOriginX)<.28&&localAim.y<.35?1:0;
      return Math.max(central*nearFloor,aimedBetween);
    }
-   let latestReach=0,catchPose=null,returnFromCatch=null,lobPlan=null,lobReturn=null,airPlan=null;
+   // Zvol techniku z dráhy po vypuštění míče (ne z dosud neprovedené střely).
+   function classifyKeeperTechnique(px,py,gap,ability){
+     const smooth=THREE.MathUtils.smoothstep;
+     const side=smooth(Math.abs(px),.26,1.0),open=1-smooth(gap,.15,.65);
+     const split=side*open*(1-smooth(py,.30,.68))*ability;
+     const kick=side*open*smooth(py,.29,.51)*(1-smooth(py,.87,1.23))*ability;
+     const stretch=side*smooth(py,1.27,1.82)*ability;
+     return {split,kick,stretch};
+   }
+   let latestReach=0,catchPose=null,returnFromCatch=null,lobPlan=null,lobReturn=null,airPlan=null,saveTechnique=null;
    let habit={x:0,y:1.26,strength:0,lob:0},habitOffset=0,habitHigh=0,habitLow=0,habitDepth=0,habitWidth=0;
    let readyBlend=1,readyLastTime=null,readyPhase=0,readyMotion=null,readyOriginX=0,readyOriginZ=0;
    // Nepravidelná dráha: boční přísuny, vystoupení proti střelci,
@@ -3927,7 +3936,7 @@ function createGoalkeeper(source,sourceCenter,detailed=false){
      readyLastTime=time;
      const situation=readySituation(freePosition.x,freePosition.y,gameRole==='free');
      if(flightElapsed==null){
-       airPlan=null;
+       airPlan=null;if(!manual||!activeShot)saveTechnique=null;
        habit=manual?{x:0,y:1.26,strength:0,lob:0}:keeperHabitFor(keeperHistory[gameRole],freePosition.x,freePosition.y,gameRole==='free',profile.learn);
        const goalHint=keeperLocal(new THREE.Vector3(habit.x,habit.y,GOAL_Z));
        const ease=1-Math.exp(-dt*3.4);
@@ -3975,6 +3984,11 @@ function createGoalkeeper(source,sourceCenter,detailed=false){
      const low=1-THREE.MathUtils.smoothstep(py,.43,.85);
      const high=THREE.MathUtils.smoothstep(py,1.28,1.72);
      const middle=Math.max(0,1-low-high);
+     const plannedGap=lob?0:gapProfile(prediction,!manual);
+     if(!saveTechnique&&!lob&&prediction&&(flightElapsed!=null||manualSave)){
+       saveTechnique=classifyKeeperTechnique(px,py,plannedGap,manual?1:THREE.MathUtils.clamp(profile.reach,.70,1.08));
+     }
+     const technique=lob||!saveTechnique?{split:0,kick:0,stretch:0}:saveTechnique;
      const anticipated=!manual&&flightElapsed!=null&&ballTarget?habit.strength*Math.exp(-((ballTarget.x-habit.x)**2+(ballTarget.y-habit.y)**2)/.35):0;
      const delay=(profile.delay+profile.sideDelay*lateral)*(1-.48*anticipated);
      const adaptiveReach=profile.reach*(1+.15*anticipated);
@@ -3987,12 +4001,13 @@ function createGoalkeeper(source,sourceCenter,detailed=false){
      const drive=!prediction||(!manual&&flightElapsed==null)?0:lob
        ?THREE.MathUtils.smoothstep(flightElapsed,Math.max(lobPlan.react,lobPlan.takeoff-.20),lobPlan.takeoff+.15)
        :THREE.MathUtils.smoothstep(age,0,manual?.165:profile.drive*(1-.40*anticipated));
-     const recovery=flightElapsed==null?0:THREE.MathUtils.smoothstep(flightElapsed,flightDuration+.085,flightDuration+.57);
+     const recovery=flightElapsed==null?0:THREE.MathUtils.smoothstep(flightElapsed,flightDuration+.085,flightDuration+.57+.32*technique.split+.18*technique.kick);
      const hold=catching?THREE.MathUtils.smoothstep(time,savedSceneTime,savedSceneTime+.31):0;
      if(!catching)latestReach=drive*(1-recovery);
      const reach=catching?THREE.MathUtils.lerp(latestReach,1,hold):latestReach;
      const bodyReach=catching?latestReach*(1-hold):reach;
-     const gap=lob?0:gapProfile(prediction,!manual);
+     const splitDrive=technique.split*bodyReach,kickDrive=technique.kick*bodyReach,stretchDrive=technique.stretch*bodyReach;
+     const gap=plannedGap;
      const gapGuard=THREE.MathUtils.smoothstep(gap,.15,.65);
      // Stažení nohou je kratší a rychlejší než výpad do rohu.
      const gapClose=catching?0:gapGuard*THREE.MathUtils.smoothstep(age,0,.135*(manual?1:profile.drive/.225))*(1-recovery);
@@ -4012,19 +4027,20 @@ function createGoalkeeper(source,sourceCenter,detailed=false){
      const plant=flightElapsed==null?0:THREE.MathUtils.smoothstep(flightElapsed,0,.14);
      const pulse=.5+.5*Math.sin(time*(4.2+readyMotion.readySpeed)+.22*Math.sin(time*1.7));
      const sway=(Math.sin(time*2.7)*.025+Math.sin(time*4.1+.8)*.009)*idle;
-     const shift=THREE.MathUtils.clamp(px,manual?-.60:-.49*adaptiveReach,manual?.60:.49*adaptiveReach)*bodyReach-shotSide*.045*lateral*push;
+     const shift=THREE.MathUtils.clamp(px,manual?-.60:-.49*adaptiveReach,manual?.60:.49*adaptiveReach)*bodyReach-shotSide*.045*lateral*push
+       +shotSide*(.13*splitDrive+.075*kickDrive+.10*stretchDrive);
      rig.position.copy(base).addScaledVector(right,sway);rig.position.x+=shift+readyOriginX;
      rig.position.z+=readyOriginZ+.018*Math.sin(time*2.6)*idle;
      rig.position.y-=.13+.008*(1+Math.sin(time*2.1))*calm+.044*preload+.027*push+.033*pulse*idle;
      // Nízký výpad výrazně pokrčí opěrnou nohu. Vysoký má naopak
      // malé odlehčení odrazem, nikoli stejný dřep jako nízký.
-     rig.position.y+=bodyReach*(.04*high-.18*low-.055*middle)-.035*gapClose;
+     rig.position.y+=bodyReach*(.04*high-.18*low-.055*middle)-.035*gapClose-.17*splitDrive-.055*kickDrive+.035*stretchDrive;
      rig.position.y+=.10*THREE.MathUtils.smoothstep(jumpLift,0,.20)-jumpCrouch-(manual?0:.045*habitLow*idle);
      rig.updateMatrixWorld(true);
      const spine=joints.Spine1||joints.Spine2||joints.Spine;
      if(spine){
-       const forwardLean=new THREE.Quaternion().setFromAxisAngle(right,-(.075+.13*low*bodyReach+.045*middle*bodyReach+.035*preload+.035*pulse*idle+shuffle.leanZ*shuffleWeight));
-       const sideLean=new THREE.Quaternion().setFromAxisAngle(front,-shotSide*lateral*bodyReach*(.12+.25*low+.08*middle)-shuffle.leanX*shuffleWeight);
+       const forwardLean=new THREE.Quaternion().setFromAxisAngle(right,-(.075+.13*low*bodyReach+.045*middle*bodyReach+.035*preload+.035*pulse*idle+shuffle.leanZ*shuffleWeight+.13*splitDrive));
+       const sideLean=new THREE.Quaternion().setFromAxisAngle(front,-shotSide*(lateral*bodyReach*(.12+.25*low+.08*middle)+.21*splitDrive+.10*kickDrive+.14*stretchDrive)-shuffle.leanX*shuffleWeight);
        setWorld(spine,sideLean.multiply(forwardLean).multiply(spine.getWorldQuaternion(new THREE.Quaternion())));
      }
      for(const side of sides){
@@ -4051,23 +4067,33 @@ function createGoalkeeper(source,sourceCenter,detailed=false){
        // U střely k boku se vedoucí noha zvedá, druhá zůstává oporou.
        const step=THREE.MathUtils.clamp(px,manual?-.80:-.69*adaptiveReach,manual?.80:.69*adaptiveReach)*bodyReach*(lob?.35:1);
        if(leading){
-         footTarget.x+=step*(.80+.20*low);
+         footTarget.x+=step*(.80+.20*low)+shotSide*(.20*splitDrive+.15*kickDrive+.06*stretchDrive);
          // Výkrok do rohu jde obloukem: nadzvednutí, došlap, návrat.
          const stepMotion=Math.sin(Math.PI*THREE.MathUtils.clamp(bodyReach,0,1));
          footTarget.y+=lateral*(.052*low+.069*high)*stepMotion;
          footTarget.y+=middle*lateral*.43*bodyReach*(lob||air?0:1);
-         footTarget.z+=.14*low*bodyReach+.10*middle*lateral*bodyReach;
+         footTarget.z+=.14*low*bodyReach+.10*middle*lateral*bodyReach+.13*kickDrive;
+         // Boční výkop: špička nohy směřuje do dráhy nízké až střední střely.
+         if(!lob&&!air){
+           const intercept=THREE.MathUtils.clamp(py-.06,.29,.93);
+           footTarget.y=THREE.MathUtils.lerp(footTarget.y,intercept,Math.min(1,kickDrive*.95));
+         }
+        }else{
+         // Roznožka je nízký skluz s opěrnou nohou do protisměru,
+         // bez skokového přesunu kostry po skončení zásahu.
+         footTarget.x-=shotSide*.24*splitDrive;
+         footTarget.z+=.07*splitDrive;
        }
-       // Druhá noha je opěrná a při zákroku se neposouvá po podlaze.
+       // Druhá noha zůstává oporou, kromě roznožky.
        // Obě chodidla zůstanou nízko, zavřou mezeru a mírně se
        // vystřídají vpředu, aby se navzájem nepřekrývala.
        const closeStep=catching?0:gapGuard*THREE.MathUtils.smoothstep(age,(side==='Right'?0:.026)*(manual?1:profile.drive/.225),(side==='Right'?.115:.145)*(manual?1:profile.drive/.225))*(1-recovery);
        footTarget.x=THREE.MathUtils.lerp(footTarget.x,readyOriginX+worldSide*.065,closeStep);
        footTarget.y=THREE.MathUtils.lerp(footTarget.y,feet[side].position.y,closeStep)+.021*Math.sin(Math.PI*closeStep);
        footTarget.z=THREE.MathUtils.lerp(footTarget.z,feet[side].position.z+readyOriginZ+(side==='Right'?.10:.025),closeStep);
-       const kneeHint=front.clone().addScaledVector(new THREE.Vector3(worldSide,0,0),(leading?.22*middle:0)-.16*gapClose);
+       const kneeHint=front.clone().addScaledVector(new THREE.Vector3(worldSide,0,0),(leading?.22*middle+.28*kickDrive:.13*splitDrive)-.16*gapClose);
        solveLimb(thigh,shin,foot,footTarget,kneeHint);
-       const footTurn=new THREE.Quaternion().setFromAxisAngle(up,worldSide*.22*bodyReach*lateral*(leading?1:.35));
+       const footTurn=new THREE.Quaternion().setFromAxisAngle(up,worldSide*(.22*bodyReach*lateral*(leading?1:.35)+.18*splitDrive+.12*kickDrive*(leading?1:0)));
        setWorld(foot,footTurn.multiply(feet[side].rotation.clone()));
        const arm=joints[side+'Arm'],forearm=joints[side+'ForeArm'],hand=joints[side+'Hand'];
        const a=pos(arm).distanceTo(pos(forearm)),b=pos(forearm).distanceTo(pos(hand));
@@ -4086,16 +4112,17 @@ function createGoalkeeper(source,sourceCenter,detailed=false){
        // dlaň přímo k míči a vzdálenější paže vyvažuje celý zákrok.
        const separation=THREE.MathUtils.lerp(.105,.025,lateral);
        target.addScaledVector(right,sign*separation);
+       if(leading&&!catching){target.y-=.075*stretchDrive;target.x-=shotSide*.065*stretchDrive;target.z+=.06*stretchDrive;}
        if(!leading&&!catching){
          const balance=pos(arm).add(direction(sign*.78,.60,.25).multiplyScalar(a)).add(direction(sign*.25,.83,.44).multiplyScalar(b));
-         target.lerp(balance,lateral*(lob?.35:.83));
+         target.lerp(balance,THREE.MathUtils.clamp(lateral*(lob?.35:.83)+.12*kickDrive+.08*splitDrive,0,1));
        }
        if(catching){
          const chest=pos(joints.RightArm).add(pos(joints.LeftArm)).multiplyScalar(.5);
          const held=chest.add(new THREE.Vector3(0,-.18,.40)).addScaledVector(right,sign*.105);
          target.lerp(held,hold);
        }
-       const armReach=reach*(catching?1:1-gapGuard);
+       const armReach=reach*(catching?1:(1-gapGuard)*(1-.32*kickDrive));
        const desired=readyHand.lerp(target,armReach);
        // Loket vede ven a dopředu, zvlášť u vysokého zákroku.
        const bend=upper.clone().lerp(direction(sign*.90,-.20+.35*high,.18),armReach).normalize();
@@ -4159,7 +4186,10 @@ function createGoalkeeper(source,sourceCenter,detailed=false){
        const h=side==='Right'?rightHand:leftHand;
        const wrist=pos(joints[side+'Hand']),elbow=pos(joints[side+'ForeArm']),shoulder=pos(joints[side+'Arm']);
        const hip=pos(joints[side+'UpLeg']),knee=pos(joints[side+'Leg']),ankle=pos(joints[side+'Foot']);
-       capsules.push({a:wrist,b:h,r:.079,kind:'hand'},{a:elbow,b:wrist,r:.058,kind:'arm'},
+       // Oddělená špička prstů, bez zvětšování celé dlaně.
+       // U detailního modelu vychází osa z anatomicky změřeného středu dlaně.
+       const tip=detailKeeper?wrist.clone().addScaledVector(h.clone().sub(wrist),1.82):h.clone();
+       capsules.push({a:wrist,b:h,r:.066,kind:'hand'},{a:h,b:tip,r:.035,kind:'finger'},{a:elbow,b:wrist,r:.058,kind:'arm'},
          {a:shoulder,b:elbow,r:.075,kind:'arm'},{a:hip,b:knee,r:.081,kind:'leg'},
          {a:knee,b:ankle,r:.061,kind:'leg'},{a:ankle,b:ankle.clone().addScaledVector(facingFront,.14),r:.064,kind:'foot'});
      }
@@ -4169,7 +4199,7 @@ function createGoalkeeper(source,sourceCenter,detailed=false){
      }
      const steps=Math.max(1,Math.ceil(from.distanceTo(to)/.035));
      // V případě souběžného kontaktu má přednost dlaň před trupem.
-     capsules.sort((a,b)=>(b.kind==='hand'?1:0)-(a.kind==='hand'?1:0));
+     const priority={hand:2,finger:1};capsules.sort((a,b)=>(priority[b.kind]||0)-(priority[a.kind]||0));
      const catchDistance=THREE.MathUtils.lerp(.235,.175,(shotPower-30)/70);
      const betweenFeet=activeShotType!=='lob'&&ballStart&&ballTarget&&gapProfile(predictKeeperBall())>.55;
      for(let i=0;i<=steps;i++){
@@ -4763,17 +4793,18 @@ function resolveShot(){
    }
    if(hit&&(!frame||hit.fraction<=frame.fraction)){
      savedPoint=hit.point.clone();savedAt=activeShot.time;savedSceneTime=keeperTime;ball.position.copy(hit.point);
-     const leg=hit.kind==='foot'||hit.kind==='leg';
-     sportSound(hit.kind==='hand'||hit.kind==='arm'?'glove':'body',Math.min(1,.30+shotSpeed*.022),hit.point.x);
+     const leg=hit.kind==='foot'||hit.kind==='leg',finger=hit.kind==='finger';
+     sportSound(hit.kind==='hand'||hit.kind==='arm'||finger?'glove':'body',Math.min(1,.30+shotSpeed*.022),hit.point.x);
      if(hit.caught){ballSpin.set(0,0,0);finishShot('caught','CHYCENO!');}
      else{
-       savedVelocity=reboundVelocity(velocity.clone(),hit.normal,leg?.46:.30,leg?.68:.55);
+       savedVelocity=reboundVelocity(velocity.clone(),hit.normal,leg?.46:finger?.20:.30,leg?.68:finger?.81:.55);
        // Zákrok v této herní sérii vrací míč před bránu; mírný boční odraz.
-       savedVelocity.z=Math.max(1.25,Math.abs(savedVelocity.z)*.72);
+       savedVelocity.z=Math.max(finger?.75:1.25,Math.abs(savedVelocity.z)*(finger?.34:.72));
+       if(finger)savedVelocity.x+=Math.sign(hit.normal.x||hit.point.x||1)*1.1;
        savedVelocity.y=THREE.MathUtils.clamp(savedVelocity.y+.36,-3.0,4.2);
        savedVelocity.x=THREE.MathUtils.clamp(savedVelocity.x,-7.5,7.5);
        ballSpin.multiplyScalar(.66);startFree(savedPoint,savedVelocity);
-       finishShot('save',leg?'ZÁKROK NOHOU!':'ZÁKROK!');
+       finishShot('save',leg?'ZÁKROK NOHOU!':finger?'VYRAŽENO KONEČKY PRSTŮ!':'ZÁKROK!');
      }
      return;
    }
