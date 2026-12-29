@@ -368,6 +368,14 @@ export function attachCementKit(rig,textures,getJersey,refresh,{keeperPrints=nul
    ankle:rig.getObjectByName(side+'Foot').getWorldPosition(new THREE.Vector3()).applyMatrix4(rootInv),
    toe:rig.getObjectByName(side+'ToeBase').getWorldPosition(new THREE.Vector3()).applyMatrix4(rootInv)
  }));
+ // Tapered fabric volume follows the existing skinned legs.
+ const pantLegs=keeper?['Right','Left'].map(side=>({
+   hip:jointLocal(side+'UpLeg'),knee:jointLocal(side+'Leg'),ankle:jointLocal(side+'Foot')
+ })):null;
+ const pantCenter=(leg,y)=>{
+   const a=y>leg.knee.y?leg.knee:leg.ankle,b=y>leg.knee.y?leg.hip:leg.knee;
+   return a.clone().lerp(b,THREE.MathUtils.clamp((y-a.y)/Math.max(.001,b.y-a.y),0,1));
+ };
  for(let i=0;i<count;i++){
   mesh.getVertexPosition(i,v).applyMatrix4(mesh.matrixWorld).applyMatrix4(rootInv);
   coords.set([v.x,v.y,v.z],i*3);
@@ -381,7 +389,24 @@ export function attachCementKit(rig,textures,getJersey,refresh,{keeperPrints=nul
    const sleeve=smooth(x,.18,.24)*(1-smooth(dist,.105,.15))*(1-smooth(cuffPlane,-.014,.005));
    const neckline=1.435+.12*Math.min(x,.22);
    const torso=smooth(y,.91,.945)*(1-smooth(y,neckline,neckline+.025))*(1-smooth(x,.20,.27));
-   const shirt=Math.max(torso,sleeve),pant=smooth(y,.115,.15)*(1-smooth(y,.925,.96))*(1-smooth(x,.26,.30));
+   const shirt=Math.max(torso,sleeve);
+   const pant=smooth(y,.105,.122)*(1-smooth(y,.925,.96))*(1-smooth(x,.26,.30));
+   if(pant>.01&&y<.83){
+     const centers=pantLegs.map(leg=>pantCenter(leg,y));
+     const d=centers.map(c=>Math.hypot(v.x-c.x,v.z-c.z));
+     const center=centers[d[0]<=d[1]?0:1];
+     delta.set(v.x-center.x,0,v.z-center.z);
+     const radius=delta.length();
+     // Relaxed fit through the shin and knee, tapered at the ankle.
+     const taper=smooth(y,.108,.205)*(1-smooth(y,.65,.83));
+     const inner=delta.x*center.x<0?1-smooth(y,.50,.70)*.85:1;
+     const folds=.002*Math.sin(y*63+v.z*16)+.0015*Math.sin(y*109-v.x*25);
+     const ease=(.010+.018*taper+folds)*pant*(1-smooth(y,.69,.83))*inner;
+     if(radius>.006){
+       delta.multiplyScalar(ease/radius);
+       positions.setXYZ(i,positions.getX(i)+delta.x,positions.getY(i),positions.getZ(i)+delta.z);
+     }
+   }
    const cuff=sleeve*smooth(cuffPlane,-.053,-.038);
    const sleeveSide=smooth(x,.175,.245);
    keeperMasks.set([shirt,pant,Math.max(cuff,sleeveSide*.77)],i*3);
@@ -430,13 +455,17 @@ export function attachCementKit(rig,textures,getJersey,refresh,{keeperPrints=nul
     vec3 shirt=mix(printColor,sleeves,arm);
     float knit=1.+.025*sin(kp.y*1150.)*sin(kp.x*970.);
     float clothShade=clamp(.84+.16*dot(diffuseColor.rgb,vec3(.2126,.7152,.0722)),.84,1.);
-    vec3 trousers=cementKeeperAccent*(.78+.22*smoothstep(.105,.22,abs(kp.x)));
-    float seam=(1.-smoothstep(.007,.012,abs(abs(kp.x)-.18)))*.32;
+    float pantFold=sin(kp.y*63.+kp.z*16.)*.047+sin(kp.y*109.-kp.x*25.)*.023;
+    float ankleCuff=1.-smoothstep(.128,.178,kp.y);
+    float cuffRib=sin(kp.x*395.+kp.z*260.)*.028*ankleCuff;
+    vec3 trousers=cementKeeperAccent*(.91+pantFold-.11*ankleCuff+cuffRib);
+    float seam=(1.-smoothstep(.004,.008,abs(abs(kp.x)-.18)))*.16;
     trousers=mix(trousers,cementKeeperTrim,seam);
-    diffuseColor.rgb=mix(diffuseColor.rgb,trousers*knit,vCementKeeperMask.y);
-    diffuseColor.rgb=mix(diffuseColor.rgb,shirt*knit*clothShade,vCementKeeperMask.x);
+    // Keep the socks under the trousers instead of painting over the cuffs.
     float sockLower=1.-smoothstep(.133,.158,kp.y);
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.77,.81,.85),sockLower);
+    diffuseColor.rgb=mix(diffuseColor.rgb,trousers*knit,vCementKeeperMask.y);
+    diffuseColor.rgb=mix(diffuseColor.rgb,shirt*knit*clothShade,vCementKeeperMask.x);
    `);
   }else shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
   vec2 cuv=vec2((vCementKitPos.x+.37)/.74,(vCementKitPos.y-.87)/.66);
@@ -454,7 +483,7 @@ export function attachCementKit(rig,textures,getJersey,refresh,{keeperPrints=nul
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.77,.81,.85),sockLower);
   `);
  };
- mat.customProgramCacheKey=()=> keeper?'cement-detail-keeper-v1':'cement-jersey-v2';
+ mat.customProgramCacheKey=()=> keeper?'cement-detail-keeper-v2':'cement-jersey-v2';
  function label(ctx,value,x,y,height,width){
    if(!value)return;let font=Math.round(size*height/.66);
    ctx.font='900 '+font+'px Arial, sans-serif';
