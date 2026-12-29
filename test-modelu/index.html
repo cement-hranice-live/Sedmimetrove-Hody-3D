@@ -284,6 +284,81 @@ body[data-mode]:not([data-mode="keeper"]) #powerRow{justify-content:flex-end}
 #helpDone{display:block;width:100%;margin-top:13px;padding:11px;border:0;border-radius:10px;background:linear-gradient(135deg,#2377c2,#45b0f2);color:white;font-size:12px;font-weight:850}
 @media(max-width:500px){.helpGrid{grid-template-columns:1fr}.helpCard{padding:10px 11px}.helpHeader h2{font-size:17px}.helpCard p,.helpCard li{font-size:13px}.helpWide{grid-column:auto}}
 @media(orientation:landscape) and (max-height:520px){#helpDialog{width:min(820px,calc(100% - 24px))}.helpHeader{padding:8px 12px}.helpHeader h2{font-size:16px}#helpScroll{padding:8px 11px}.helpGrid{gap:7px}.helpCard{padding:9px 10px}#helpToggle{min-width:49px;padding:5px 6px;font-size:9px}}
+
+/* Plovoucí sportovní ovládání – zachovává všechny původní prvky a gesta. */
+:root{--hud-bg:rgba(7,22,35,.80);--hud-line:rgba(206,231,247,.32);--hud-blue:#4ab8f5;--hud-lime:#b9ed76;--hud-text:#f2f8fb}
+#scoreboard{width:min(360px,calc(100% - 24px));padding:9px 14px 8px;background:linear-gradient(120deg,rgba(8,28,47,.93),rgba(12,40,59,.86));border:1px solid var(--hud-line);border-radius:16px;box-shadow:0 6px 18px #01132155}
+.stat{gap:3px;color:#b8d7e9;letter-spacing:.085em}.stat strong{font-size:25px;font-weight:850;font-variant-numeric:tabular-nums}
+.roundDot{width:19px;height:19px;border-radius:6px;border-color:#7591a1;background:#213e50;color:#d9e8f1}
+body[data-mode] #panel{width:min(550px,calc(100% - 20px));padding:0 0 3px;border:0;border-radius:0;background:transparent;box-shadow:none}
+body[data-mode] #panel #status{min-height:31px;display:grid;place-items:center;text-align:center;padding:5px 9px;margin:0 auto 5px;width:fit-content;max-width:100%;border:1px solid var(--hud-line);border-radius:12px;background:var(--hud-bg);font-size:11px;font-weight:650;line-height:1.28;text-shadow:none}
+body[data-mode] #panel #status[data-result]{min-height:31px;font-size:clamp(16px,4vw,21px);line-height:1.05;font-weight:850}
+body[data-mode] #panel .actions{gap:5px;align-items:stretch}
+body[data-mode] #panel .actions button,#panel #powerRow button,#soundCredits,#shotType,#orbitToggle,#freeShotDock button,#keeperShoot{background:var(--hud-bg);border:1px solid var(--hud-line);border-radius:12px;color:var(--hud-text);box-shadow:0 3px 8px #00000026;transition:background .15s,border-color .15s,transform .12s,box-shadow .15s;touch-action:manipulation}
+body[data-mode] #panel .actions button{min-height:42px;padding:7px 5px;font-size:10px;font-weight:750;line-height:1.15;letter-spacing:0}
+body[data-mode] #panel .actions #newSeries{background:linear-gradient(135deg,#237ab6,#19517d);border-color:#65c4f1;color:#fff}
+body[data-mode] #panel .actions #modeToggle{background:rgba(13,46,70,.90);border-color:#5f9fc0;flex:1.45}
+body[data-mode] #panel .actions #difficultyToggle{flex:1.16}body[data-mode] #panel .actions #fullscreenToggle{flex:1.1}
+#newSeries::before{content:"↻";margin-right:3px;font-size:13px}#fullscreenToggle::before{content:"⛶";margin-right:3px;font-size:13px}#positionButton::before{content:"⌖";margin-right:3px;font-size:13px}
+body[data-mode] #powerRow{gap:5px;margin:0 0 5px;justify-content:center;align-items:center}
+body[data-mode]:not([data-mode="keeper"]) #powerRow{justify-content:center}
+#panel #powerRow button{min-height:34px;padding:5px 10px;font-size:10px;letter-spacing:0;font-weight:750;min-width:0}
+#soundCredits{display:grid;place-items:center;width:34px;height:34px;font-size:16px;text-decoration:none}
+#soundToggle[aria-pressed="false"]{color:#c3ced7;background:rgba(29,38,47,.88)}
+body[data-mode] #powerFeedback{padding:5px 8px;border-radius:10px;background:var(--hud-bg);color:#e2f5ff;line-height:1.25;font-size:10px;min-width:0;flex:1;text-align:center;text-shadow:none}
+#powerSetting{width:clamp(132px,37vw,215px);padding:10px;gap:6px 9px;border:1px solid var(--hud-line);border-radius:16px;background:var(--hud-bg);box-shadow:0 4px 15px #01132144;backdrop-filter:none}
+#powerSetting label{color:#bbd6e5;font-size:10px;letter-spacing:.075em}#powerValue{color:var(--hud-lime);font-size:17px}
+#powerRange{appearance:none;-webkit-appearance:none;height:30px;background:transparent;cursor:pointer}
+#powerRange::-webkit-slider-runnable-track{height:8px;border-radius:10px;background:linear-gradient(to right,#46b9f4 0%,#b5ef7a var(--power-fill,57%),#345267 var(--power-fill,57%),#345267 100%)}
+#powerRange::-moz-range-track{height:8px;border-radius:10px;background:#345267}#powerRange::-moz-range-progress{height:8px;border-radius:10px;background:#75d8be}
+#powerRange::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-8px;background:#efffe2;border:3px solid #65b69b;border-radius:50%;box-shadow:0 2px 6px #0005}
+#powerRange::-moz-range-thumb{width:20px;height:20px;background:#efffe2;border:3px solid #65b69b;border-radius:50%}
+#shotType,#orbitToggle{height:auto;min-height:38px;font-size:10px;font-weight:750;background:rgba(19,54,76,.78);border-color:rgba(173,216,239,.36);white-space:normal;line-height:1.15}
+#orbitToggle[aria-pressed="true"],#freeShotDock #jumpButton[aria-pressed="true"],#fullscreenToggle[aria-pressed="true"]{background:linear-gradient(135deg,#2278a6,#15536e);border-color:#9dd7f1;color:#fff;box-shadow:0 0 0 1px #99d5f055 inset}
+#freeShotDock{width:clamp(130px,35vw,180px);gap:7px}
+#freeShotDock button{border-radius:14px;font-weight:750;font-size:11px}
+#goalAimPad{background:var(--hud-bg);padding:9px 8px 8px;gap:6px}
+#goalAimPad .aimNet{border-width:3px;background:repeating-linear-gradient(90deg,transparent 0 10px,#bfdbea45 10px 11px),repeating-linear-gradient(0deg,#294b6290 0 10px,#bfdbea45 10px 11px);border-color:#dbe9f4}
+#goalAimPad .aimNet::before{inset:-3px -3px 0;border-width:3px;border-image:repeating-linear-gradient(90deg,#2687c0 0 13px,#e6eff9 13px 26px) 3}
+#goalAimPad .aimNet::after{color:#d7f5a9;font-size:22px}
+#jumpButton,#keeperShoot{min-height:46px;color:#f5fbff;font-weight:800}
+#keeperShoot{width:clamp(115px,30vw,154px);background:linear-gradient(145deg,#c7f68b,#8ac25b);border:1px solid #d5fbd0;color:#153123;font-size:14px;letter-spacing:.05em;text-shadow:none;box-shadow:0 4px 12px #081c2e55}
+#keeperShoot:active:not(:disabled){background:#a2e96e}
+#panel button:active:not(:disabled),#powerSetting button:active:not(:disabled),#freeShotDock button:active:not(:disabled),#keeperShoot:active:not(:disabled){transform:scale(.97);border-color:#a6e2fc}
+button:focus-visible,input:focus-visible,#soundCredits:focus-visible{outline:2px solid #d4f7a8;outline-offset:3px}
+#panel button:disabled,#powerSetting button:disabled,#freeShotDock button:disabled,#keeperShoot:disabled{opacity:.55}
+@media(min-width:621px) and (orientation:landscape) and (max-height:520px){
+ #scoreboard{display:flex;width:min(460px,calc(100% - 24px));padding:6px 12px;border-radius:13px;gap:12px}
+ #scoreboard .stat{gap:2px;font-size:8px}.stat strong{font-size:20px}.roundDot{width:17px;height:17px}
+ body[data-mode] #panel{width:min(880px,calc(100% - 24px));grid-template-columns:minmax(230px,1fr) minmax(0,1.9fr);column-gap:8px}
+ body[data-mode] #panel #status{min-height:28px;margin:0 0 3px;width:100%;padding:4px 6px;font-size:10px}
+ body[data-mode] #panel #status[data-result]{font-size:16px}
+ body[data-mode] #panel .actions button{min-height:40px;padding:5px 6px;font-size:10px}
+ body[data-mode] #powerRow,body[data-mode]:not([data-mode="keeper"]) #powerRow{gap:4px;justify-content:flex-start;margin:0}
+ #panel #powerRow button{min-height:29px;font-size:9px;padding:4px 6px}#soundCredits{height:29px;width:25px;font-size:14px}
+ #powerSetting{width:160px;padding:7px;gap:3px 6px;border-radius:14px}
+ #powerRange{height:25px}#shotType,#orbitToggle{min-height:31px;font-size:10px}
+ #freeShotDock{width:145px}#goalAimPad{padding:6px;gap:4px}#jumpButton{min-height:37px}
+}
+@media (max-width:620px){
+ body[data-mode] #panel .actions button{min-height:42px;flex:1 1 0;padding:5px 4px}
+ body[data-mode] #panel .actions #modeToggle{flex:1.35}
+ #panel #powerRow button{padding:5px 8px}
+ #newSeries::before,#fullscreenToggle::before,#positionButton::before{display:none}
+}
+@media (max-width:370px){
+ body[data-mode] #panel .actions button{font-size:9px}
+ #powerSetting{width:130px;padding:8px}#freeShotDock{width:124px}
+}
+@media (orientation:landscape) and (max-height:520px) and (max-width:620px){
+ body[data-mode] #panel{display:block}
+ body[data-mode] #panel #status{min-height:24px;padding:3px;font-size:10px;margin-bottom:3px}
+ body[data-mode] #panel .actions button{min-height:33px;font-size:9px}
+ #panel #powerRow button{min-height:27px;font-size:9px}#soundCredits{width:25px;height:27px}
+ #powerSetting{padding:6px;gap:2px 5px;width:146px}#powerRange{height:22px}#shotType,#orbitToggle{min-height:28px}
+}
+@media(prefers-reduced-motion:reduce){#panel button,#powerSetting button,#freeShotDock button,#keeperShoot{transition:none}}
+
 </style>
 <style>
 #appLaunch[hidden],#appInstall[hidden],#installHelp[hidden]{display:none!important}
@@ -1275,14 +1350,34 @@ try{
      : name.includes('Hand') ? 0.58
      : name.includes('Leg') || name.includes('Foot') ? 0.58
      : 0.82;
-   const values=[];
-   for(const angles of rotations){
+   // Spojitá rychlost v mezipozicích bez přestřelení úhlů.
+   const slopes=rotations.map((v,i)=>v.map((_,axis)=>{
+     if(i===0||i===rotations.length-1)return 0;
+     const a=(v[axis]-rotations[i-1][axis])/(times[i]-times[i-1]);
+     const b=(rotations[i+1][axis]-v[axis])/(times[i+1]-times[i]);
+     return a*b<=0?0:2*a*b/(a+b);
+   }));
+   const denseTimes=[],values=[];
+   let prev=null;
+   for(let i=0;i<times.length-1;i++){
+     const span=times[i+1]-times[i],steps=Math.max(2,Math.ceil(span*90));
+     for(let j=0;j<steps;j++){
+       const u=j/steps,u2=u*u,u3=u2*u;
+       const angles=rotations[i].map((v,a)=>
+         (2*u3-3*u2+1)*v+(u3-2*u2+u)*span*slopes[i][a]+
+         (-2*u3+3*u2)*rotations[i+1][a]+(u3-u2)*span*slopes[i+1][a]);
+       append(times[i]+span*u,angles);
+     }
+   }
+   append(times[times.length-1],rotations[rotations.length-1]);
+   function append(t,angles){
      const delta=new THREE.Quaternion().setFromEuler(new THREE.Euler(
        angles[0]*intensity,angles[1]*intensity,angles[2]*intensity,'XYZ'));
      const q=rest.clone().multiply(delta).normalize();
-     values.push(q.x,q.y,q.z,q.w);
+     if(prev&&prev.dot(q)<0)q.set(-q.x,-q.y,-q.z,-q.w);
+     denseTimes.push(t);values.push(q.x,q.y,q.z,q.w);prev=q;
    }
-   return new THREE.QuaternionKeyframeTrack(name+'.quaternion',times,values);
+   return new THREE.QuaternionKeyframeTrack(name+'.quaternion',denseTimes,values);
  }
  // Koordinovaný sedmimetrový hod: nejprve se připraví pánev a trup,
  // potom naváže rameno, loket a zápěstí. Levá paže vyvažuje a vede pohyb.
@@ -1405,10 +1500,11 @@ try{
      }
    }
    let up;
-   const frames=Math.ceil(1.82*60);
+   const frames=Math.ceil(1.82*90);
+   // Zahrň přesně všechny klíče a odhod.
+   const sampleTimes=[...new Set([...Array.from({length:frames+1},(_,i)=>1.82*i/frames),...poses.map(p=>p[0]),releaseTime])].sort((a,b)=>a-b);
    try{
-     for(let i=0;i<=frames;i++){
-       const t=1.82*i/frames;
+     for(const t of sampleTimes){
        times.push(t);
        for(const [bone,q] of rest)bone.quaternion.copy(q);
        for(const {bone,interpolant} of samples){
@@ -1546,7 +1642,7 @@ function jumpHeightAt(t){
  const u=(t-.59)/(.70);
  return u>0&&u<1?4*.55*u*(1-u):0;
 }
-function jumpTravelAt(t){return Math.max(0,Math.min(1,(t-.59)/.70));}
+function jumpTravelAt(t){const u=THREE.MathUtils.clamp((t-.59)/.70,0,1);return u*u*(3-2*u);}
 function legalJumpOffset(x,z){
  // Na křídle skok šikmo dovnitř a dál od brankové čáry otevře úhel.
  const wing=Math.abs(x)>5.5&&z<.8;
@@ -1718,7 +1814,7 @@ function syncKeeperControls(){
   powerRange.disabled=manual||!ready||!!activeShot||complete;
   shotTypeControl.disabled=manual||!ready||!!activeShot||complete||portraitMode!==0;
   syncShotPicker();
-  powerRange.value=String(selectedShotPower);powerValue.textContent=selectedShotPower+' %';
+  powerRange.value=String(selectedShotPower);powerValue.textContent=selectedShotPower+' %';updatePowerFill();
   keeperShoot.disabled=!manual||!goalkeeper||!canStartShot();
   keeperShoot.textContent=complete?'HOTOVO':activeShot?'STŘELA…':'STŘELA';
  }
@@ -1902,9 +1998,10 @@ function startSwipeShot(rawPoint,power,cpu=false,aimPad=false,cpuType="normal"){
    const changed=selectedShotType!==next;selectedShotType=next;syncShotPicker();shotPicker.close();
    if(changed)framePenaltyCamera();
  }));
+ function updatePowerFill(){powerRange.style.setProperty('--power-fill',((Number(powerRange.value)-30)/70*100)+'%');}
  powerRange.addEventListener('input',()=>{
    if(powerRange.disabled)return;
-   selectedShotPower=THREE.MathUtils.clamp(Math.round(Number(powerRange.value)),30,100);
+   selectedShotPower=THREE.MathUtils.clamp(Math.round(Number(powerRange.value)),30,100);updatePowerFill();
    powerValue.textContent=selectedShotPower+' %';
  });
  powerRange.addEventListener('change',()=>{if(selectedShotType==='lob'&&!activeShot)framePenaltyCamera();});
@@ -3239,7 +3336,7 @@ function createGoalkeeper(source,sourceCenter){
      // Stažení nohou je kratší a rychlejší než výpad do rohu.
      const gapClose=catching?0:gapGuard*THREE.MathUtils.smoothstep(age,0,.135*(manual?1:profile.drive/.225))*(1-recovery);
      // Lehké předpětí kolen už při nápřahu střelce, nikoli odhad cíle.
-     const preload=activeShot&&flightElapsed==null?THREE.MathUtils.smoothstep(activeShot.time,.40,.83):0;
+     const preload=activeShot?THREE.MathUtils.smoothstep(activeShot.time,.40,.83)*(flightElapsed==null?1:1-THREE.MathUtils.smoothstep(flightElapsed,0,.12)):0;
      // Opačná noha se opře o podlahu: krátký tlak před výpadem do strany.
      const push=prediction&&!catching&&age>0&&age<.13?Math.sin(Math.PI*age/.13)*(1-recovery):0;
      const calm=1-bodyReach;
@@ -3980,8 +4077,8 @@ function resolveShot(){
  if(mixer)mixer.update(dt);
  updateBall();
  // Ve fázi střely se kostra aktualizuje před testem kontaktu.
- if(goalkeeper&&(flightSegment||shotOutcome==='caught'||keeperTick>=1/30)){
-   keeperTick%=1/30;goalkeeper.update(keeperTime,releaseSceneTime==null?null:Math.max(0,keeperTime-releaseSceneTime));
+ if(goalkeeper&&(flightSegment||activeShot||!lowEnd||renderRatio>=maxRenderRatio-.15||keeperTick>=1/30)){
+   keeperTick=0;goalkeeper.update(keeperTime,releaseSceneTime==null?null:Math.max(0,keeperTime-releaseSceneTime));
  }
  resolveShot();
  if(shotOutcome==='caught'&&goalkeeper)ball.position.copy(goalkeeper.catchPosition());
