@@ -2758,6 +2758,7 @@ function shooterYawDelta(forwardX,forwardZ,x,z){
          shader.vertexShader='attribute vec3 defFaceCoord; varying vec3 vDefFace; uniform vec4 defFaceShape; uniform vec2 defFaceStyle; uniform vec3 defFaceSize; uniform mat3 defFaceBasis;\n'+shader.vertexShader;
          shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
            vDefFace=defFaceCoord;
+           {
            vec3 f=defFaceCoord;
            float a=abs(f.x);
            float mask=smoothstep(.035,.18,f.y)*(1.-smoothstep(1.02,1.16,f.y))*(1.-smoothstep(1.06,1.30,a))*(1.-smoothstep(1.05,1.22,f.z))*smoothstep(-.18,-.02,f.z);
@@ -2768,9 +2769,11 @@ function shooterYawDelta(forwardX,forwardZ,x,z){
              (f.y-.45)*defFaceSize.y*defFaceShape.y+crown*defFaceStyle.x,
              nose*defFaceShape.w*defFaceSize.z);
            transformed+=defFaceBasis*(delta*mask);
+           }
          `);
          shader.fragmentShader='varying vec3 vDefFace; uniform vec2 defFaceStyle; uniform vec3 defHairTone,defSkinTone;\n'+shader.fragmentShader;
          shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+           {
            vec3 df=vDefFace;float ax=abs(df.x);
            float faceMask=smoothstep(.06,.18,df.y)*(1.-smoothstep(1.03,1.13,df.y))*(1.-smoothstep(1.02,1.22,ax))*(1.-smoothstep(1.04,1.18,df.z))*smoothstep(-.14,.02,df.z);
            float lum=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
@@ -2783,6 +2786,7 @@ function shooterYawDelta(forwardX,forwardZ,x,z){
            float sideBeard=smoothstep(.46,.79,ax)*smoothstep(.13,.25,df.y)*(1.-smoothstep(.36,.48,df.y))*smoothstep(.36,.58,df.z);
            float grain=.8+.2*sin(df.x*180.)*sin(df.y*205.);
            diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*.76+defHairTone*.13,max(beard,sideBeard)*faceMask*defFaceStyle.y*grain*.65);
+           }
          `);
        };
        mat.customProgramCacheKey=()=>key+'-defender-faces-v1';
