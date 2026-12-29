@@ -764,41 +764,66 @@ parts.forEach((list,i)=>{
 // Síť má zadní stěnu, boky a střechu. Před brankářem není žádná plocha.
 const backZ=-7.26,netLines=[];
 const line=(a,b)=>{netLines.push(...a,...b);};
+// Stejná zadní hranice jako ve fyzice. Měkké provázky mají vlastní
+// nepravidelnost a malý průvěs, bez posunu brankové čáry či rozměrů brány.
 const sag=(x,y)=>backZ-.10*Math.sin(Math.PI*y/2)*Math.cos(Math.PI*x/3);
-for(let i=0;i<=24;i++){
- const x=-1.5+3*i/24;
- for(let j=0;j<16;j++){const y=2*j/16,y2=2*(j+1)/16;line([x,y,sag(x,y)],[x,y2,sag(x,y2)]);}
- line([x,2,-6.2],[x,2,backZ]);
+const netDepth=GOAL_Z-backZ;
+const nx=24,ny=16,nz=8;
+const netX=(u,v)=>-GOAL_HALF+3*u+.007*Math.sin(Math.PI*u)*Math.sin(21*u+7*v);
+const netY=(u,v)=>2*v-.012*Math.sin(Math.PI*v)*(.64+.36*Math.sin(13*u+8*v));
+// Každý uzel je sdílen na styku ploch. Vnitřní provázky mají drobný
+// průvěs při zachování čtvercových ok a všechny okraje jsou upevněné.
+function rearNode(u,v){
+ const x=netX(u,v),y=netY(u,v);
+ return [x,y,sag(x,y)];
 }
-for(let j=0;j<=16;j++){
- const y=2*j/16;
- for(let i=0;i<24;i++){const x=-1.5+3*i/24,x2=x+3/24;line([x,y,sag(x,y)],[x2,y,sag(x2,y)]);}
- for(const x of [-1.5,1.5])line([x,y,-6.2],[x,y,backZ]);
+function sideNode(sign,t,v){
+ const u=sign<0?0:1,y=netY(u,v);
+ const x=sign*(GOAL_HALF+.038*Math.sin(Math.PI*t)*Math.sin(Math.PI*v));
+ return [x,y,GOAL_Z-netDepth*t];
 }
-for(let i=0;i<=8;i++){
- const z=-6.2+(backZ+6.2)*i/8;
- for(const x of [-1.5,1.5])line([x,0,z],[x,2,z]);
- line([-1.5,2,z],[1.5,2,z]);
+function roofNode(u,t){
+ const x=netX(u,1);
+ return [x,GOAL_HEIGHT-.042*Math.sin(Math.PI*t)*Math.sin(Math.PI*u),GOAL_Z-netDepth*t];
 }
-const netGeo=new THREE.BufferGeometry();netGeo.setAttribute('position',new THREE.Float32BufferAttribute(netLines,3));
-// Síť je skutečná trojrozměrná šňůra (instancované segmenty).
- const netRest=netGeo.attributes.position.array.slice();
- const netCord=new THREE.InstancedMesh(new THREE.CylinderGeometry(.0052,.0052,1,6,1),new THREE.MeshStandardMaterial({color:0xe6e9e3,roughness:.91,envMapIntensity:.24}),netRest.length/6);
- netCord.instanceMatrix.setUsage(THREE.DynamicDrawUsage);netCord.receiveShadow=true;netCord.frustumCulled=false;scene.add(netCord);
- const netFine=new THREE.LineSegments(netGeo,new THREE.LineBasicMaterial({color:0xe6e9e3,transparent:true,opacity:.32,depthWrite:false}));netFine.frustumCulled=false;scene.add(netFine);
- const cordA=new THREE.Vector3(),cordB=new THREE.Vector3(),cordDir=new THREE.Vector3(),cordUp=new THREE.Vector3(0,1,0),cordTransform=new THREE.Object3D();
- function syncNet(){
-   const p=netGeo.attributes.position.array;
-   for(let i=0;i<p.length;i+=6){
-     cordA.fromArray(p,i);cordB.fromArray(p,i+3);cordDir.copy(cordB).sub(cordA);
-     cordTransform.position.copy(cordA).add(cordB).multiplyScalar(.5);
-     const length=cordDir.length();cordTransform.scale.set(1,Math.max(.00001,length),1);
-     if(length>1e-8)cordTransform.quaternion.setFromUnitVectors(cordUp,cordDir.divideScalar(length));
-     cordTransform.updateMatrix();netCord.setMatrixAt(i/6,cordTransform.matrix);
-   }
-   netCord.instanceMatrix.needsUpdate=true;
+function netGrid(point,nu,nv,constantU,constantV){
+ // Segmenty dlouhé jedno oko se měkce zalamují v uzlech; žádné dlouhé
+ // rigidní dráty. Hrany, které sdílí dvě plochy, se nekreslí dvakrát.
+ for(let i=0;i<=nu;i++){
+   if(!constantU(i))continue;
+   for(let j=0;j<nv;j++)line(point(i/nu,j/nv),point(i/nu,(j+1)/nv));
  }
- syncNet();
+ for(let j=0;j<=nv;j++){
+   if(!constantV(j))continue;
+   for(let i=0;i<nu;i++)line(point(i/nu,j/nv),point((i+1)/nu,j/nv));
+ }
+}
+netGrid(rearNode,nx,ny,()=>true,()=>true);
+for(const sign of [-1,1])netGrid((t,v)=>sideNode(sign,t,v),nz,ny,i=>i<nz,()=>true);
+netGrid(roofNode,nx,nz,i=>i>0&&i<nx,j=>j<nz);
+const netGeo=new THREE.BufferGeometry();netGeo.setAttribute('position',new THREE.Float32BufferAttribute(netLines,3));
+const netRest=netGeo.attributes.position.array.slice();
+// Jemná nekovová síť, matné světlé šňůry. Na telefonu je jejich
+// průměr jen nepatrně zvýrazněný, aby jemné okraje nezmizely v dálce.
+const cordMat=new THREE.MeshStandardMaterial({color:0xf2eee3,roughness:.98,metalness:0,envMapIntensity:.12});
+const cordRadius=lowEnd?.0031:.00265;
+const netCord=new THREE.InstancedMesh(new THREE.CylinderGeometry(cordRadius,cordRadius,1,5,1,true),cordMat,netRest.length/6);
+netCord.instanceMatrix.setUsage(THREE.DynamicDrawUsage);netCord.frustumCulled=false;scene.add(netCord);
+// Jemná linková náhrada je určena výhradně pro kameru uvnitř brány.
+const netFine=new THREE.LineSegments(netGeo,new THREE.LineBasicMaterial({color:0xf4eee2,transparent:true,opacity:.17,depthWrite:false}));netFine.frustumCulled=false;netFine.visible=false;scene.add(netFine);
+const cordA=new THREE.Vector3(),cordB=new THREE.Vector3(),cordDir=new THREE.Vector3(),cordUp=new THREE.Vector3(0,1,0),cordTransform=new THREE.Object3D();
+function syncNet(){
+ const p=netGeo.attributes.position.array;
+ for(let i=0;i<p.length;i+=6){
+   cordA.fromArray(p,i);cordB.fromArray(p,i+3);cordDir.copy(cordB).sub(cordA);
+   cordTransform.position.copy(cordA).add(cordB).multiplyScalar(.5);
+   const length=cordDir.length();cordTransform.scale.set(1,Math.max(.00001,length+.0015),1);
+   if(length>1e-8)cordTransform.quaternion.setFromUnitVectors(cordUp,cordDir.divideScalar(length));
+   cordTransform.updateMatrix();netCord.setMatrixAt(i/6,cordTransform.matrix);
+ }
+ netCord.instanceMatrix.needsUpdate=true;
+}
+syncNet();
  // Hala SH Žáčkova – rekonstrukce podle čtyř fotografií interiéru od uživatele (28. 12. 2026).
  // Rozměry brány i kolize odpovídají výše uvedeným hodnotám IHF.
  function hallTexture(){
@@ -1001,9 +1026,17 @@ const netGeo=new THREE.BufferGeometry();netGeo.setAttribute('position',new THREE
  const cBanner=document.createElement('canvas');cBanner.width=3072;cBanner.height=384;
  const cb=cBanner.getContext('2d');
  const bTex=new THREE.CanvasTexture(cBanner);bTex.colorSpace=THREE.SRGBColorSpace;bTex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+ // Tištěná klubová plachta: matná tkanina, jemné švy a nepravidelné
+ // měkké záhyby. Grafika i rozložení původní velké reklamy zůstávají.
  function paintCementBanner(crest){
-   cb.fillStyle='#f3eee7';cb.fillRect(0,0,cBanner.width,cBanner.height);
-   for(let i=0;i<24;i++){const x=i*128,gr=cb.createLinearGradient(x,0,x+128,0);gr.addColorStop(0,'rgba(87,75,82,.07)');gr.addColorStop(.42,'rgba(255,255,255,.16)');gr.addColorStop(1,'rgba(87,75,82,.045)');cb.fillStyle=gr;cb.fillRect(x,0,128,384);}
+   const W=cBanner.width,H=cBanner.height;
+   const fabric=cb.createLinearGradient(0,0,0,H);
+   fabric.addColorStop(0,'#e7e2d9');fabric.addColorStop(.075,'#f3efe7');
+   fabric.addColorStop(.47,'#f7f4ed');fabric.addColorStop(.94,'#eee9df');
+   fabric.addColorStop(1,'#e3ddd2');cb.fillStyle=fabric;cb.fillRect(0,0,W,H);
+   // Nízkokontrastní struktura tkaniny – nikoli hustý kovový rastr.
+   cb.fillStyle='rgba(78,66,54,.027)';for(let x=2;x<W;x+=9)cb.fillRect(x,0,1,H);
+   cb.fillStyle='rgba(255,255,255,.085)';for(let y=2;y<H;y+=7)cb.fillRect(0,y,W,1);
    cb.textAlign='center';cb.textBaseline='middle';cb.fillStyle='#282a2d';cb.font='900 87px Arial,sans-serif';
    cb.fillText('SPOJUJE NÁS CEMENT',735,86,1250);
    cb.fillText('KDO VYHRAJE, CEMENT',2337,86,1250);
@@ -1011,10 +1044,34 @@ const netGeo=new THREE.BufferGeometry();netGeo.setAttribute('position',new THREE
    cb.fillText('Cement Hranice',735,257,1050);
    cb.fillText('Cement Hranice',2337,257,1050);
    if(crest&&crest.naturalWidth&&crest.naturalHeight){
-     const scale=Math.min(326/crest.naturalWidth,326/crest.naturalHeight),w=crest.naturalWidth*scale,h=crest.naturalHeight*scale;
-     cb.drawImage(crest,1536-w/2,192-h/2,w,h);
+     const scale=Math.min(326/crest.naturalWidth,326/crest.naturalHeight),w=crest.naturalWidth*scale,hh=crest.naturalHeight*scale;
+     cb.drawImage(crest,1536-w/2,192-hh/2,w,hh);
    }else{
      cb.font='800 46px Arial,sans-serif';cb.fillText('TJ',1536,111,290);cb.fillText('CEMENT',1536,192,290);cb.fillText('HRANICE',1536,273,290);
+   }
+   // Široké, neperiodické stíny záhybů i přes samotný potisk.
+   const folds=[[-28,148,.095],[196,180,.075],[460,110,.066],[751,208,.087],
+     [1098,124,.055],[1393,202,.067],[1748,124,.053],[2031,203,.086],
+     [2364,126,.055],[2615,175,.075],[2920,190,.093]];
+   for(let i=0;i<folds.length;i++){
+     const [x,width,alpha]=folds[i],skew=(i%3-1)*23;
+     cb.save();cb.translate(x,0);cb.transform(1,0,skew/H,1,0,0);
+     const g=cb.createLinearGradient(0,0,width,0);
+     g.addColorStop(0,'rgba(61,56,51,0)');g.addColorStop(.24,'rgba(61,56,51,'+alpha+')');
+     g.addColorStop(.48,'rgba(255,255,255,.12)');g.addColorStop(.83,'rgba(255,255,255,.03)');g.addColorStop(1,'rgba(255,255,255,0)');
+     cb.fillStyle=g;cb.fillRect(0,0,width,H);cb.restore();
+   }
+   // Založené a prošité lemy plachty s drobnými upevňovacími oky.
+   cb.fillStyle='rgba(86,78,67,.08)';cb.fillRect(0,0,W,10);cb.fillRect(0,H-11,W,11);
+   cb.strokeStyle='rgba(119,109,96,.31)';cb.lineWidth=1.5;
+   for(const y of [10,14,H-14,H-10]){cb.beginPath();cb.moveTo(0,y);cb.lineTo(W,y);cb.stroke();}
+   cb.strokeStyle='rgba(135,121,105,.24)';for(const x of [8,W-8]){cb.beginPath();cb.moveTo(x,0);cb.lineTo(x,H);cb.stroke();}
+   for(let x=32;x<W;x+=172){
+     for(const y of [9,H-9]){
+       cb.beginPath();cb.arc(x,y,3.8,0,Math.PI*2);cb.fillStyle='#d3cfc5';cb.fill();
+       cb.strokeStyle='#9a978e';cb.lineWidth=1.1;cb.stroke();
+       cb.beginPath();cb.arc(x,y,1.55,0,Math.PI*2);cb.fillStyle='#7e7b72';cb.fill();
+     }
    }
    bTex.needsUpdate=true;
  }
@@ -1036,7 +1093,23 @@ const netGeo=new THREE.BufferGeometry();netGeo.setAttribute('position',new THREE
  paintWallCrest(null);
  cementCrest.onload=()=>{paintCementBanner(cementCrest);paintWallCrest(cementCrest);};
  cementCrest.src='/Cement-Hranice-Live/znak-tj-cement-hranice-1.png?v=3';
- const cementBanner=signAt(22.4,2.17,0,3.40,36.20,Math.PI,new THREE.MeshStandardMaterial({map:bTex,roughness:.91,side:THREE.DoubleSide}));cementBanner.name='SPOJUJE NÁS CEMENT';
+ // Fyzická plachta má lehce prohnutý povrch a jemný průvěs mezi úchyty.
+ // Původní umístění i rozměry reklamy zůstávají.
+ const bannerGeo=new THREE.PlaneGeometry(22.4,2.17,112,12);
+ const bannerPos=bannerGeo.attributes.position;
+ for(let i=0;i<bannerPos.count;i++){
+   const x=bannerPos.getX(i),y=bannerPos.getY(i),u=(x+11.2)/22.4,v=(y+1.085)/2.17;
+   const anchor=Math.sin(Math.PI*18*u)**2;
+   const envelope=Math.sin(Math.PI*v);
+   const ripples=.038*Math.sin(u*19*Math.PI+v*.83)+.025*Math.sin(u*41*Math.PI-v*1.6)+.012*Math.sin(u*83*Math.PI+v*2);
+   const bow=.040*Math.sin(2*Math.PI*u+.7)*envelope+.023*envelope;
+   const z=.026+envelope*ripples+bow+.011*anchor*(.4+.6*(1-v));
+   const drift=-.022*anchor*(.35+.65*(1-v));
+   bannerPos.setXYZ(i,x,y+drift,z);
+ }
+ bannerGeo.computeVertexNormals();
+ const cementBanner=new THREE.Mesh(bannerGeo,new THREE.MeshStandardMaterial({map:bTex,roughness:.96,metalness:0,envMapIntensity:.22,side:THREE.DoubleSide}));
+ cementBanner.position.set(0,3.40,36.20);cementBanner.rotation.y=Math.PI;cementBanner.name='SPOJUJE NÁS CEMENT';hallDecor.add(cementBanner);
  for(const x of [-7.3,0,7.3])signAt(6.35,1.55,x,1.05,36.19,Math.PI,hallSign(['KVALITA OD','ZÁKLADŮ'],'#24427a','#f0f3f6'));
  // Výsledková tabule a sponzorská deska na čelní stěně nad plachtou.
  hallBox(4.0,1.13,.14,0,5.27,36.21,matNavySteel);
@@ -1181,10 +1254,18 @@ updateAudience(0,true);
 
  // Zadní ochranná síť haly je samostatná: nesouvisí s brankovou sítí ani skórováním.
  const guardSegments=[],guardZ=-8.88;
- for(let x=-11.2;x<=11.21;x+=.185)guardSegments.push(x,.055,guardZ,x,3.65,guardZ);
- for(let y=.055;y<=3.66;y+=.185)guardSegments.push(-11.2,y,guardZ,11.2,y,guardZ);
+ // Skutečná ochranná textilní síť je v pohledu střelce nenápadná.
+ // Lehce vlnité šňůry místo pravítkových čar; snížená kryvost chrání čitelnost plachty.
+ function guardPoint(u,v){
+   return [-11.2+22.4*u+.012*Math.sin(Math.PI*u)*Math.sin(23*v+u*5),
+     .055+3.595*v-.018*Math.sin(Math.PI*u)*Math.sin(Math.PI*v),
+     guardZ-.045*Math.sin(Math.PI*u)*Math.sin(Math.PI*v)];
+ }
+ function guardLine(a,b){guardSegments.push(...a,...b);}
+ for(let i=0;i<=112;i++)for(let j=0;j<8;j++)guardLine(guardPoint(i/112,j/8),guardPoint(i/112,(j+1)/8));
+ for(let j=0;j<=20;j++)for(let i=0;i<24;i++)guardLine(guardPoint(i/24,j/20),guardPoint((i+1)/24,j/20));
  const guardGeo=new THREE.BufferGeometry();guardGeo.setAttribute('position',new THREE.Float32BufferAttribute(guardSegments,3));
- const guardNet=new THREE.Group(),guardMaterial=new THREE.LineBasicMaterial({color:0xd4c9ac,transparent:true,opacity:.20,depthWrite:false});
+ const guardNet=new THREE.Group(),guardMaterial=new THREE.LineBasicMaterial({color:0xe9e3d6,transparent:true,opacity:.105,depthWrite:false});
  const nearGuard=new THREE.LineSegments(guardGeo,guardMaterial),farGuard=nearGuard.clone();
  farGuard.rotation.y=Math.PI;farGuard.position.z=27.6;guardNet.add(nearGuard,farGuard);scene.add(guardNet);
  // Pohled na skutečný strop: tmavá profilovaná ocel a terakotové
@@ -4041,7 +4122,7 @@ function pointOnFlightAtZ(z){
      let dx=0,dy=0,dz=0;
      if(z<=backZ+.001)dz=-pulse*vertical*horizontal;
      if(Math.abs(x)>1.499)dx=Math.sign(x)*pulse*vertical*depth;
-     if(y>1.999)dy=pulse*horizontal*depth;
+     if(y>1.955)dy=pulse*horizontal*depth;
      a.array[i*3]=x+dx;a.array[i*3+1]=y+dy;a.array[i*3+2]=z+dz;
    }
    if(age>2.1){a.array.set(netRest);netImpact=null;}
@@ -4474,7 +4555,7 @@ function frameKeeperCamera(){
  // středu hřiště (z=13.8), nikoli hráči, brány, míč, čáry nebo kolize.
  const oppositeEnd=gameRole!=='keeper';
  hallDecor.rotation.y=oppositeEnd?Math.PI:0;hallDecor.position.z=oppositeEnd?27.6:0;hallDecor.updateMatrixWorld(true);
-  netCord.visible=!keeperView;netFine.material.opacity=keeperView?.13:.32;
+  netCord.visible=!keeperView;netFine.visible=keeperView;
   // Ochranná síť haly je před odsunutou kamerou: průhledný herní pohled,
   // bez změny fyziky či sítě v ostatních režimech.
   guardNet.visible=!keeperView&&!orbit.enabled;
