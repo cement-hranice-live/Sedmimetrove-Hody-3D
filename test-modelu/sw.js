@@ -1,5 +1,5 @@
 /* Sedmimetrové hody 3D – offline cache omezená na tuto hru. */
-const CACHE='sedmimetrove-hody-3d-pwa-v10';
+const CACHE='sedmimetrove-hody-3d-pwa-v11';
 const BASE=new URL('./',self.location.href);
 const SHELL=new URL('./',BASE).href;
 const CDN='https://cdn.jsdelivr.net/npm/three@0.160.0/';

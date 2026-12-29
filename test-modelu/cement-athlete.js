@@ -295,7 +295,12 @@ export function makeCementAthlete(model,{keeper=false}={}){
   function aimPalm(side,goal,front){
    const hand=joints[side+'Hand'],fore=joints[side+'ForeArm'],axes=axesFor(side);
    const along=pos(hand).sub(pos(fore)).normalize();
-   const wanted=along.clone().lerp(goal,.56).normalize();
+   // Aim the fingers close to the forearm instead of hinging the wrist.
+    const desired=goal&&goal.lengthSq()>1e-8?goal.clone().normalize():along.clone();
+    const angle=Math.acos(THREE.MathUtils.clamp(along.dot(desired),-1,1));
+    const bend=Math.min(.38,angle*.56);
+    const swing=new THREE.Quaternion().setFromUnitVectors(along,desired);
+    const wanted=along.clone().applyQuaternion(new THREE.Quaternion().slerp(swing,angle>1e-5?bend/angle:0)).normalize();
    function align(){
     const q=hand.getWorldQuaternion(new THREE.Quaternion()),from=axes.handAxis.clone().applyQuaternion(q).normalize();
     const parent=hand.parent.getWorldQuaternion(new THREE.Quaternion());
@@ -310,8 +315,8 @@ export function makeCementAthlete(model,{keeper=false}={}){
    }
    align();
    // Distribute twist through the forearm, then the wrist, with a bound.
-   rotateWorldBone(fore,along,THREE.MathUtils.clamp(roll()*.72,-1.45,1.45));align();
-   rotateWorldBone(hand,wanted,THREE.MathUtils.clamp(roll(),-1.10,1.10));
+   rotateWorldBone(fore,along,THREE.MathUtils.clamp(roll()*.82,-1.35,1.35));align();
+   rotateWorldBone(hand,wanted,THREE.MathUtils.clamp(roll(),-.52,.52));
   }
   function handCenter(side){
    const a=axesFor(side),hand=joints[side+'Hand'];
@@ -357,6 +362,21 @@ export function attachCementKit(rig,textures,getJersey,refresh,{keeperPrints=nul
  const bodyGeometry=mesh.geometry.clone();mesh.geometry=bodyGeometry;
  const positions=bodyGeometry.getAttribute('position'),normals=bodyGeometry.getAttribute('normal'),delta=new THREE.Vector3();
  const keeperMasks=keeper?new Float32Array(count*3):null;
+ // In the scan's bind pose the arms hang at hip height: Y alone cannot
+ // identify trousers. Classify by skin weights BEFORE modifying geometry.
+ // Only pelvis/leg-weighted vertices are allowed to become trousers.
+ const trouserWeight=keeper?new Float32Array(count):null;
+ if(keeper){
+  const indices=bodyGeometry.getAttribute('skinIndex'),weights=bodyGeometry.getAttribute('skinWeight');
+  if(!indices||!weights)throw new Error('Chybí váhy kostry brankáře.');
+  const lowerBones=new Set(mesh.skeleton.bones.flatMap((b,i)=>/^(Hips|(?:Right|Left)(?:UpLeg|Leg|Foot|ToeBase))$/i.test(b.name)?[i]:[]));
+  if(!lowerBones.size)throw new Error('Chybí kostra nohou brankáře.');
+  for(let i=0;i<count;i++){
+   let lower=0;
+   for(let j=0;j<4;j++)if(lowerBones.has(indices.getComponent(i,j)))lower+=weights.getComponent(i,j);
+   trouserWeight[i]=THREE.MathUtils.smoothstep(lower,.45,.85);
+  }
+ }
  const jointLocal=name=>rig.getObjectByName(name).getWorldPosition(new THREE.Vector3()).applyMatrix4(rootInv);
  const armFrames=keeper?['Right','Left'].map(side=>{
    const arm=jointLocal(side+'Arm'),elbow=jointLocal(side+'ForeArm'),wrist=jointLocal(side+'Hand');
@@ -389,7 +409,7 @@ export function attachCementKit(rig,textures,getJersey,refresh,{keeperPrints=nul
  for(let i=0;i<count;i++){
    mesh.getVertexPosition(i,v).applyMatrix4(mesh.matrixWorld).applyMatrix4(rootInv);
    coords.set([v.x,v.y,v.z],i*3);
-   if(keeper){
+   if(keeper&&trouserWeight[i]>.95){
      const f=nearestPantLeg(v),leg=pantLegs[f.side];
      const t=(v.y-leg.knee.y)/Math.max(.001,leg.hip.y-leg.knee.y);
      if(t>.36&&t<.70&&f.radius>.035&&f.radius<.21)pantRadii[f.side].push(f.radius);
@@ -412,7 +432,7 @@ export function attachCementKit(rig,textures,getJersey,refresh,{keeperPrints=nul
    const neckline=1.435+.12*Math.min(x,.22);
    const torso=smooth(y,.91,.945)*(1-smooth(y,neckline,neckline+.025))*(1-smooth(x,.20,.27));
    const shirt=Math.max(torso,sleeve);
-   const pant=smooth(y,.105,.122)*(1-smooth(y,.925,.96));
+   const pant=trouserWeight[i]*smooth(y,.105,.122)*(1-smooth(y,.925,.96));
    if(pant>.01){
      const f=nearestPantLeg(v),leg=pantLegs[f.side],r=f.radius;
      if(r>.006){
@@ -517,7 +537,7 @@ export function attachCementKit(rig,textures,getJersey,refresh,{keeperPrints=nul
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.77,.81,.85),sockLower);
   `);
  };
- mat.customProgramCacheKey=()=> keeper?'cement-detail-keeper-v3':'cement-jersey-v2';
+ mat.customProgramCacheKey=()=> keeper?'cement-detail-keeper-v4':'cement-jersey-v2';
  function label(ctx,value,x,y,height,width){
    if(!value)return;let font=Math.round(size*height/.66);
    ctx.font='900 '+font+'px Arial, sans-serif';
