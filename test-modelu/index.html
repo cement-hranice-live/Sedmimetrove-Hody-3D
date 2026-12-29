@@ -1345,6 +1345,7 @@ syncNet();
 
 // Lehké prostorové publikum na stávajících lavicích. Sdílené modely bez kostry a stínů.
 const spectators=[];let audienceSeed=72841;
+let realFanSource=null,realFanTemplate=null,realFanPool=[],realFanActive=[],realFanSide=0,realFanDisabled=false;
 function audienceRandom(){audienceSeed=(Math.imul(audienceSeed,1664525)+1013904223)>>>0;return audienceSeed/4294967296;}
 const audiencePick=a=>a[Math.floor(audienceRandom()*a.length)];
 const audienceShirts=[0x235b98,0x307eb4,0xe5e8e5,0x1d3d68,0x2d5a91,0x414951,0x969da0,0x85464e,0x515e42,0x574858,0xc0ad8e,0x212a32];
@@ -1444,6 +1445,167 @@ function fanSegment(mesh,i,p,a,b,width,color){
  }
  // Detailní LOD pouze pro televizní záběr.
  const closeFanGeo=new THREE.SphereGeometry(.5,lowEnd?10:14,lowEnd?7:10),closeFanPartCount=24;
+ // Reuse the already loaded scanned athlete, with separate skeletons + civilian wardrobe.
+ // Only the camera's foreground is upgraded, no new network assets or gameplay skeleton changes.
+ function prepareRealFanTemplate(){
+   if(realFanTemplate)return realFanTemplate;
+   if(!realFanSource)throw new Error('Detailní model není dostupný.');
+   const rig=realFanSource;normalizeCementSource(rig);
+   const v=n=>rig.getObjectByName(n)?.getWorldPosition(new THREE.Vector3());
+   const right=v('RightArm').sub(v('LeftArm'));right.y=0;right.normalize();
+   const forward=new THREE.Vector3(0,1,0).cross(right).normalize();
+   rig.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),-Math.atan2(forward.x,forward.z)));
+   rig.updateMatrixWorld(true);
+   const hip=v('Hips');rig.position.x-=hip.x;rig.position.z-=hip.z;rig.updateMatrixWorld(true);
+   const body=[];rig.traverse(o=>{if(o.isSkinnedMesh)body.push(o);});
+   body.sort((a,b)=>b.geometry.attributes.position.count-a.geometry.attributes.position.count);
+   const mesh=body[0];if(!mesh||Array.isArray(mesh.material))throw new Error('Chybí model oděvu.');
+   mesh.geometry=mesh.geometry.clone();
+   const geo=mesh.geometry,coords=new Float32Array(geo.attributes.position.count*3),mask=new Float32Array(geo.attributes.position.count*3);
+   const inds=geo.getAttribute('skinIndex'),weights=geo.getAttribute('skinWeight');
+   const lower=new Set(mesh.skeleton.bones.flatMap((b,i)=>/^(Hips|(?:Right|Left)(?:UpLeg|Leg|Foot|ToeBase))$/i.test(b.name)?[i]:[]));
+   const arms=['Right','Left'].map(side=>({a:v(side+'Arm'),b:v(side+'ForeArm'),c:v(side+'Hand')}));
+   const sm=THREE.MathUtils.smoothstep,pt=new THREE.Vector3();
+   for(let i=0;i<geo.attributes.position.count;i++){
+     mesh.getVertexPosition(i,pt).applyMatrix4(mesh.matrixWorld);coords.set([pt.x,pt.y,pt.z],i*3);
+     let leg=0;if(inds&&weights)for(let k=0;k<4;k++)if(lower.has(inds.getComponent(i,k)))leg+=weights.getComponent(i,k);
+     let sleeve=0;
+     for(const arm of arms){
+       const d=arm.b.clone().sub(arm.a),t=THREE.MathUtils.clamp(pt.clone().sub(arm.a).dot(d)/d.lengthSq(),0,1);
+       const dist=pt.distanceTo(arm.a.clone().addScaledVector(d,t));
+       sleeve=Math.max(sleeve,(1-sm(dist,.095,.15))*(1-sm(t,.64,.92))*sm(Math.abs(pt.x),.13,.21));
+     }
+     const torso=sm(pt.y,.91,.96)*(1-sm(pt.y,1.43+.13*Math.min(Math.abs(pt.x),.23),1.48+.13*Math.min(Math.abs(pt.x),.23)))*(1-sm(Math.abs(pt.x),.21,.29));
+     const pants=sm(leg,.40,.85)*sm(pt.y,.10,.14)*(1-sm(pt.y,.93,.97));
+     mask.set([Math.max(torso,sleeve),pants,sm(pt.y,1.72,1.80)],i*3);
+   }
+   geo.setAttribute('fanRestPos',new THREE.BufferAttribute(coords,3));
+   geo.setAttribute('fanClothMask',new THREE.BufferAttribute(mask,3));
+   realFanTemplate={rig,bodyName:mesh.name};return realFanTemplate;
+ }
+ function makeRealFan(){
+   const tpl=prepareRealFanTemplate(),rig=clonePlayerRig(tpl.rig),anchor=new THREE.Group(),joints={},rest=new Map();
+   const colors={shirt:{value:new THREE.Color()},pants:{value:new THREE.Color()},hair:{value:new THREE.Color()},skin:{value:new THREE.Color()}};
+   rig.traverse(o=>{
+     if(o.isBone){joints[o.name]=o;rest.set(o,o.quaternion.clone());}
+     if(o.isMesh){o.castShadow=false;o.receiveShadow=false;o.frustumCulled=false;}
+     if(o.isSkinnedMesh&&o.geometry.getAttribute('fanClothMask')){
+       const mat=o.material.clone();o.material=mat;mat.roughness=.91;mat.envMapIntensity=.25;
+       mat.onBeforeCompile=shader=>{
+         Object.assign(shader.uniforms,{fanShirt:colors.shirt,fanPants:colors.pants,fanHair:colors.hair,fanSkin:colors.skin});
+         shader.vertexShader='attribute vec3 fanRestPos; attribute vec3 fanClothMask; varying vec3 vFanRest; varying vec3 vFanMask;\n'+shader.vertexShader;
+         shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFanRest=fanRestPos;vFanMask=fanClothMask;');
+         shader.fragmentShader='uniform vec3 fanShirt; uniform vec3 fanPants; uniform vec3 fanHair; uniform vec3 fanSkin; varying vec3 vFanRest; varying vec3 vFanMask;\n'+shader.fragmentShader;
+         shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+           float lum=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
+           float folds=1.+.045*sin(vFanRest.y*68.+vFanRest.x*13.)+.025*sin(vFanRest.z*97.+vFanRest.y*41.);
+           vec3 fabric=fanShirt*(.87+.20*lum)*folds;
+           vec3 jeans=fanPants*(.88+.20*lum)*folds;
+           diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*fanSkin,0.28);
+           diffuseColor.rgb=mix(diffuseColor.rgb,jeans,vFanMask.y);
+           diffuseColor.rgb=mix(diffuseColor.rgb,fabric,vFanMask.x);
+           diffuseColor.rgb=mix(diffuseColor.rgb,fanHair*(.65+.35*lum),vFanMask.z*(1.-smoothstep(.06,.11,vFanRest.z))*.72);
+         `);
+       };
+       mat.customProgramCacheKey=()=> 'hall-real-fan-v1';
+     }
+   });
+   const required=['Hips',...['Right','Left'].flatMap(side=>['Arm','ForeArm','Hand','UpLeg','Leg','Foot'].map(n=>side+n))];
+   if(required.some(n=>!joints[n]))throw new Error('Chybí klouby diváka.');
+   anchor.add(rig);anchor.visible=false;hallDecor.add(anchor);
+   return {anchor,rig,joints,rest,colors,person:null,last:-100};
+ }
+ function hideBaseFan(p){
+   const i=spectators.indexOf(p);
+   fanDummy.position.set(0,0,0);fanDummy.rotation.set(0,0,0);fanDummy.scale.set(0,0,0);fanDummy.updateMatrix();
+   for(const [mesh,count] of [[fanBody,9],[fanLegs,5],[fanArms,4],[fanHands,2]]){
+     for(let j=0;j<count;j++)mesh.setMatrixAt(i*count+j,fanDummy.matrix);
+     mesh.instanceMatrix.needsUpdate=true;
+   }
+   if(p.scarf>=0){fanScarves.setMatrixAt(p.scarf,fanDummy.matrix);fanScarves.instanceMatrix.needsUpdate=true;}
+ }
+ function stopRealFans(){
+   for(const a of realFanActive){a.anchor.visible=false;if(a.person){a.person.realFan=false;a.person.lastRise=-1;a.person.lastLean=-1;}a.person=null;}
+   realFanActive=[];realFanSide=0;
+ }
+ function startRealFans(side){
+   if(realFanDisabled||!realFanSource||realFanSide===side)return;
+   stopRealFans();
+   try{
+     const c=crowdCut,people=closeFanGroups.find(g=>g.side===side).people;
+     const chosen=people.filter(p=>Math.abs(p.x-c.focusX)<2.35&&p.z>=c.focusZ-1.10)
+       .sort((a,b)=>Math.abs(a.x-c.focusX)+.47*Math.abs(a.z-c.focusZ)-.07*a.active-(Math.abs(b.x-c.focusX)+.47*Math.abs(b.z-c.focusZ)-.07*b.active))
+       .slice(0,lowEnd?10:16);
+     while(realFanPool.length<chosen.length)realFanPool.push(makeRealFan());
+     for(let i=0;i<chosen.length;i++){
+       const p=chosen[i],a=realFanPool[i];a.person=p;a.last=-100;
+       a.colors.shirt.value.set(p.club?0x285f9a:p.shirt);a.colors.pants.value.set(p.pants);a.colors.hair.value.set(p.hair);
+       a.colors.skin.value.setRGB(.82+(p.hairStyle*.28),.83+p.hairStyle*.23,.84+p.hairStyle*.20);
+       p.realFan=true;realFanActive.push(a);hideBaseFan(p);
+     }
+     realFanSide=side;
+   }catch(e){console.warn('Detailní publikum:',e);stopRealFans();realFanDisabled=true;updateAudience(crowdLastUpdate,true);}
+ }
+ function poseRealFan(a,time){
+   const p=a.person,{anchor,rig,joints,rest}=a;
+   if(!p)return;
+   const {reaction,standing,style}=audienceReaction(crowdKind,time-crowdCheerAt,p);
+   const rise=standing?reaction:0,wave=Math.sin(time*p.tempo+p.phase);
+   anchor.position.set(p.x,p.y,p.z+.05*rise);anchor.rotation.y=(p.hairStyle-.5)*.16;
+   anchor.scale.set(p.scale*(.91+.12*p.hairStyle),p.scale*(.94+.08*p.hairStyle),p.scale);
+   rest.forEach((q,b)=>b.quaternion.copy(q));anchor.updateWorldMatrix(true,true);
+   const axis=anchor.getWorldQuaternion(new THREE.Quaternion()),pos=b=>b.getWorldPosition(new THREE.Vector3());
+   const dir=(x,y,z)=>new THREE.Vector3(x,y,z).applyQuaternion(axis).normalize();
+   function aim(b,c,target){
+     if(!b||!c)return;
+     const old=pos(c).sub(pos(b)).normalize();
+     if(old.lengthSq()<1e-8||target.lengthSq()<1e-8)return;
+     const q=b.getWorldQuaternion(new THREE.Quaternion()),parent=b.parent.getWorldQuaternion(new THREE.Quaternion());
+     b.quaternion.copy(parent.invert().multiply(new THREE.Quaternion().setFromUnitVectors(old,target.clone().normalize())).multiply(q)).normalize();
+     b.updateWorldMatrix(true,true);
+   }
+   function solve(top,mid,end,target,hint){
+     const root=pos(top),l1=root.distanceTo(pos(mid)),l2=pos(mid).distanceTo(pos(end));
+     const d=target.clone().sub(root),raw=d.length();if(raw<1e-5||l1<1e-5||l2<1e-5)return;
+     d.divideScalar(raw);const reach=THREE.MathUtils.clamp(raw,Math.abs(l1-l2)+.001,l1+l2-.001);
+     const along=(l1*l1-l2*l2+reach*reach)/(2*reach);
+     const bend=hint.clone().addScaledVector(d,-hint.dot(d));if(bend.lengthSq()<1e-8)bend.copy(dir(0,-1,.3));bend.normalize();
+     const elbow=root.clone().addScaledVector(d,along).addScaledVector(bend,Math.sqrt(Math.max(0,l1*l1-along*along)));
+     aim(top,mid,elbow.sub(root));aim(mid,end,root.addScaledVector(d,reach).sub(pos(mid)));
+   }
+   for(const [side,sign] of [['Right',1],['Left',-1]]){
+     const hip=joints[side+'UpLeg'],knee=joints[side+'Leg'],foot=joints[side+'Foot'];
+     aim(hip,knee,dir(sign*.12,-.12-.88*rise,1-.94*rise));
+     aim(knee,foot,dir(sign*.045,-1,.12-.055*rise));
+     const toe=joints[side+'ToeBase'];if(toe)aim(foot,toe,dir(sign*.10,-.04,1));
+   }
+   const f1=hallDecor.worldToLocal(pos(joints.RightFoot)),f2=hallDecor.worldToLocal(pos(joints.LeftFoot));
+   anchor.position.y+=p.y-p.drop+.075*p.scale-Math.min(f1.y,f2.y);
+   anchor.updateWorldMatrix(true,true);
+   const chest=pos(joints.RightArm).add(pos(joints.LeftArm)).multiplyScalar(.5),half=pos(joints.RightArm).distanceTo(pos(joints.LeftArm))*.5;
+   const scale=p.scale;
+   const hands=[];
+   for(const [side,sign] of [['Right',1],['Left',-1]]){
+     const shoulder=joints[side+'Arm'],elbow=joints[side+'ForeArm'],hand=joints[side+'Hand'];
+     let x=half*.72,y=-.43,z=.25;
+     if(style==='clap'){
+       const clap=(1+Math.sin(time*(10+p.tempo)+p.phase))*.5;
+       x=THREE.MathUtils.lerp(x,.044+.12*clap,reaction);y=THREE.MathUtils.lerp(y,-.11+.03*wave,reaction);z=THREE.MathUtils.lerp(z,.34,reaction);
+     }else if(style==='raise'||style==='scarf'){
+       x=THREE.MathUtils.lerp(x,style==='scarf'?.37:.25+.045*wave,reaction);y=THREE.MathUtils.lerp(y,.36+.045*Math.sin(time*5+p.phase+sign),reaction);z=THREE.MathUtils.lerp(z,.15,reaction);
+     }
+     const target=chest.clone().addScaledVector(dir(1,0,0),sign*x*scale).addScaledVector(dir(0,1,0),y*scale).addScaledVector(dir(0,0,1),z*scale);
+     solve(shoulder,elbow,hand,target,dir(sign*.7,-.45,.25));
+     hands.push(hallDecor.worldToLocal(pos(hand)));
+   }
+   if(p.scarf>=0){const local=h=>[(h.x-p.x)/p.scale,(h.y-p.y)/p.scale,(h.z-p.z)/p.scale];fanScarfPose(p,local(hands[1]),local(hands[0]),style==='scarf'&&reaction>.65);fanScarves.instanceMatrix.needsUpdate=true;}
+   a.anchor.visible=true;
+ }
+ function updateRealFans(side,time,force){
+   startRealFans(side);
+   try{for(const a of realFanActive){if(force||time-a.last>=1/(lowEnd?20:30)){poseRealFan(a,time);a.last=time;}}}
+   catch(e){console.warn('Animace publika:',e);stopRealFans();realFanDisabled=true;updateAudience(time,true);}
+ }
  const closeFanGroups=[-1,1].map(side=>{
    const people=spectators.filter(p=>p.yaw===0&&Math.sign(p.x)===side&&Math.abs(p.x-side*4.65)<3.15);
    const mesh=new THREE.InstancedMesh(closeFanGeo,fanMat,people.length*closeFanPartCount);
@@ -1452,11 +1614,13 @@ function fanSegment(mesh,i,p,a,b,width,color){
    return {side,people,mesh,last:-100};
  });
  function updateCloseFans(side,time,force=false){
+    updateRealFans(side,time,force);
    for(const g of closeFanGroups){
      g.mesh.visible=g.side===side;
      if(!g.mesh.visible||(!force&&g.last===crowdLastUpdate))continue;
      g.last=crowdLastUpdate;let i=0;
      for(const p of g.people){
+       if(p.realFan){fanDummy.position.set(0,0,0);fanDummy.rotation.set(0,0,0);fanDummy.scale.set(0,0,0);fanDummy.updateMatrix();for(let j=0;j<closeFanPartCount;j++)g.mesh.setMatrixAt(i++,fanDummy.matrix);continue;}
        const y=p.lastRise,shift=p.lastLean+y*.20;
        const {reaction,style}=audienceReaction(crowdKind,time-crowdCheerAt,p);
        const open=(style==='raise'||style==='scarf')?reaction*(.012+.009*(.5+.5*Math.sin(time*5+p.phase))):.004;
@@ -1486,7 +1650,7 @@ function fanSegment(mesh,i,p,a,b,width,color){
      if(g.mesh.instanceColor)g.mesh.instanceColor.needsUpdate=true;
    }
  }
- function hideCloseFans(){for(const g of closeFanGroups)g.mesh.visible=false;}
+ function hideCloseFans(){for(const g of closeFanGroups)g.mesh.visible=false;stopRealFans();updateAudience(keeperTime,true);}
  let crowdCheerAt=-100,crowdKind='none',crowdLastUpdate=-100,crowdCut=null;
  function audienceReaction(kind,since,p){
    const duration=kind==='goal'?5.25:kind==='save'?2.7:1.75;
@@ -1501,6 +1665,7 @@ function fanSegment(mesh,i,p,a,b,width,color){
    if(!force&&time-crowdLastUpdate<(cheering?1/18:1/9))return;
    crowdLastUpdate=time;let bodyChanged=false;
    for(const [i,p] of spectators.entries()){
+     if(p.realFan)continue;
      const {reaction,standing,style}=audienceReaction(crowdKind,since,p);
      const wave=Math.sin(time*p.tempo+p.phase);
      const rise=standing?reaction*(.32+.045*wave):0,lean=style==='disappoint'?.085*reaction:standing?.025*reaction:0;
@@ -1772,6 +1937,7 @@ try{
      const [body,textures]=cementAssets;
      // Clone the pristine skin before attaching the shooter elbow helpers.
      cementKeeperSource=clonePlayerRig(body.scene);
+      try{realFanSource=clonePlayerRig(body.scene);}catch(e){console.warn('Detailní publikum:',e);}
      attachCementKit(body.scene,textures,()=>jerseys.shooter,kitPrintRefresh);
      // The approved model already has meter-scale geometry. Normalize before baking.
      normalizeCementSource(body.scene);
@@ -2120,6 +2286,11 @@ try{
  shotAction=new THREE.AnimationClip('Zakladni_hazenkarsky_hod',1.82,tracks);
  // Herní pohled po načtení vždy směřuje k brance.
  ready=true;
+ // Připrav sdílenou geometrii mimo kritickou cestu prvního vykreslení.
+ if(realFanSource){
+   const prep=()=>{try{if(!realFanTemplate&&!realFanDisabled)prepareRealFanTemplate();}catch(e){realFanDisabled=true;console.warn('Detailní publikum:',e);}};
+   if(typeof requestIdleCallback==='function')requestIdleCallback(prep,{timeout:2500});else setTimeout(prep,900);
+ }
  setShooterFacing(penaltyCenter.x,penaltyCenter.z);
  penaltyFacing=model.quaternion.clone();penaltyTurned=false;turned=false;
  if(gameRole==='keeper'&&!goalkeeper)gameRole='shooter';
