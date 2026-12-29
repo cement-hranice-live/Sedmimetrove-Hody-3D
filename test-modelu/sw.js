@@ -1,9 +1,9 @@
 /* Sedmimetrové hody 3D – offline cache omezená na tuto hru. */
-const CACHE='sedmimetrove-hody-3d-pwa-v4';
+const CACHE='sedmimetrove-hody-3d-pwa-v5';
 const BASE=new URL('./',self.location.href);
 const SHELL=new URL('./',BASE).href;
 const CDN='https://cdn.jsdelivr.net/npm/three@0.160.0/';
-const CORE=['./','./manifest.webmanifest','./icon-192.png','./icon-512.png','../assets/man-athletic.glb','./audio/court-effects.mp3','./audio/hall-crowd.mp3','./audio/credits.txt'].map(p=>new URL(p,BASE).href).concat([CDN+'build/three.module.js',CDN+'examples/jsm/loaders/GLTFLoader.js',CDN+'examples/jsm/utils/BufferGeometryUtils.js']);
+const CORE=['./','./manifest.webmanifest','./icon-192.png','./icon-512.png','../assets/man-athletic.glb','../test-postav/cement-player.glb','./cement-athlete.js','./kit-blue.webp','./kit-red.webp','./audio/court-effects.mp3','./audio/hall-crowd.mp3','./audio/credits.txt'].map(p=>new URL(p,BASE).href).concat([CDN+'build/three.module.js',CDN+'examples/jsm/loaders/GLTFLoader.js',CDN+'examples/jsm/utils/BufferGeometryUtils.js']);
 const CREST=new URL('/Cement-Hranice-Live/znak-tj-cement-hranice-1.png?v=3',BASE).href;
 self.addEventListener('install',event=>{
  event.waitUntil((async()=>{

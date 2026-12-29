@@ -525,6 +525,7 @@ button:focus-visible,input:focus-visible,#soundCredits:focus-visible{outline:2px
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import { makeCementAthlete,loadCementKit,attachCementKit } from './cement-athlete.js';
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
 const host=document.querySelector('#scene'),status=document.querySelector('#status'),error=document.querySelector('#error'),diagnostic=document.querySelector('#diagnostic');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x677988);scene.fog=new THREE.Fog(0x677988,38,78);
@@ -1201,7 +1202,7 @@ const contactCanvas=document.createElement('canvas');contactCanvas.width=contact
  }
  let mixer=null,model=null,shotAction=null,ready=false,turned=false;
 let activeShot=null,ball=null,ballHand=null,ballAnchor=null,ballStart=null,ballTarget=null,applyReadyPose=null;
-const ballRadius=.087,releaseTime=.93;
+const ballRadius=.087;let releaseTime=.93,cementAthlete=null;
 let shotPower=70,selectedShotPower=70,shotSpeed=20,flightDuration=.36,releaseSceneTime=null;
 let selectedShotType='normal',activeShotType='normal';
 const shotTypeNames={normal:'KLASICKÁ STŘELA',bounce:'STŘELA O ZEM',spinLeft:'TOČENÁ VLEVO',spinRight:'TOČENÁ VPRAVO',lob:'DLOUBÁČEK'};
@@ -1294,8 +1295,22 @@ helpDialog.addEventListener('close',()=>{
 });
 try{
  status.textContent='Načítám hráče z našeho webu…';
- const body=await loader.loadAsync('../assets/man-athletic.glb');
- model=body.scene;scene.add(model);model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;
+ const [oldBody,cementAssets]=await Promise.all([
+ loader.loadAsync('../assets/man-athletic.glb'),
+ Promise.all([loader.loadAsync('../test-postav/cement-player.glb'),loadCementKit()]).catch(e=>{console.warn('Nový hráč:',e);return null;})
+ ]);
+ let usingCement=false;
+ if(cementAssets){
+   try{
+     const [body,textures]=cementAssets;
+     attachCementKit(body.scene,textures,()=>jerseys.shooter,kitPrintRefresh);
+     // The approved model already has meter-scale geometry. Normalize before baking.
+     normalizeCementSource(body.scene);
+     cementAthlete=makeCementAthlete(body.scene);
+     usingCement=true;releaseTime=.83;
+   }catch(e){console.warn('Nový hráč:',e);cementAthlete=null;}
+ }
+ model=usingCement?cementAssets[0].scene:oldBody.scene;scene.add(model);model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;
    // Zachovej originální textury hráče, pouze uprav odlesky nového osvětlení.
    for(const mat of (Array.isArray(o.material)?o.material:[o.material])){
      if(mat?.isMeshStandardMaterial){mat.envMapIntensity=.38;mat.roughness=Math.max(.56,mat.roughness);}
@@ -1313,9 +1328,9 @@ try{
  diagnostic.textContent=modelDiagnostic;
  if(!dimensions.y)throw new Error('Model nemá očekávanou výšku.');
  // Nejprve správně změříme a zvětšíme model, teprve potom jej postavíme na podlahu.
- model.scale.setScalar(1.82/dimensions.y);
+ if(!usingCement)model.scale.setScalar(1.82/dimensions.y);
  const scaledBounds=new THREE.Box3().setFromObject(model);
- model.position.y-=scaledBounds.min.y;
+ if(!usingCement)model.position.y-=scaledBounds.min.y;
  const finalBounds=new THREE.Box3().setFromObject(model);
  const center=finalBounds.getCenter(new THREE.Vector3());
  // Penaltový pohled: brána v horní střední části, hráč vlevo v popředí.
@@ -1327,6 +1342,7 @@ try{
  // Kamera je automaticky vystředěná na celý model.
  mixer=new THREE.AnimationMixer(model);ready=true;
  const bones={};model.traverse(o=>{if(o.isBone)bones[o.name]=o;});
+ if(usingCement){bones.Spine1=bones.Spine01;bones.Spine2=bones.Spine;bones.Neck=bones.neck;}
   groundShooter=makeGrounding(model,bones);groundShooter();
  diagnostic.textContent+=' · názvy kostí: '+Object.keys(bones).join(', ');
  // Převod klíčových úhlů jednotlivých kloubů na quaternion animaci Three.js.
@@ -1382,7 +1398,7 @@ try{
  // Koordinovaný sedmimetrový hod: nejprve se připraví pánev a trup,
  // potom naváže rameno, loket a zápěstí. Levá paže vyvažuje a vede pohyb.
  // Po vypuštění následuje přirozené přenesení těla a volné dokončení.
- const tracks=[
+ let tracks=[
   jointTrack('Hips',[0,.16,.34,.52,.68,.82,.96,1.12,1.32,1.56,1.82],[
    [0,0,0],[.015,-.025,-.015],[.035,-.075,-.035],[.055,-.12,-.045],
    [.035,-.075,-.025],[-.015,.035,.025],[-.035,.105,.045],[-.025,.12,.025],
@@ -1561,17 +1577,18 @@ try{
    }
    return names.map(n=>new THREE.QuaternionKeyframeTrack(n+'.quaternion',times,result.get(n)));
  }
- const armTracks=buildThrowArms(tracks);
- tracks.push(...armTracks);
+ const armTracks=usingCement?cementAthlete.tracks:buildThrowArms(tracks);
+ if(usingCement)tracks=[...armTracks];else tracks.push(...armTracks);
  // Klon vytvoř z původní klidové kostry, ještě před animací střelce.
  try{
-   goalkeeper=createGoalkeeper(model,center);
+   const sourceCenter=usingCement?normalizeCementSource(oldBody.scene):center;
+   goalkeeper=createGoalkeeper(usingCement?oldBody.scene:model,sourceCenter);
  }catch(keeperError){
    console.error('Brankář:',keeperError);
    error.style.display='block';error.textContent='Brankáře se nepodařilo načíst: '+keeperError.message;
  }
- refineShooterSilhouette(model,bones);
- dressRig(model,bones,false);refineFace(model,bones,false);
+ if(usingCement)registerCementPortrait(model,bones);
+ else {refineShooterSilhouette(model,bones);dressRig(model,bones,false);refineFace(model,bones,false);}
  shooterStance=makeShooterStance(model,bones);
  // Stejná výchozí pozice při načtení, stisku klidu i na začátku a konci hodu.
  applyReadyPose=()=>{
@@ -1590,6 +1607,7 @@ try{
  const anatomicalForward=new THREE.Vector3(0,1,0).cross(shoulderRight).normalize();
  playerFacingLocal=anatomicalForward.applyQuaternion(model.getWorldQuaternion(new THREE.Quaternion()).invert());
  ballHand=bones.RightHand;
+ if(usingCement){ballAnchor=cementAthlete.ballAnchor.clone();gripJoints=[];}else{
  const wrist=ballHand.getWorldPosition(new THREE.Vector3());
  const fre= bones.RightForeArm.getWorldPosition(new THREE.Vector3());
  const baseFinger=name=>ballHand.children.find(b=>b.isBone&&new RegExp(name,'i').test(b.name));
@@ -1613,6 +1631,7 @@ try{
  const gripCenter=palmCenter.addScaledVector(palmNormal,ballRadius*.99);
  ballAnchor=ballHand.worldToLocal(gripCenter.clone());
  gripJoints=buildFingerGrip(ballHand,gripCenter,palmNormal,along);
+ }
  ball=createHandball();scene.add(ball);ballShadow=makeContactShadow();updateBall();
 
  if(!tracks.length)throw new Error('Na kostře nebyly nalezeny potřebné kosti pro základní hod.');
@@ -2747,6 +2766,42 @@ function updateFaceMotion(){
    m.params.value.set(m.channels.blink.length?0:blink,m.channels.focus.length?0:focus,m.channels.effort.length?0:effort,m.channels.smile.length?0:smile);
  }
 }
+function normalizeCementSource(rig){
+ rig.updateMatrixWorld(true);
+ rig.traverse(o=>{if(o.isSkinnedMesh){o.skeleton.update();o.computeBoundingBox();o.computeBoundingSphere();}});
+ const dim=new THREE.Box3().setFromObject(rig).getSize(new THREE.Vector3());
+ if(!dim.y)throw new Error('Neplatná výška hráče.');
+ rig.scale.setScalar(1.82/dim.y);rig.updateMatrixWorld(true);
+ rig.position.y-=new THREE.Box3().setFromObject(rig).min.y;rig.updateMatrixWorld(true);
+ return new THREE.Box3().setFromObject(rig).getCenter(new THREE.Vector3());
+}
+function registerCementPortrait(rig,joints){
+ const head=joints.Head,neck=joints.Neck,rightBone=joints.RightArm,leftBone=joints.LeftArm;
+ if(!head||!neck||!rightBone||!leftBone)return;
+ rig.updateMatrixWorld(true);
+ const origin=head.getWorldPosition(new THREE.Vector3()),neckPoint=neck.getWorldPosition(new THREE.Vector3());
+ const up=new THREE.Vector3(0,1,0),right=rightBone.getWorldPosition(new THREE.Vector3()).sub(leftBone.getWorldPosition(new THREE.Vector3()));
+ right.y=0;right.normalize();if(right.lengthSq()<.5)return;
+ const front=up.clone().cross(right).normalize(),baseline=Math.max(neckPoint.y-origin.y+.045,-.075);
+ const scratch=new THREE.Vector3(),v=new THREE.Vector3(),meshes=[];
+ let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity,minZ=Infinity,maxZ=-Infinity;
+ rig.traverse(mesh=>{
+   if(!mesh.isMesh||!mesh.geometry?.attributes.position)return;
+   const count=mesh.geometry.attributes.position.count,raw=new Float32Array(count*3);let highest=-Infinity;
+   for(let i=0;i<count;i++){
+     mesh.getVertexPosition(i,scratch).applyMatrix4(mesh.matrixWorld);v.copy(scratch).sub(origin);
+     const x=v.dot(right),y=v.y,z=v.dot(front);raw.set([x,y,z],i*3);highest=Math.max(highest,y);
+     if(y>=baseline&&Math.abs(x)<.18&&Math.abs(z)<.23){
+       minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);
+     }
+   }
+   if(highest>baseline)meshes.push({mesh,raw});
+ });
+ if(!Number.isFinite(maxY)||maxY-minY<.09||maxX-minX<.07)return;
+ const cx=(minX+maxX)/2,halfW=Math.max(.05,(maxX-minX)/2),height=Math.max(.12,maxY-minY),depth=Math.max(.08,maxZ-minZ);
+ const focus=origin.clone().addScaledVector(right,cx).addScaledVector(front,minZ+depth*.59).addScaledVector(up,minY+height*.54);
+ portraitHeads.set(rig,{head,right:rightBone,left:leftBone,focus:head.worldToLocal(focus),width:halfW*2});
+}
 function refineFace(rig,joints,keeper){
  const head=joints.Head,neck=joints.Neck,rightBone=joints.RightArm,leftBone=joints.LeftArm;
  if(!head||!neck||!rightBone||!leftBone)return;
@@ -3137,7 +3192,7 @@ function makeShooterStance(rig,joints){
    }
    // Mírné směrování vypouštějící paže k zamířenému rohu, nikoliv
    // náhlé přetočení zápěstí nebo přesun míče po vypuštění.
-   if(time!=null&&target&&joints.RightArm&&joints.RightForeArm&&joints.RightHand){
+   if(!rig.userData.cementAthlete&&time!=null&&target&&joints.RightArm&&joints.RightForeArm&&joints.RightHand){
      const align=smooth(t,.77,.94)*(1-smooth(t,1.04,1.28));
      if(align>0.0001){
        const arm=joints.RightArm,elbow=joints.RightForeArm,hand=joints.RightHand;
@@ -3959,6 +4014,7 @@ function pointOnFlightAtZ(z){
     }
    if(shooterStance)shooterStance(activeShot?activeShot.time:null,keeperTime,aim,jumpShot);
    if(groundShooter)groundShooter(lift);else model.updateMatrixWorld(true);
+   if(cementAthlete)cementAthlete.updateElbows();
    if(jumpShot&&!shotLanded&&t>=1.29){shotLanded=true;sportSound('squeak',.36,0);}
    const inHand=ballHand.localToWorld(ballAnchor.clone());
    if(!activeShot||t<releaseTime){
@@ -3968,6 +4024,7 @@ function pointOnFlightAtZ(z){
    if(freeMotion){advanceFree();return;}
    let previous=ball.position.clone();
    if(!ballStart){
+     ball.quaternion.copy(ballHand.getWorldQuaternion(new THREE.Quaternion()));
      ballStart=inHand.clone();previous=ballStart.clone();ballTarget=(shotAim||aimPoint).clone();
      if(gameRole==='free'){
        ballTarget=freeGoalTarget(ballStart,ballTarget,freeAimAssist);

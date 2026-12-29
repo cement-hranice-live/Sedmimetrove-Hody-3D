@@ -1,0 +1,363 @@
+import * as THREE from 'three';
+export function makeCementAthlete(model){
+ const joints={},rest=new Map();
+ model.traverse(o=>{if(o.isBone){joints[o.name]=o;rest.set(o,o.quaternion.clone());}});
+ model.updateMatrixWorld(true);
+ const up=new THREE.Vector3(0,1,0),pos=b=>b.getWorldPosition(new THREE.Vector3());
+ function aimBone(b,child,target){
+  const d=pos(child).sub(pos(b)).normalize();if(d.lengthSq()<1e-8||target.lengthSq()<1e-8)return;
+  const world=b.getWorldQuaternion(new THREE.Quaternion()),parent=b.parent.getWorldQuaternion(new THREE.Quaternion());
+  b.quaternion.copy(parent.invert().multiply(new THREE.Quaternion().setFromUnitVectors(d,target.clone().normalize())).multiply(world)).normalize();
+  model.updateMatrixWorld(true);
+ }
+ // Preserve elbow volume with a bank of intermediate skin transforms.
+ // The original glTF uses linear blend skinning, which collapses a cross
+ // section when two arm bones bend and twist in different directions.
+ // Each elbow vertex now blends only between adjacent small rotations.
+ const elbowPatches=[],ELBOW_STEPS=8;
+ function installElbowHelpers(){
+  model.traverse(mesh=>{
+   if(!mesh.isSkinnedMesh)return;
+   const source=mesh.skeleton,indices=mesh.geometry.getAttribute('skinIndex'),weights=mesh.geometry.getAttribute('skinWeight'),position=mesh.geometry.getAttribute('position');
+   if(!indices||!weights||!position)return;
+   const banks=[];
+   for(const side of ['Right','Left']){
+    const upper=source.bones.indexOf(joints[side+'Arm']),fore=source.bones.indexOf(joints[side+'ForeArm']);
+    if(upper<0||fore<0)continue;
+    const pivot=new THREE.Vector3().setFromMatrixPosition(source.boneInverses[fore].clone().invert());
+    banks.push({side,upper,fore,pivot,vertices:[]});
+   }
+   if(!banks.length)return;
+   const ix=new Uint16Array(indices.count*4),wt=new Float32Array(weights.count*4);
+   const v=new THREE.Vector3(),skinV=new THREE.Vector3();
+   for(let i=0;i<indices.count;i++){
+    const off=i*4;
+    for(let k=0;k<4;k++){ix[off+k]=indices.getComponent(i,k);wt[off+k]=weights.getComponent(i,k);}
+    for(const bank of banks){
+     let a=-1,b=-1;
+     for(let k=0;k<4;k++){
+      if(ix[off+k]===bank.upper&&wt[off+k]>.0001)a=k;
+      if(ix[off+k]===bank.fore&&wt[off+k]>.0001)b=k;
+     }
+     if(a<0||b<0)continue;
+     const sum=wt[off+a]+wt[off+b];
+     if(sum<.70)continue; // do not touch unrelated shoulders or hands
+     // Restrict correction to the actual neighborhood of the elbow in bind space.
+     v.fromBufferAttribute(position,i);skinV.copy(v).applyMatrix4(mesh.bindMatrix);
+     // Skin bind space for this asset is in metres; local bone axes may use centimetres.
+     if(skinV.distanceTo(bank.pivot)>.15)continue;
+     bank.vertices.push({off,a,b,sum,ratio:wt[off+b]/sum});
+    }
+   }
+   const active=banks.filter(b=>b.vertices.length);
+   if(!active.length)return;
+   const bones=source.bones.slice(),inverses=source.boneInverses.slice();
+   for(const bank of active){
+    bank.ids=[bank.upper];bank.helpers=[];
+    for(let j=1;j<ELBOW_STEPS;j++){
+     const helper=new THREE.Bone();helper.name=bank.side+'ElbowVolume'+j;helper.matrixAutoUpdate=false;
+     bank.ids.push(bones.length);bank.helpers.push(helper);bones.push(helper);inverses.push(new THREE.Matrix4());
+    }
+    bank.ids.push(bank.fore);
+    for(const {off,a,b,sum,ratio} of bank.vertices){
+     const x=THREE.MathUtils.clamp(ratio*ELBOW_STEPS,0,ELBOW_STEPS),lo=Math.min(ELBOW_STEPS-1,Math.floor(x)),f=x-lo;
+     ix[off+a]=bank.ids[lo];ix[off+b]=bank.ids[lo+1];
+     wt[off+a]=sum*(1-f);wt[off+b]=sum*f;
+    }
+   }
+   // Only the body has arm weights; its original skeleton remains intact
+   // for the gameplay joints, and the shoes retain their original skeleton.
+   mesh.geometry.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(ix,4));
+   mesh.geometry.setAttribute('skinWeight',new THREE.Float32BufferAttribute(wt,4));
+   mesh.skeleton=new THREE.Skeleton(bones,inverses);
+   elbowPatches.push({mesh,source,banks:active});
+  });
+  updateElbowHelpers();
+ }
+ function updateElbowHelpers(){
+  for(const patch of elbowPatches){
+   for(const bank of patch.banks){
+    const src=patch.source;
+    const a=new THREE.Matrix4().multiplyMatrices(src.bones[bank.upper].matrixWorld,src.boneInverses[bank.upper]);
+    const b=new THREE.Matrix4().multiplyMatrices(src.bones[bank.fore].matrixWorld,src.boneInverses[bank.fore]);
+    const pa=new THREE.Vector3(),pb=new THREE.Vector3(),qa=new THREE.Quaternion(),qb=new THREE.Quaternion(),sa=new THREE.Vector3(),sb=new THREE.Vector3();
+    a.decompose(pa,qa,sa);b.decompose(pb,qb,sb);
+    const pivotA=bank.pivot.clone().applyMatrix4(a),pivotB=bank.pivot.clone().applyMatrix4(b);
+    for(let i=0;i<bank.helpers.length;i++){
+     const t=(i+1)/ELBOW_STEPS,rotation=qa.clone().slerp(qb,t),scale=sa.clone().lerp(sb,t);
+     // Both transforms meet at the joint. Keep that pivot fixed, rotating
+     // the whole cross section instead of averaging two distant surfaces.
+     const p=pivotA.clone().lerp(pivotB,t).sub(bank.pivot.clone().multiply(scale).applyQuaternion(rotation));
+     bank.helpers[i].matrixWorld.compose(p,rotation,scale);
+    }
+   }
+  }
+ }
+ // The new model has one bone for each hand. Derive the palm axes from the
+ // actual skinned vertices of the right hand, so a change of the mesh cannot
+ // turn an arbitrary rig/bone axis into an unnatural wrist angle.
+ let handAxis=null,palmAxis=null,gripCenter=null,leftGrip=null;
+ const idleGrip=new Map();
+
+ function readHandAxes(hand){
+  if(!hand)return null;
+  let handAxis=null,palmAxis=null,gripCenter=null;
+  const wrist=pos(hand),samples=[];let maxDistance=0;
+  model.traverse(o=>{
+   if(!o.isSkinnedMesh)return;
+   const jointIndex=o.skeleton.bones.indexOf(hand);
+   const inds=o.geometry.getAttribute('skinIndex'),weights=o.geometry.getAttribute('skinWeight');
+   if(jointIndex<0||!inds||!weights)return;
+   o.skeleton.update();
+   const v=new THREE.Vector3();
+   for(let i=0;i<inds.count;i++){
+    let weight=0;
+    if(inds.getX(i)===jointIndex)weight+=weights.getX(i);if(inds.getY(i)===jointIndex)weight+=weights.getY(i);if(inds.getZ(i)===jointIndex)weight+=weights.getZ(i);if(inds.getW(i)===jointIndex)weight+=weights.getW(i);
+    if(weight<=.5)continue;
+    o.getVertexPosition(i,v).applyMatrix4(o.matrixWorld);
+    const dist=v.distanceTo(wrist);
+    if(!Number.isFinite(dist)||dist<.005||dist>.35)continue;
+    maxDistance=Math.max(maxDistance,dist);
+    samples.push({v:hand.worldToLocal(v.clone()),dist,weight});
+   }
+  });
+  const center=new THREE.Vector3();let total=0;
+  for(const s of samples)if(s.dist>maxDistance*.56){center.addScaledVector(s.v,s.weight);total+=s.weight;}
+  if(total<1||center.lengthSq()<1e-8)return;
+  handAxis=center.divideScalar(total).normalize();
+  // Estimate the width direction in the plane normal to the hand, then
+  // obtain the palm's plane. Its orientation is chosen once in the rest pose.
+  const u=new THREE.Vector3(1,0,0).addScaledVector(handAxis,-handAxis.x);
+  if(u.lengthSq()<1e-4)u.set(0,1,0).addScaledVector(handAxis,-handAxis.y);u.normalize();
+  const v=handAxis.clone().cross(u).normalize();
+  let su=0,sv=0,suu=0,svv=0,suv=0,count=0;
+  for(const s of samples){const x=s.v.dot(u),y=s.v.dot(v),w=s.weight;su+=x*w;sv+=y*w;suu+=x*x*w;svv+=y*y*w;suv+=x*y*w;count+=w;}
+  if(count>0){
+   const angle=.5*Math.atan2(2*(suv-su*sv/count),suu-su*su/count-svv+sv*sv/count);
+   const width=u.multiplyScalar(Math.cos(angle)).addScaledVector(v,Math.sin(angle)).normalize();
+   palmAxis=handAxis.clone().cross(width).normalize();
+   // Curl of the fingertips identifies the palmar side (the other side is
+   // the back of the hand). Confirmed against renders of the actual mesh.
+   const unit=hand.getWorldScale(new THREE.Vector3()).x;
+   const length=maxDistance/unit;let mid=0,tip=0,mw=0,tw=0;
+   for(const s of samples){
+    const l=s.v.dot(handAxis)/length,h=s.v.dot(palmAxis);
+    if(l>.35&&l<.65){mid+=h*s.weight;mw+=s.weight;}
+    if(l>.88){tip+=h*s.weight;tw+=s.weight;}
+   }
+   if(tw&&mw&&tip/tw<mid/mw)palmAxis.negate();
+   // Place the ball against the palm and within the existing curled fingers.
+   // The mesh has no individual finger joints, so grip remains a fixed pose.
+   gripCenter=handAxis.clone().multiplyScalar(.114/unit).addScaledVector(palmAxis,.092/unit);
+   return {handAxis,palmAxis,gripCenter,unit};
+  }
+  return null;
+ }
+ function findRightHandAxes(){
+  const r=readHandAxes(joints.RightHand);if(r){({handAxis,palmAxis,gripCenter}=r);}
+  leftGrip=readHandAxes(joints.LeftHand);
+ }
+ function rotateWorldBone(b,axis,angle){
+   const world=b.getWorldQuaternion(new THREE.Quaternion()),parent=b.parent.getWorldQuaternion(new THREE.Quaternion());
+   b.quaternion.copy(parent.invert().multiply(new THREE.Quaternion().setFromAxisAngle(axis,angle)).multiply(world)).normalize();
+   model.updateMatrixWorld(true);
+ }
+ // Analytic two-bone reach for the relaxed, two-handed ball hold.
+ function aimHandGrip(side,axes,target,axis,normal,right,forward){
+  const upper=joints[side+'Arm'],fore=joints[side+'ForeArm'],hand=joints[side+'Hand'];
+  if(!upper||!fore||!hand||!axes)return;
+  axis=axis.clone().normalize();normal=normal.clone().addScaledVector(axis,-normal.dot(axis)).normalize();
+  const shoulder=pos(upper),l1=pos(fore).distanceTo(shoulder),l2=pos(hand).distanceTo(pos(fore));
+  // Match the ball center of the true geometry, not just the joint origin.
+  const wrist=target.clone().addScaledVector(axis,-.114).addScaledVector(normal,-.092);
+  const dir=wrist.clone().sub(shoulder),dist=THREE.MathUtils.clamp(dir.length(),Math.abs(l1-l2)+.001,l1+l2-.001);
+  dir.normalize();const along=(l1*l1-l2*l2+dist*dist)/(2*dist),height=Math.sqrt(Math.max(0,l1*l1-along*along));
+  const sign=side==='Right'?1:-1;
+  const pole=right.clone().multiplyScalar(sign*.25).addScaledVector(up,-1).addScaledVector(forward,.20);
+  pole.addScaledVector(dir,-pole.dot(dir)).normalize();
+  const elbow=shoulder.clone().addScaledVector(dir,along).addScaledVector(pole,height);
+  aimBone(upper,fore,elbow.clone().sub(shoulder));aimBone(fore,hand,wrist.clone().sub(elbow));
+  const foreDir=pos(hand).sub(pos(fore)).normalize();
+  function align(){
+    const q=hand.getWorldQuaternion(new THREE.Quaternion()),observed=axes.handAxis.clone().applyQuaternion(q).normalize();
+    const parent=hand.parent.getWorldQuaternion(new THREE.Quaternion());
+    hand.quaternion.copy(parent.invert().multiply(new THREE.Quaternion().setFromUnitVectors(observed,axis)).multiply(q)).normalize();
+    model.updateMatrixWorld(true);
+  }
+  function correction(){
+   const a=axes.palmAxis.clone().applyQuaternion(hand.getWorldQuaternion(new THREE.Quaternion()));
+   a.addScaledVector(axis,-a.dot(axis)).normalize();return Math.atan2(axis.dot(a.clone().cross(normal)),a.dot(normal));
+  }
+  align();rotateWorldBone(fore,foreDir,correction());align();rotateWorldBone(hand,axis,correction());
+ }
+ function prepareIdleGrip(){
+  if(!gripCenter||!leftGrip)return;
+  rest.forEach((q,b)=>b.quaternion.copy(q));model.updateMatrixWorld(true);
+  const right=pos(joints.RightArm).sub(pos(joints.LeftArm));right.y=0;right.normalize();const forward=up.clone().cross(right).normalize();
+  const center=pos(joints.RightArm).add(pos(joints.LeftArm)).multiplyScalar(.5).addScaledVector(up,-.195).addScaledVector(forward,.37);
+  // Fingers angle forward/up; palms face each other around the sphere.
+  for(const [side,sign,axes] of [['Right',1,{handAxis,palmAxis,gripCenter}],['Left',-1,leftGrip]]){
+   const axis=forward.clone().addScaledVector(right,-sign*.54).addScaledVector(up,.10).normalize();
+   const normal=right.clone().multiplyScalar(-sign).addScaledVector(up,.10).addScaledVector(forward,-.74).normalize();
+   aimHandGrip(side,axes,center,axis,normal,right,forward);
+  }
+  for(const side of ['Right','Left'])for(const name of ['Arm','ForeArm','Hand']){const bone=joints[side+name];idleGrip.set(bone,bone.quaternion.clone());}
+  rest.forEach((q,b)=>b.quaternion.copy(q));model.updateMatrixWorld(true);
+ }
+ function straightenRightWrist(t,right,forward){
+  const fore=joints.RightForeArm,hand=joints.RightHand;if(!handAxis||!fore||!hand)return;
+  const foreDir=pos(hand).sub(pos(fore)).normalize();
+  // Wrist is raised a little before release, then flexes after the ball leaves.
+  const extension=Math.exp(-Math.pow((t-.80)/.14,2));
+  const snap=Math.exp(-Math.pow((t-.93)/.12,2));
+  const wanted=foreDir.clone().addScaledVector(up,.43*extension-.20*snap).normalize();
+  function align(){
+   const q=hand.getWorldQuaternion(new THREE.Quaternion()),axis=handAxis.clone().applyQuaternion(q).normalize();
+   const parent=hand.parent.getWorldQuaternion(new THREE.Quaternion());
+   hand.quaternion.copy(parent.invert().multiply(new THREE.Quaternion().setFromUnitVectors(axis,wanted)).multiply(q)).normalize();
+   model.updateMatrixWorld(true);
+  }
+  align();
+  if(palmAxis){
+   // Sagittal-plane normal: forward when the fingers point up, downward as
+   // they reach forward. A small inward rotation supports the ball at rest.
+   const normal=wanted.clone().cross(right).normalize();
+   const restRoll=.58*(1-THREE.MathUtils.smoothstep(t,.12,.43)+THREE.MathUtils.smoothstep(t,1.30,1.82));
+   normal.applyAxisAngle(wanted,-restRoll);
+   function rollCorrection(){
+    const a=palmAxis.clone().applyQuaternion(hand.getWorldQuaternion(new THREE.Quaternion()));
+    a.addScaledVector(wanted,-a.dot(wanted));const b=normal.clone().addScaledVector(wanted,-normal.dot(wanted));
+    if(a.lengthSq()<1e-8||b.lengthSq()<1e-8)return 0;
+    a.normalize();b.normalize();
+    return Math.atan2(wanted.dot(a.clone().cross(b)),a.dot(b));
+   }
+   // Set the forearm's axial orientation rather than twisting the hand bone
+   // through a half turn. Full correction is continuous across ±π.
+   const angle=rollCorrection();
+   rotateWorldBone(fore,foreDir,angle);align();
+   rotateWorldBone(hand,wanted,rollCorrection());
+  }
+ }
+ const poseKeys=[
+  [0,[.50,-.82,.22],[.18,.43,.88],[-.32,-.93,.12],[-.18,-.82,.54]],
+  [.24,[.63,-.43,.30],[.26,.78,.56],[-.38,-.55,.65],[-.10,.28,.96]],
+  [.46,[.74,.22,-.48],[.05,.78,-.60],[-.42,-.19,.85],[-.14,.36,.91]],
+  [.66,[.79,.32,-.48],[-.08,.72,-.70],[-.24,-.54,.80],[.16,.33,.92]],
+  [.74,[.64,.70,-.31],[.05,.82,-.57],[-.24,-.78,.44],[.18,.34,.92]],
+  [.80,[.52,.82,.15],[.04,.93,-.35],[-.22,-.90,.20],[.18,.32,.94]],
+  [.86,[.32,.86,.40],[.04,.91,.41],[-.21,-.94,.11],[.11,-.18,.95]],
+  [.94,[.12,.53,.84],[-.08,.40,.91],[-.22,-.96,.11],[.09,-.30,.95]],
+  [1.01,[.09,.28,.96],[-.13,.04,.99],[-.22,-.96,.11],[.08,-.42,.90]],
+  [1.13,[-.28,-.35,.90],[-.36,-.43,.83],[-.24,-.94,.08],[-.12,-.60,.79]],
+  [1.36,[-.10,-.83,.47],[-.15,-.66,.73],[-.26,-.95,.10],[-.15,-.91,.37]],
+  [1.82,[.50,-.82,.22],[.18,.43,.88],[-.32,-.93,.12],[-.18,-.82,.54]]
+ ];
+ function poseAt(t,moveBall=true){
+  if(!joints.RightArm||!joints.LeftArm)return;
+  rest.forEach((q,b)=>b.quaternion.copy(q));model.updateMatrixWorld(true);
+  const torso=joints.Spine01||joints.Spine;
+  if(torso&&t>0){
+    const twist=-.20*Math.sin(Math.PI*Math.min(1,t/.78))+.15*Math.sin(Math.PI*THREE.MathUtils.clamp((t-.72)/.66,0,1));
+    const world=torso.getWorldQuaternion(new THREE.Quaternion()),parent=torso.parent.getWorldQuaternion(new THREE.Quaternion());
+    torso.quaternion.copy(parent.invert().multiply(new THREE.Quaternion().setFromAxisAngle(up,twist)).multiply(world));model.updateMatrixWorld(true);
+  }
+  const right=pos(joints.RightArm).sub(pos(joints.LeftArm));right.y=0;right.normalize();const forward=up.clone().cross(right).normalize();
+  const toWorld=v=>right.clone().multiplyScalar(v.x).addScaledVector(up,v.y).addScaledVector(forward,v.z).normalize();
+  let i=0;while(i<poseKeys.length-2&&t>poseKeys[i+1][0])i++;
+  const a=poseKeys[i],b=poseKeys[i+1],u=THREE.MathUtils.clamp((t-a[0])/(b[0]-a[0]),0,1);
+  function d(k){
+   const prev=poseKeys[Math.max(0,i-1)],next=poseKeys[Math.min(poseKeys.length-1,i+2)];
+   const av=new THREE.Vector3(...a[k]),bv=new THREE.Vector3(...b[k]),span=b[0]-a[0];
+   const m0=i===0?new THREE.Vector3():bv.clone().sub(new THREE.Vector3(...prev[k])).multiplyScalar(span/(b[0]-prev[0]));
+   const m1=i===poseKeys.length-2?new THREE.Vector3():new THREE.Vector3(...next[k]).sub(av).multiplyScalar(span/(next[0]-a[0]));
+   const u2=u*u,u3=u2*u;
+   return toWorld(av.multiplyScalar(2*u3-3*u2+1).addScaledVector(m0,u3-2*u2+u).addScaledVector(bv,-2*u3+3*u2).addScaledVector(m1,u3-u2));
+  }
+  for(const [side,k] of [['Right',1],['Left',3]]){
+   const a=joints[side+'Arm'],b=joints[side+'ForeArm'],c=joints[side+'Hand'];
+   if(a&&b&&c){aimBone(a,b,d(k));aimBone(b,c,d(k+1));if(side==='Right')straightenRightWrist(t,right,forward);}
+  }
+  if(idleGrip.size){
+   const mix=1-THREE.MathUtils.smoothstep(t,.025,.32)+THREE.MathUtils.smoothstep(t,1.42,1.82);
+   if(mix>0){idleGrip.forEach((q,b)=>b.quaternion.slerp(q,mix).normalize());model.updateMatrixWorld(true);}
+  }
+  if(moveBall)updateElbowHelpers();
+ }
+
+ findRightHandAxes();prepareIdleGrip();
+ if(!gripCenter||!leftGrip||!idleGrip.size)throw new Error('Úchop nového hráče chybí.');
+ const names=['RightArm','RightForeArm','RightHand','LeftArm','LeftForeArm','LeftHand',joints.Spine01?'Spine01':'Spine'];
+ const times=[...new Set([...Array.from({length:219},(_,i)=>i/120).filter(t=>t<1.82),...poseKeys.map(k=>k[0]),.83,1.82])].sort((a,b)=>a-b);
+ const vals=names.map(()=>[]);
+ for(const t of times){poseAt(t,false);names.forEach((n,i)=>{
+   const q=joints[n].quaternion.clone().normalize(),v=vals[i],k=v.length;
+   if(k&&q.x*v[k-4]+q.y*v[k-3]+q.z*v[k-2]+q.w*v[k-1]<0)q.set(-q.x,-q.y,-q.z,-q.w);
+   v.push(q.x,q.y,q.z,q.w);
+ });}
+ const tracks=names.map((n,i)=>new THREE.QuaternionKeyframeTrack(n+'.quaternion',times,vals[i]));
+ rest.forEach((q,b)=>b.quaternion.copy(q));model.updateMatrixWorld(true);
+ installElbowHelpers();
+ model.userData.cementAthlete=true;
+ return {tracks,ballHand:joints.RightHand,ballAnchor:gripCenter.clone(),updateElbows:updateElbowHelpers};
+}
+export async function loadCementKit(){
+ const loader=new THREE.TextureLoader();
+ const textures=await Promise.all(['./kit-blue.webp','./kit-red.webp'].map(url=>loader.loadAsync(url)));
+ for(const tex of textures){tex.flipY=false;tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;tex.needsUpdate=true;}
+ return textures;
+}
+export function attachCementKit(rig,textures,getJersey,refresh){
+ rig.updateMatrixWorld(true);
+ let mesh=null;
+ rig.traverse(o=>{if(o.isSkinnedMesh&&(!mesh||o.geometry.attributes.position.count>mesh.geometry.attributes.position.count))mesh=o;});
+ if(!mesh||Array.isArray(mesh.material))throw new Error('Nenalezen dres nového hráče.');
+ const size=1024,make=()=>{const canvas=document.createElement('canvas');canvas.width=canvas.height=size;
+ const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=4;
+ return {canvas,texture,ctx:canvas.getContext('2d')};};
+ const front=make(),back=make();
+ const rootInv=rig.matrixWorld.clone().invert(),localMatrix=new THREE.Matrix4().multiplyMatrices(rootInv,mesh.matrixWorld);
+ const normalMatrix=new THREE.Matrix3().getNormalMatrix(localMatrix);
+ const count=mesh.geometry.attributes.position.count,coords=new Float32Array(count*3),facing=new Float32Array(count),v=new THREE.Vector3(),n=new THREE.Vector3();
+ for(let i=0;i<count;i++){
+  mesh.getVertexPosition(i,v).applyMatrix4(mesh.matrixWorld).applyMatrix4(rootInv);
+  coords.set([v.x,v.y,v.z],i*3);
+  n.fromBufferAttribute(mesh.geometry.attributes.normal,i).applyNormalMatrix(normalMatrix);facing[i]=n.z;
+ }
+ mesh.geometry.setAttribute('cementKitPos',new THREE.BufferAttribute(coords,3));
+ mesh.geometry.setAttribute('cementKitFacing',new THREE.BufferAttribute(facing,1));
+ const mat=mesh.material.clone();mesh.material=mat;
+ mat.onBeforeCompile=shader=>{
+  shader.uniforms.cementFront={value:front.texture};shader.uniforms.cementBack={value:back.texture};
+  shader.vertexShader='attribute vec3 cementKitPos; attribute float cementKitFacing; varying vec3 vCementKitPos; varying float vCementKitFacing;\n'+shader.vertexShader;
+  shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvCementKitPos=cementKitPos;vCementKitFacing=cementKitFacing;');
+  shader.fragmentShader='uniform sampler2D cementFront; uniform sampler2D cementBack; varying vec3 vCementKitPos; varying float vCementKitFacing;\n'+shader.fragmentShader;
+  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+  vec2 cuv=vec2((vCementKitPos.x+.37)/.74,(vCementKitPos.y-.87)/.66);
+  vec4 cfront=texture2D(cementFront,clamp(cuv,vec2(0.),vec2(1.)));
+  vec4 cback=texture2D(cementBack,clamp(vec2(1.-cuv.x,cuv.y),vec2(0.),vec2(1.)));
+  vec4 cp=mix(cback,cfront,smoothstep(-.4,.4,vCementKitFacing));
+  float cmask=(1.-smoothstep(.185,.21,abs(vCementKitPos.x)))*step(.97,vCementKitPos.y)*step(vCementKitPos.y,1.47);
+  diffuseColor.rgb=mix(diffuseColor.rgb,cp.rgb,cp.a*cmask);
+  `);
+ };
+ mat.customProgramCacheKey=()=> 'cement-jersey-v1';
+ function label(ctx,value,x,y,height,width){
+   if(!value)return;let font=Math.round(size*height/.66);
+   ctx.font='900 '+font+'px Arial, sans-serif';
+   const max=size*width/.74;
+   while(ctx.measureText(value).width>max&&font>9){font--;ctx.font='900 '+font+'px Arial, sans-serif';}
+   const cx=size*(x+.37)/.74,cy=size*(1.53-y)/.66;
+   ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';ctx.lineWidth=Math.max(2,font*.065);
+   ctx.strokeStyle='#102e50';ctx.fillStyle='#ffffff';ctx.strokeText(value,cx,cy);ctx.fillText(value,cx,cy);
+ }
+ function repaint(){
+  for(const p of [front,back])p.ctx.clearRect(0,0,size,size);
+  const jersey=getJersey(),number=String(jersey.number);
+  label(front.ctx,number,.093,1.388,.078,.09);
+  label(back.ctx,number,0,1.245,.19,.19);
+  label(back.ctx,jersey.name,0,1.085,.062,.28);
+  front.texture.needsUpdate=back.texture.needsUpdate=true;
+  mat.map=textures[jersey.kit==='alternate'?1:0];mat.needsUpdate=true;
+ }
+ repaint();refresh.push(repaint);
+}
