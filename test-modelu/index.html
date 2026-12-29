@@ -3104,6 +3104,9 @@ function makeShooterStance(rig,joints){
  const f0=up.clone().cross(r0).normalize();
  const support={},legRest=new Map();
  const idleTorso=new Map(['Spine1','Spine2','Neck','Head'].filter(n=>joints[n]).map(n=>[joints[n],joints[n].quaternion.clone()]));
+ // Head reference is captured once relative to the whole player, not the
+ // previous frame. It follows turns/orbit modes without accumulating yaw.
+ const neutralHead=joints.Head?baseInv.clone().multiply(joints.Head.getWorldQuaternion(new THREE.Quaternion())):null;
  for(const side of sides){
    const foot=joints[side+'Foot'],sign=side==='Right'?1:-1;
    const point=pos(foot).sub(base).addScaledVector(r0,sign*.028).addScaledVector(f0,side==='Left'?.15:-.23);
@@ -3182,13 +3185,17 @@ function makeShooterStance(rig,joints){
      setWorld(end,heelTurn.multiply(q.clone().multiply(support[side].rotation)));
    }
    // Hlava zůstává zaměřená na bránu i při rotaci hrudníku.
-   if(time!=null&&target&&joints.Head){
-     const gaze=target.clone().sub(pos(joints.Head));
-     const focus=smooth(t,.15,.55)*(1-smooth(t,1.16,1.68));
-     const yaw=THREE.MathUtils.clamp(-Math.atan2(gaze.dot(right),gaze.dot(front)),-.24,.24)*focus;
-     const tilt=THREE.MathUtils.clamp(Math.atan2(gaze.y,Math.hypot(gaze.x,gaze.z)),-.19,.13)*focus;
+   if(neutralHead){
+     // Use actual anatomical right/forward but keep the neck in its natural
+     // bind orientation. Eyes stay on the goal with a small, bounded glance.
+     const neckRest=idleTorso.get(joints.Neck);
+     if(rig.userData.cementAthlete&&neckRest){joints.Neck.quaternion.copy(neckRest);rig.updateMatrixWorld(true);}
+     const gaze=target?target.clone().sub(pos(joints.Head)):front.clone();
+     const focus=time==null?0:smooth(t,.15,.55)*(1-smooth(t,1.16,1.68));
+     const yaw=THREE.MathUtils.clamp(-Math.atan2(gaze.dot(right),Math.max(.4,gaze.dot(front))),-.18,.18)*focus;
+     const tilt=THREE.MathUtils.clamp(Math.atan2(gaze.y,Math.hypot(gaze.x,gaze.z)),-.12,.10)*focus;
      const correction=new THREE.Quaternion().setFromAxisAngle(up,yaw).multiply(new THREE.Quaternion().setFromAxisAngle(right,tilt));
-     setWorld(joints.Head,correction.multiply(joints.Head.getWorldQuaternion(new THREE.Quaternion())));
+     setWorld(joints.Head,correction.multiply(q.clone().multiply(neutralHead)));
    }
    // Mírné směrování vypouštějící paže k zamířenému rohu, nikoliv
    // náhlé přetočení zápěstí nebo přesun míče po vypuštění.
@@ -3259,6 +3266,7 @@ function createGoalkeeper(source,sourceCenter){
    const right=pos(joints.RightArm).sub(pos(joints.LeftArm));right.y=0;right.normalize();
    const direction=(x,y,z)=>right.clone().multiplyScalar(x).addScaledVector(up,y).addScaledVector(front,z).normalize();
    const rest=Object.values(joints).map(b=>[b,b.quaternion.clone()]);
+   const neutralKeeperHead=joints.Head?.getWorldQuaternion(new THREE.Quaternion());
    const groundKeeper=makeGrounding(rig,joints);groundKeeper();
     const base=rig.position.clone();
    // Zákrok vzniká v původním souřadném systému brankáře. Ve volné
@@ -3483,7 +3491,7 @@ function createGoalkeeper(source,sourceCenter){
        const pitch=THREE.MathUtils.clamp(-Math.atan2(delta.y,Math.hypot(delta.x,delta.z)),-.22,.25);
        const lookAmount=catching?0:.65;
        const aimHead=new THREE.Quaternion().setFromAxisAngle(up,yaw*lookAmount).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),pitch*lookAmount));
-       setWorld(joints.Head,aimHead.multiply(joints.Head.getWorldQuaternion(new THREE.Quaternion())));
+       setWorld(joints.Head,aimHead.multiply(neutralKeeperHead));
      }
      // Po chycení míče ruce neklesnou skokem při zahájení dalšího pokusu.
      if(catching){

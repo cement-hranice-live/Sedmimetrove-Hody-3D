@@ -315,47 +315,74 @@ export function attachCementKit(rig,textures,getJersey,refresh){
  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=4;
  return {canvas,texture,ctx:canvas.getContext('2d')};};
  const front=make(),back=make();
- const rootInv=rig.matrixWorld.clone().invert(),localMatrix=new THREE.Matrix4().multiplyMatrices(rootInv,mesh.matrixWorld);
- const normalMatrix=new THREE.Matrix3().getNormalMatrix(localMatrix);
- const count=mesh.geometry.attributes.position.count,coords=new Float32Array(count*3),facing=new Float32Array(count),v=new THREE.Vector3(),n=new THREE.Vector3();
+ const rootInv=rig.matrixWorld.clone().invert();
+ const count=mesh.geometry.attributes.position.count,coords=new Float32Array(count*3),v=new THREE.Vector3();
+ const bodyGeometry=mesh.geometry.clone();mesh.geometry=bodyGeometry;
+ const positions=bodyGeometry.getAttribute('position'),delta=new THREE.Vector3();
+ const feet=['Right','Left'].map(side=>({
+   ankle:rig.getObjectByName(side+'Foot').getWorldPosition(new THREE.Vector3()).applyMatrix4(rootInv),
+   toe:rig.getObjectByName(side+'ToeBase').getWorldPosition(new THREE.Vector3()).applyMatrix4(rootInv)
+ }));
  for(let i=0;i<count;i++){
   mesh.getVertexPosition(i,v).applyMatrix4(mesh.matrixWorld).applyMatrix4(rootInv);
   coords.set([v.x,v.y,v.z],i*3);
-  n.fromBufferAttribute(mesh.geometry.attributes.normal,i).applyNormalMatrix(normalMatrix);facing[i]=n.z;
+  // Keep the sock and bare-foot mesh within the existing indoor shoe, even
+  // when the rear heel lifts. Do not change the outside shoe dimensions.
+  if(v.y<.145&&Math.abs(v.x)>.04){
+   const f=v.x<0?feet[0]:feet[1];
+   const center=f.ankle.clone().lerp(f.toe,.42);
+   const compact=.48*(1-THREE.MathUtils.smoothstep(v.y,.060,.145));
+   // GLB vertices and bind-space points share metre coordinates. Skinning
+   // already cancels the 0.01 node scale; applying its inverse here would
+   // multiply the displacement by 100.
+   delta.set((center.x-v.x)*compact,0,(center.z-v.z)*compact);
+   positions.setXYZ(i,positions.getX(i)+delta.x,positions.getY(i)+delta.y,positions.getZ(i)+delta.z);
+  }
  }
+ positions.needsUpdate=true;
+ bodyGeometry.computeBoundingBox();bodyGeometry.computeBoundingSphere();
  mesh.geometry.setAttribute('cementKitPos',new THREE.BufferAttribute(coords,3));
- mesh.geometry.setAttribute('cementKitFacing',new THREE.BufferAttribute(facing,1));
  const mat=mesh.material.clone();mesh.material=mat;
  mat.onBeforeCompile=shader=>{
   shader.uniforms.cementFront={value:front.texture};shader.uniforms.cementBack={value:back.texture};
-  shader.vertexShader='attribute vec3 cementKitPos; attribute float cementKitFacing; varying vec3 vCementKitPos; varying float vCementKitFacing;\n'+shader.vertexShader;
-  shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvCementKitPos=cementKitPos;vCementKitFacing=cementKitFacing;');
-  shader.fragmentShader='uniform sampler2D cementFront; uniform sampler2D cementBack; varying vec3 vCementKitPos; varying float vCementKitFacing;\n'+shader.fragmentShader;
+  shader.vertexShader='attribute vec3 cementKitPos; varying vec3 vCementKitPos;\n'+shader.vertexShader;
+  shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvCementKitPos=cementKitPos;');
+  shader.fragmentShader='uniform sampler2D cementFront; uniform sampler2D cementBack; varying vec3 vCementKitPos;\n'+shader.fragmentShader;
   shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
   vec2 cuv=vec2((vCementKitPos.x+.37)/.74,(vCementKitPos.y-.87)/.66);
   vec4 cfront=texture2D(cementFront,clamp(cuv,vec2(0.),vec2(1.)));
   vec4 cback=texture2D(cementBack,clamp(vec2(1.-cuv.x,cuv.y),vec2(0.),vec2(1.)));
-  vec4 cp=mix(cback,cfront,smoothstep(-.4,.4,vCementKitFacing));
-  float cmask=(1.-smoothstep(.185,.21,abs(vCementKitPos.x)))*step(.97,vCementKitPos.y)*step(vCementKitPos.y,1.47);
-  diffuseColor.rgb=mix(diffuseColor.rgb,cp.rgb,cp.a*cmask);
+  // The scanned surface has inconsistent rest normals on the back. Use its
+  // actual front/back depth, so lettering never breaks into fragments.
+  float rear=1.-smoothstep(-.095,-.055,vCementKitPos.z);
+  float fore=smoothstep(-.015,.025,vCementKitPos.z);
+  float cmask=(1.-smoothstep(.18,.205,abs(vCementKitPos.x)))*step(.97,vCementKitPos.y)*step(vCementKitPos.y,1.47);
+  diffuseColor.rgb=mix(diffuseColor.rgb,cback.rgb,cback.a*cmask*rear);
+  diffuseColor.rgb=mix(diffuseColor.rgb,cfront.rgb,cfront.a*cmask*fore);
+  // Extend the fabric sock below the shoe opening; there is no skin-coloured heel.
+  float sockLower=1.-smoothstep(.133,.158,vCementKitPos.y);
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.77,.81,.85),sockLower);
   `);
  };
- mat.customProgramCacheKey=()=> 'cement-jersey-v1';
+ mat.customProgramCacheKey=()=> 'cement-jersey-v2';
  function label(ctx,value,x,y,height,width){
    if(!value)return;let font=Math.round(size*height/.66);
    ctx.font='900 '+font+'px Arial, sans-serif';
    const max=size*width/.74;
    while(ctx.measureText(value).width>max&&font>9){font--;ctx.font='900 '+font+'px Arial, sans-serif';}
    const cx=size*(x+.37)/.74,cy=size*(1.53-y)/.66;
-   ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';ctx.lineWidth=Math.max(2,font*.065);
-   ctx.strokeStyle='#102e50';ctx.fillStyle='#ffffff';ctx.strokeText(value,cx,cy);ctx.fillText(value,cx,cy);
+   ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
+   // Dark lettering with a strong light contour is legible on both colour
+   // panels, including the white half, at the mobile camera distance.
+   ctx.lineWidth=Math.max(6,font*.105);ctx.strokeStyle='#ffffff';ctx.strokeText(value,cx,cy);
+   ctx.fillStyle='#101b2c';ctx.fillText(value,cx,cy);
  }
  function repaint(){
   for(const p of [front,back])p.ctx.clearRect(0,0,size,size);
   const jersey=getJersey(),number=String(jersey.number);
-  label(front.ctx,number,.093,1.388,.078,.09);
-  label(back.ctx,number,0,1.245,.19,.19);
-  label(back.ctx,jersey.name,0,1.085,.062,.28);
+  label(front.ctx,number,.093,1.385,.088,.12);
+  label(back.ctx,jersey.name,0,1.399,.082,.31);
+  label(back.ctx,number,0,1.226,.275,.25);
   front.texture.needsUpdate=back.texture.needsUpdate=true;
   mat.map=textures[jersey.kit==='alternate'?1:0];mat.needsUpdate=true;
  }
