@@ -2837,9 +2837,17 @@ function shooterYawDelta(forwardX,forwardZ,x,z){
      }
    }
    scene.add(anchor);anchor.visible=false;
-   const d={anchor,rig,joints,rest,index,x:0,z:0,home:null,speed:0,phase:0,lastPose:-100,baseY:rig?.position.y??0,footY:0};
+   const d={anchor,rig,joints,rest,index,x:0,z:0,home:null,speed:0,phase:0,lastPose:-100,baseY:rig?.position.y??0,footY:0,footRest:{},headRest:null,lead:-1,leadBlend:-1,reachBlend:0,moveX:0,moveZ:0};
    anchor.updateMatrixWorld(true);
-   if(rig)d.footY=Math.min(joints.RightFoot.getWorldPosition(new THREE.Vector3()).y,joints.LeftFoot.getWorldPosition(new THREE.Vector3()).y);
+   if(rig){
+     const inv=anchor.getWorldQuaternion(new THREE.Quaternion()).invert();
+     d.footY=Math.min(joints.RightFoot.getWorldPosition(new THREE.Vector3()).y,joints.LeftFoot.getWorldPosition(new THREE.Vector3()).y);
+     for(const side of ['Right','Left']){
+       const foot=joints[side+'Foot'];
+       d.footRest[side]=inv.clone().multiply(foot.getWorldQuaternion(new THREE.Quaternion()));
+     }
+     if(joints.Head)d.headRest=inv.clone().multiply(joints.Head.getWorldQuaternion(new THREE.Quaternion()));
+   }
    return d;
  }
  function hideBreakDefenders(){for(const d of defenderPool)d.anchor.visible=false;defenderActive=[];defenderPrimaryIndex=-1;}
@@ -2850,7 +2858,7 @@ function shooterYawDelta(forwardX,forwardZ,x,z){
    for(let i=0;i<positions.length;i++){
      if(!defenderPool[i])defenderPool[i]=makeBreakDefender(i);
      const d=defenderPool[i],home=positions[i];
-     Object.assign(d,{home:{...home},x:home.x,z:home.z,speed:0,phase:0,lastPose:-100});
+     Object.assign(d,{home:{...home},x:home.x,z:home.z,speed:0,phase:0,lastPose:-100,lead:-1,leadBlend:-1,reachBlend:0,moveX:0,moveZ:0});
      d.anchor.visible=true;defenderActive.push(d);poseBreakDefender(d,true);
    }
  }
@@ -2860,26 +2868,86 @@ function shooterYawDelta(forwardX,forwardZ,x,z){
    d.anchor.rotation.y=Math.atan2(breakPosition.x-d.x,breakPosition.y-d.z);
    d.anchor.updateMatrixWorld(true);
    if(!d.rig||(!force&&keeperTime-d.lastPose<1/24))return;
-   d.lastPose=keeperTime;const rig=d.rig,j=d.joints;
-   rig.position.y=d.baseY;d.rest.forEach((q,b)=>b.quaternion.copy(q));d.anchor.updateMatrixWorld(true);
+   const dt=force?1:Math.min(.12,Math.max(.025,keeperTime-d.lastPose));d.lastPose=keeperTime;
+   const rig=d.rig,j=d.joints,level=defenseLevels[breakSetup.level];
+   const gap=Math.hypot(d.x-breakPosition.x,d.z-breakPosition.y);
+   const close=1-THREE.MathUtils.smoothstep(gap,1.05,3.8);
+   const block=activeShot?THREE.MathUtils.smoothstep(activeShot.time,.15,.68)*(1-THREE.MathUtils.smoothstep(activeShot.time,releaseTime+.13,releaseTime+.46)):0;
+   rig.position.y=d.baseY-.095-.055*close;
+   d.rest.forEach((q,b)=>b.quaternion.copy(q));d.anchor.updateMatrixWorld(true);
    const up=new THREE.Vector3(0,1,0),right=pos('RightArm').sub(pos('LeftArm'));right.y=0;right.normalize();
-   const front=up.clone().cross(right).normalize(),dir=(x,y,z)=>right.clone().multiplyScalar(x).addScaledVector(up,y).addScaledVector(front,z).normalize();
-   function aim(n,c,wanted){
-     const b=j[n],child=j[c];if(!b||!child)return;
-     const old=pos(c).sub(pos(n)).normalize();if(old.lengthSq()<1e-8)return;
-     const q=b.getWorldQuaternion(new THREE.Quaternion()),p=b.parent.getWorldQuaternion(new THREE.Quaternion());
-     b.quaternion.copy(p.invert().multiply(new THREE.Quaternion().setFromUnitVectors(old,wanted)).multiply(q)).normalize();b.updateWorldMatrix(true,true);
+   const front=up.clone().cross(right).normalize(),q=d.anchor.getWorldQuaternion(new THREE.Quaternion());
+   const dir=(x,y,z)=>right.clone().multiplyScalar(x).addScaledVector(up,y).addScaledVector(front,z);
+   function setWorld(b,w){
+     if(!b)return;
+     b.quaternion.copy(b.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(w)).normalize();b.updateWorldMatrix(true,true);
    }
-   const level=defenseLevels[breakSetup.level],raise=(activeShot?Math.max(.72,THREE.MathUtils.clamp(1-Math.hypot(d.x-breakPosition.x,d.z-breakPosition.y)/6,.15,1)):THREE.MathUtils.clamp(1-Math.hypot(d.x-breakPosition.x,d.z-breakPosition.y)/6,.15,1))*level.reach;
+   function aim(n,c,wanted){
+     const b=j[n],child=j[c];if(!b||!child||wanted.lengthSq()<1e-8)return;
+     const old=pos(c).sub(pos(n)).normalize();if(old.lengthSq()<1e-8)return;
+     setWorld(b,new THREE.Quaternion().setFromUnitVectors(old,wanted.clone().normalize()).multiply(b.getWorldQuaternion(new THREE.Quaternion())));
+   }
+   // Dvoučlánková IK: skutečné cíle chodidel a dlaní, přirozeně pokrčené klouby.
+   function solve(top,mid,end,target,hint){
+     const p=pos(top),m=pos(mid),e=pos(end),a=p.distanceTo(m),b=m.distanceTo(e);
+     const axis=target.clone().sub(p),raw=axis.length();if(raw<1e-5||a<1e-5||b<1e-5)return;
+     axis.divideScalar(raw);
+     const r=THREE.MathUtils.clamp(raw,Math.abs(a-b)+.001,a+b-.005);
+     const bend=hint.clone().addScaledVector(axis,-hint.dot(axis));
+     if(bend.lengthSq()<1e-8)return;
+     bend.normalize();
+     const along=(a*a-b*b+r*r)/(2*r),height=Math.sqrt(Math.max(0,a*a-along*along));
+     aim(top,mid,axis.clone().multiplyScalar(along).addScaledVector(bend,height));
+     aim(mid,end,p.clone().addScaledVector(axis,r).sub(pos(mid)));
+   }
+   const chest=pos('RightArm').add(pos('LeftArm')).multiplyScalar(.5);
+   const ballNear=ball&&(!activeShot||activeShot.time<releaseTime+.05)&&gap<3.1&&ball.position.distanceTo(chest)<3;
+   // Pro praváka levá noha vpředu; při změně strany míče plynule změň předsunutou nohu.
+   if(ballNear&&gap<2.1){
+     const lateral=ball.position.clone().sub(chest).dot(right);
+     if(lateral>.23)d.lead=1;else if(lateral<-.23)d.lead=-1;
+   }else if(gap>3.1)d.lead=-1;
+   d.leadBlend=THREE.MathUtils.lerp(d.leadBlend,d.lead,1-Math.exp(-dt*5.5));
+   const reach=ballNear?close*level.reach:0;
+   d.reachBlend=THREE.MathUtils.lerp(d.reachBlend,reach,1-Math.exp(-dt*9));
+   const moving=Math.min(1,d.speed/1.5);
+   const lateralSpeed=THREE.MathUtils.clamp((d.moveX*right.x+d.moveZ*right.z)/1.8,-1,1);
+   const forwardSpeed=THREE.MathUtils.clamp((d.moveX*front.x+d.moveZ*front.z)/1.8,-1,1);
+   const center=new THREE.Vector3(d.x,d.footY,d.z);
+   // Nízký, široký postoj, krátké střídavé kroky bez křížení nohou.
    for(const side of ['Right','Left']){
-     const sign=side==='Right'?1:-1,wave=Math.sin(d.phase+sign*Math.PI*.5)*Math.min(1,d.speed/1.5);
-     aim(side+'UpLeg',side+'Leg',dir(sign*.18,-1,.30*wave));
-     aim(side+'Leg',side+'Foot',dir(sign*.05,-1,-.28*Math.max(0,-wave)));
-     aim(side+'Arm',side+'ForeArm',dir(sign*(.78-.24*raise),-.37+.99*raise,.25));
-     aim(side+'ForeArm',side+'Hand',dir(sign*.22,.44+.80*raise,.45));
+     const sign=side==='Right'?1:-1,wave=Math.sin(d.phase+sign*Math.PI*.5)*moving;
+     const lift=.065*Math.max(0,wave);
+     const target=center.clone().add(dir(sign*(.20+.045*close)+.075*lateralSpeed*wave,lift,sign*d.leadBlend*(.17+.075*close)+.11*forwardSpeed*wave));
+     solve(side+'UpLeg',side+'Leg',side+'Foot',target,dir(sign*.18,0,1));
+     if(d.footRest[side])setWorld(j[side+'Foot'],new THREE.Quaternion().setFromAxisAngle(up,sign*.08).multiply(q.clone().multiply(d.footRest[side])));
+   }
+   // Mírný předklon hrudníku, hlava zůstává vzpřímená a sleduje útočníka.
+   const spine=j.Spine1||j.Spine;
+   if(spine)setWorld(spine,new THREE.Quaternion().setFromAxisAngle(right,-(.075+.09*close)).multiply(spine.getWorldQuaternion(new THREE.Quaternion())));
+   if(j.Head&&d.headRest)setWorld(j.Head,q.clone().multiply(d.headRest));
+   for(const side of ['Right','Left']){
+     const sign=side==='Right'?1:-1,active=(1+sign*d.leadBlend)*.5;
+     const shoulder=pos(side+'Arm');
+     const wave=Math.sin(d.phase+sign*1.57)*moving;
+     // Jedna paže pracuje před tělem, druhá kryje prostor; žádná souměrná strnulá póza.
+     const target=shoulder.clone().add(dir(sign*(.28-.13*active),-.19+.045*wave,.22+.19*active));
+     if(ballNear){
+       const ballTarget=ball.position.clone();
+       ballTarget.y=THREE.MathUtils.clamp(ballTarget.y,.68,2.1);
+       target.lerp(ballTarget,active*d.reachBlend*.92);
+     }
+     const high=shoulder.clone().add(dir(sign*(.30-.10*active),.30+.13*active,.22+.12*active));
+     target.lerp(high,block*(.65+.35*active)*level.reach);
+     solve(side+'Arm',side+'ForeArm',side+'Hand',target,dir(sign*.85,-.65,.08));
+     const h=j[side+'Hand'],finger=h.children.find(c=>c.isBone&&/Middle1|MiddleFinger1/i.test(c.name));
+     if(finger){
+       const along=pos(side+'Hand').sub(pos(side+'ForeArm')).normalize(),fingerPos=finger.getWorldPosition(new THREE.Vector3()).sub(pos(side+'Hand')).normalize();
+       if(fingerPos.lengthSq()>.1)setWorld(h,new THREE.Quaternion().setFromUnitVectors(fingerPos,along).multiply(h.getWorldQuaternion(new THREE.Quaternion())));
+     }
    }
    const low=Math.min(pos('RightFoot').y,pos('LeftFoot').y);
-   rig.position.y+=d.footY-low;d.anchor.updateMatrixWorld(true);
+   rig.position.y+=THREE.MathUtils.clamp(d.footY-low,-.035,.035);d.anchor.updateMatrixWorld(true);
  }
  function updateBreakDefenders(dt){
    if(gameRole!=='breakaway'||!defenderActive.length||breakRun.phase==='ready'||shotOutcome||document.querySelector('dialog[open]'))return;
@@ -2894,7 +2962,7 @@ function shooterYawDelta(forwardX,forwardZ,x,z){
    const support=ordered.filter(d=>d!==primary).sort((a,b)=>a.home.x-b.home.x);
    const sideFor=d=>support.length===1?(d.home.x>=primary.home.x?1:-1):(support.indexOf(d)===0?-1:1);
    for(const d of [primary,...support]){
-     const gap=Math.hypot(d.x-ax,d.z-az);d.speed=0;
+     const gap=Math.hypot(d.x-ax,d.z-az);d.speed=0;d.moveX=0;d.moveZ=0;
      if(breakRun.elapsed>=cfg.delay&&gap<cfg.range+1){
        const main=d===primary,side=main?0:sideFor(d);
        const goalward=main?leadZ:az-cfg.meet-.85;
@@ -2906,7 +2974,7 @@ function shooterYawDelta(forwardX,forwardZ,x,z){
          const dx=(tx-d.x)/len*step,dz=(tz-d.z)/len*step;
          for(const [x,z] of [[d.x+dx,d.z+dz],[d.x+dx,d.z],[d.x,d.z+dz]]){
            if(freePositionError(x,z)||Math.hypot(x-ax,z-az)<.94||defenderActive.some(o=>o!==d&&Math.hypot(o.x-x,o.z-z)<.88))continue;
-           const moved=Math.hypot(x-d.x,z-d.z);d.x=x;d.z=z;d.speed=moved/Math.max(dt,.001);d.phase+=moved*4.8;break;
+           const moved=Math.hypot(x-d.x,z-d.z);d.moveX=(x-d.x)/Math.max(dt,.001);d.moveZ=(z-d.z)/Math.max(dt,.001);d.x=x;d.z=z;d.speed=moved/Math.max(dt,.001);d.phase+=moved*4.8;break;
          }
        }
      }
