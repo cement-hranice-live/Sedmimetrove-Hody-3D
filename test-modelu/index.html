@@ -3563,6 +3563,21 @@ function createGoalkeeper(source,sourceCenter,detailed=false){
      return Math.max(central*nearFloor,aimedBetween);
    }
    let latestReach=0,catchPose=null,returnFromCatch=null;
+   let readyBlend=1,readyLastTime=null;
+   // Krátké brankářské přísuny: nejprve vykročí noha ve směru
+   // pohybu, potom se přidá druhá. Vždy zůstává jedna noha opěrná.
+   function readyShuffle(time){
+     const half=1.65,span=.145,cycle=Math.floor(time/half);
+     const dir=cycle%2===0?1:-1,t=time-cycle*half;
+     function step(start,end){
+       const p=THREE.MathUtils.clamp((t-start)/(end-start),0,1);
+       return {x:dir*span*(2*THREE.MathUtils.smoothstep(p,0,1)-1),lift:.048*Math.sin(Math.PI*p)};
+     }
+     const lead=step(.16,.55),trail=step(.63,1.04);
+     return {right:dir>0?lead:trail,left:dir>0?trail:lead,
+       center:(lead.x+trail.x)*.5+dir*(trail.lift-lead.lift)*.65,
+       lean:dir*(trail.lift-lead.lift)*1.25};
+   }
    function update(time,flightElapsed){
      prepareFacing();
      for(const [bone,q] of rest)bone.quaternion.copy(q);
@@ -3596,18 +3611,28 @@ function createGoalkeeper(source,sourceCenter,detailed=false){
      // Opačná noha se opře o podlahu: krátký tlak před výpadem do strany.
      const push=prediction&&!catching&&age>0&&age<.13?Math.sin(Math.PI*age/.13)*(1-recovery):0;
      const calm=1-bodyReach;
-     const sway=(Math.sin(time*1.83)*.014+Math.sin(time*3.1+.8)*.005)*calm;
+     // Během nápřahu zůstává brankář aktivní; po vypuštění míče
+     // se přípravný postoj plynule spojí se stávajícím zákrokem.
+     const dt=readyLastTime==null?0:THREE.MathUtils.clamp(time-readyLastTime,0,.1);
+     readyLastTime=time;
+     const readyTarget=flightElapsed==null&&!manualSave&&!catching&&!portraitMode?1:0;
+     readyBlend=THREE.MathUtils.lerp(readyBlend,readyTarget,1-Math.exp(-dt*(readyTarget?5:19)));
+     const idle=readyBlend*calm,shuffleWeight=manual?0:idle;
+     const shuffle=readyShuffle(time);
+     const pulse=.5+.5*Math.sin(time*5.2+.22*Math.sin(time*1.7));
+     const sway=(Math.sin(time*2.7)*.025+Math.sin(time*4.1+.8)*.009)*idle;
      const shift=THREE.MathUtils.clamp(px,manual?-.60:-.49*profile.reach,manual?.60:.49*profile.reach)*bodyReach-shotSide*.045*lateral*push;
-     rig.position.copy(base).addScaledVector(right,sway);rig.position.x+=shift;
-     rig.position.y-=.13+.008*(1+Math.sin(time*2.1))*calm+.044*preload+.027*push;
+     rig.position.copy(base).addScaledVector(right,sway);rig.position.x+=shift+shuffle.center*shuffleWeight;
+     rig.position.z+=.018*Math.sin(time*2.6)*idle;
+     rig.position.y-=.13+.008*(1+Math.sin(time*2.1))*calm+.044*preload+.027*push+.033*pulse*idle;
      // Nízký výpad výrazně pokrčí opěrnou nohu. Vysoký má naopak
      // malé odlehčení odrazem, nikoli stejný dřep jako nízký.
      rig.position.y+=bodyReach*(.04*high-.18*low-.055*middle)-.035*gapClose;
      rig.updateMatrixWorld(true);
      const spine=joints.Spine1||joints.Spine2||joints.Spine;
      if(spine){
-       const forwardLean=new THREE.Quaternion().setFromAxisAngle(right,-(.075+.13*low*bodyReach+.045*middle*bodyReach+.035*preload));
-       const sideLean=new THREE.Quaternion().setFromAxisAngle(front,-shotSide*lateral*bodyReach*(.12+.25*low+.08*middle));
+       const forwardLean=new THREE.Quaternion().setFromAxisAngle(right,-(.075+.13*low*bodyReach+.045*middle*bodyReach+.035*preload+.035*pulse*idle));
+       const sideLean=new THREE.Quaternion().setFromAxisAngle(front,-shotSide*lateral*bodyReach*(.12+.25*low+.08*middle)-shuffle.lean*shuffleWeight);
        setWorld(spine,sideLean.multiply(forwardLean).multiply(spine.getWorldQuaternion(new THREE.Quaternion())));
      }
      for(const side of sides){
@@ -3615,6 +3640,9 @@ function createGoalkeeper(source,sourceCenter,detailed=false){
        const leading=worldSide===shotSide;
        const thigh=joints[side+'UpLeg'],shin=joints[side+'Leg'],foot=joints[side+'Foot'];
        const footTarget=feet[side].position.clone();
+       const readyFoot=worldSide>0?shuffle.right:shuffle.left;
+       footTarget.x+=readyFoot.x*shuffleWeight;
+       footTarget.y+=readyFoot.lift*shuffleWeight;
        // V dolním rohu noha klouže po nízké dráze a zatíží se.
        // U střely k boku se vedoucí noha zvedá, druhá zůstává oporou.
        const step=THREE.MathUtils.clamp(px,manual?-.80:-.69*profile.reach,manual?.80:.69*profile.reach)*bodyReach;
@@ -3639,8 +3667,9 @@ function createGoalkeeper(source,sourceCenter,detailed=false){
        setWorld(foot,footTurn.multiply(feet[side].rotation.clone()));
        const arm=joints[side+'Arm'],forearm=joints[side+'ForeArm'],hand=joints[side+'Hand'];
        const a=pos(arm).distanceTo(pos(forearm)),b=pos(forearm).distanceTo(pos(hand));
-       const upper=direction(sign*.87,.30+Math.sin(time*2.1+sign)*.018+.045*preload,.23+.055*preload);
-       const lower=direction(sign*.26,.90,.34+.06*preload);
+       const armPulse=Math.sin(time*3.4+sign*.85)*idle;
+       const upper=direction(sign*(.87+.035*armPulse),.30+Math.sin(time*2.1+sign)*.018+.045*preload+.065*armPulse,.23+.055*preload+.045*pulse*idle);
+       const lower=direction(sign*(.26+.04*armPulse),.90,.34+.06*preload+.065*pulse*idle);
        const readyHand=pos(arm).addScaledVector(upper,a).addScaledVector(lower,b);
        const target=prediction?prediction.clone():new THREE.Vector3(0,1.25,-5.18);
        target.y=THREE.MathUtils.clamp(py+.065*low,.25,2.01);
