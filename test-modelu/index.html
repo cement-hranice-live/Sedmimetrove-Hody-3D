@@ -1083,10 +1083,47 @@ syncNet();
    for(const x of [515,1536,2557]){
      cb.textAlign='left';cb.fillStyle='#f6f2e7';cb.font='800 52px Arial,sans-serif';
      cb.fillText('KVALITA OD',x-300,415,460);cb.fillText('ZÁKLADŮ',x-300,477,460);
-     cb.fillStyle='#e2d4b8';cb.save();cb.translate(x+217,475);cb.rotate(.17);
-     cb.fillRect(-75,-108,150,216);cb.fillStyle='#417946';cb.fillRect(22,-108,53,216);
-     cb.fillStyle='#c8c0a3';cb.fillRect(-75,-108,150,12);cb.fillRect(-75,96,150,12);
-     cb.fillStyle='#416050';cb.font='800 20px Arial';cb.fillText('CEMENT',-56,-15,75);cb.restore();
+     // Naplněný šedý papírový pytel s vyboulenými boky, švy, zeleným potiskem a stínováním.
+     cb.save();cb.translate(x+217,475);cb.rotate(.17);
+     const bagPath=()=>{
+       cb.beginPath();cb.moveTo(-64,-105);
+       cb.quadraticCurveTo(-20,-111,48,-107);cb.quadraticCurveTo(62,-108,67,-96);
+       cb.bezierCurveTo(77,-73,77,-32,78,0);cb.bezierCurveTo(79,35,77,77,65,99);
+       cb.quadraticCurveTo(59,109,38,109);cb.quadraticCurveTo(-13,107,-62,104);
+       cb.quadraticCurveTo(-76,101,-78,86);cb.bezierCurveTo(-82,58,-84,26,-82,-8);
+       cb.bezierCurveTo(-81,-44,-81,-77,-72,-94);cb.quadraticCurveTo(-70,-101,-64,-105);cb.closePath();
+     };
+     cb.save();cb.translate(7,6);bagPath();cb.fillStyle='rgba(15,26,38,.36)';cb.fill();cb.restore();
+     bagPath();cb.save();cb.clip();
+     const paper=cb.createLinearGradient(-84,0,80,0);
+     paper.addColorStop(0,'#777a78');paper.addColorStop(.13,'#b4b6b0');paper.addColorStop(.40,'#d1d1cb');
+     paper.addColorStop(.68,'#b6b9b3');paper.addColorStop(.85,'#a4a7a1');paper.addColorStop(1,'#737771');
+     cb.fillStyle=paper;cb.fillRect(-86,-112,174,225);
+     // Zelený svislý pruh je potištěný na prohnutém papíru, ne přilepený obdélník.
+     const green=cb.createLinearGradient(10,0,82,0);
+     green.addColorStop(0,'#53764b');green.addColorStop(.35,'#477b45');green.addColorStop(.7,'#3e6c3e');green.addColorStop(1,'#284b2e');
+     cb.beginPath();cb.moveTo(20,-110);cb.bezierCurveTo(24,-64,15,12,21,55);cb.quadraticCurveTo(24,83,18,112);
+     cb.lineTo(82,112);cb.lineTo(82,-110);cb.closePath();cb.fillStyle=green;cb.fill();
+     const folds=cb.createLinearGradient(0,-110,0,110);
+     folds.addColorStop(0,'rgba(40,43,39,.33)');folds.addColorStop(.08,'rgba(255,255,255,.25)');
+     folds.addColorStop(.20,'rgba(30,34,32,0)');folds.addColorStop(.77,'rgba(30,34,32,0)');
+     folds.addColorStop(.90,'rgba(38,42,38,.18)');folds.addColorStop(.98,'rgba(245,245,238,.18)');folds.addColorStop(1,'rgba(40,43,39,.26)');
+     cb.fillStyle=folds;cb.fillRect(-84,-112,166,224);
+     // Slisované rohy, papírové přehyby a zavřený horní i dolní šev.
+     cb.lineCap='round';
+     for(const side of [-1,1]){
+       cb.strokeStyle='rgba(54,58,53,.28)';cb.lineWidth=2;
+       cb.beginPath();cb.moveTo(side*63,-104);cb.quadraticCurveTo(side*49,-84,side*61,-67);cb.stroke();
+       cb.beginPath();cb.moveTo(side*66,103);cb.quadraticCurveTo(side*51,87,side*55,77);cb.stroke();
+       cb.strokeStyle='rgba(247,248,241,.25)';cb.lineWidth=1.3;
+       cb.beginPath();cb.moveTo(side*69,-98);cb.quadraticCurveTo(side*60,-87,side*67,-72);cb.stroke();
+     }
+     for(const y of [-96,94]){cb.strokeStyle='rgba(60,64,59,.34)';cb.lineWidth=1.5;cb.beginPath();cb.moveTo(-71,y);cb.quadraticCurveTo(-5,y+4,70,y);cb.stroke();}
+     for(let i=0;i<42;i++){const u=Math.sin(i*12.9898)*43758.5453,v=Math.sin(i*78.233)*12345.6789;const xx=-68+(u-Math.floor(u))*137,yy=-87+(v-Math.floor(v))*174;cb.fillStyle=i%2?'rgba(246,246,238,.13)':'rgba(65,68,63,.12)';cb.fillRect(xx,yy,1.3,1.1);}
+     cb.textAlign='center';cb.fillStyle='#454c46';cb.font='900 22px Arial';cb.fillText('CEMENT',-26,-25,93);
+     cb.fillStyle='rgba(69,76,70,.55)';for(let j=0;j<3;j++)cb.fillRect(-57,44+j*5,57-j*8,1.5);
+     cb.fillStyle='#e5eadc';cb.font='800 17px Arial';cb.save();cb.translate(48,4);cb.rotate(-Math.PI/2);cb.fillText('CEMENT',0,0,130);cb.restore();
+     cb.restore();bagPath();cb.strokeStyle='rgba(60,64,59,.65)';cb.lineWidth=1.6;cb.stroke();cb.restore();
    }
    cb.textAlign='center';cb.fillStyle='#19477c';
    if(crest&&crest.naturalWidth&&crest.naturalHeight){
