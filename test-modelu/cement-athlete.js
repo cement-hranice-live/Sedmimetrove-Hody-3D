@@ -341,9 +341,9 @@ export function makeCementAthlete(model,{keeper=false}={}){
  model.userData.cementAthlete=true;
  return {tracks,ballHand:joints.RightHand,ballAnchor:gripCenter.clone(),updateElbows:updateElbowHelpers};
 }
-export async function loadCementKit(){
+export async function loadCementKit(urls=['./kit-blue.webp','./kit-red.webp']){
  const loader=new THREE.TextureLoader();
- const textures=await Promise.all(['./kit-blue.webp','./kit-red.webp'].map(url=>loader.loadAsync(url)));
+ const textures=await Promise.all(urls.map(url=>loader.loadAsync(url)));
  for(const tex of textures){tex.flipY=false;tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;tex.needsUpdate=true;}
  return textures;
 }

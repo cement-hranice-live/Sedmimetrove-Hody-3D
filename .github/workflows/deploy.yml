@@ -80,6 +80,27 @@ jobs:
               for joint in skeleton["joints"]:
                   print("JOINT", joint["index"], joint["name"], "PARENT", joint["parent"])
           PY
+      - name: Stamp cacheable game assets with content hashes
+        run: |
+          python - <<'PY'
+          import hashlib, os
+          from pathlib import Path
+          assets = {
+              "__ATHLETE_HASH__": "test-modelu/cement-athlete.js",
+              "__MODEL_HASH__": "test-postav/cement-player.glb",
+              "__BLUE_HASH__": "test-modelu/kit-blue.webp",
+              "__RED_HASH__": "test-modelu/kit-red.webp",
+              "__LEGACY_HASH__": "assets/man-athletic.glb",
+          }
+          versions = {token: hashlib.sha256(Path(path).read_bytes()).hexdigest()[:20]
+                      for token, path in assets.items()}
+          versions["__BUILD_VERSION__"] = os.environ["GITHUB_SHA"][:20]
+          for path in map(Path, ("test-modelu/index.html", "test-modelu/sw.js")):
+              content = path.read_text(encoding="utf-8")
+              for token, version in versions.items():
+                  content = content.replace(token, version)
+              path.write_text(content, encoding="utf-8")
+          PY
       - name: Upload site
         uses: actions/upload-pages-artifact@v3
         with:
