@@ -3351,7 +3351,7 @@ function startSwipeShot(rawPoint,power,cpu=false,aimPad=false,cpuType="normal"){
    return;
  }
  const useJump=isOpenAttack()&&!cpu&&(jumpArmed||gameRole==='breakaway');
- unlockSportAudio();
+ stopFanChant();unlockSportAudio();
  resetThrow();
  jumpShot=useJump;jumpArmed=false;
  if(jumpShot)jumpOffset.copy(legalJumpOffset(attackPosition().x,attackPosition().y));
@@ -3402,7 +3402,7 @@ function startSwipeShot(rawPoint,power,cpu=false,aimPad=false,cpuType="normal"){
   if(replayView||!ready||activeShot||portraitMode!==0||!Object.hasOwn(roleRounds,next)||(next==='keeper'&&!goalkeeper))return;
   if(modePicker.open)modePicker.close();
   if(next===gameRole)return;
-  clearBreakSteer();lastReplay=null;roleRounds[gameRole]=roundResults.slice();orbit.enabled=false;orbit.pointers.clear();gameRole=next;jumpArmed=false;
+  stopFanChant();clearBreakSteer();lastReplay=null;roleRounds[gameRole]=roundResults.slice();orbit.enabled=false;orbit.pointers.clear();gameRole=next;jumpArmed=false;
   roundResults=roleRounds[gameRole].slice();resultShownAt=0;
   if(gameRole==='breakaway')prepareBreakAttempt();
   if(gameRole!=='breakaway')hideBreakDefenders();
@@ -3559,7 +3559,7 @@ function startSwipeShot(rawPoint,power,cpu=false,aimPad=false,cpuType="normal"){
  }
  newSeriesButton.addEventListener('click',()=>{
  if(!ready||!shotAction||activeShot)return;
- lastReplay=null;roundResults=[];roleRounds[gameRole]=[];seriesStats[gameRole]=[];cpuLastZone=-1;resultShownAt=0;jumpArmed=false;if(gameRole==='breakaway'){prepareBreakAttempt();applyShooterLocation();}resetThrow();
+ stopFanChant();lastReplay=null;roundResults=[];roleRounds[gameRole]=[];seriesStats[gameRole]=[];cpuLastZone=-1;resultShownAt=0;jumpArmed=false;if(gameRole==='breakaway'){prepareBreakAttempt();applyShooterLocation();}resetThrow();
  if(!canThrow()){applyShooterLocation();resetThrow();}
  powerFeedback.textContent='Síla hodu —';refreshShotControl();
 });
@@ -5533,7 +5533,7 @@ function drawBallPreview(canvas,design,panels){
  const soundFiles={effects:'audio/court-effects.mp3',hall:'audio/hall-crowd.mp3'};
  const recordingRequests={};
  const soundToggle=document.querySelector('#soundToggle');
- let soundEnabled=true,sportAudio=null;
+ let soundEnabled=true,sportAudio=null,chantTimer=null,chantUtterance=null;
  try{soundEnabled=localStorage.getItem('handball-sound')!=='off';}catch(e){}
  function showSoundState(){soundToggle.textContent=soundEnabled?'ZVUK ZAP.':'ZVUK VYP.';soundToggle.setAttribute('aria-pressed',String(soundEnabled));}
  function fetchRecording(key){
@@ -5570,11 +5570,12 @@ function drawBallPreview(canvas,design,panels){
    soundEnabled=!soundEnabled;showSoundState();
    try{localStorage.setItem('handball-sound',soundEnabled?'on':'off');}catch(e){}
    if(soundEnabled)unlockSportAudio();
-   else if(sportAudio){sportAudio.master.gain.setTargetAtTime(0,sportAudio.ctx.currentTime,.015);stopHall(sportAudio);}
+   else {stopFanChant();if(sportAudio){sportAudio.master.gain.setTargetAtTime(0,sportAudio.ctx.currentTime,.015);stopHall(sportAudio);}}
  });
  // První dotyk odemkne WebAudio i na Androidu/iOS; zvuk nikdy nezdržuje animaci.
- document.addEventListener('pointerdown',()=>{if(soundEnabled)unlockSportAudio();},{capture:true,passive:true});
+ document.addEventListener('pointerdown',()=>{if(soundEnabled){unlockSportAudio();try{window.speechSynthesis?.getVoices();}catch(e){}}},{capture:true,passive:true});
  document.addEventListener('visibilitychange',()=>{
+   if(document.hidden)stopFanChant();
    if(!sportAudio)return;
    if(document.hidden){sportAudio.master.gain.setTargetAtTime(0,sportAudio.ctx.currentTime,.015);stopHall(sportAudio);}
    else if(soundEnabled)unlockSportAudio();
@@ -5607,28 +5608,63 @@ function drawBallPreview(canvas,design,panels){
      startHall(a);
    }catch(e){/* Zvuk nesmí zablokovat hru. */}
  }
- function sportSound(name,strength=1,x=0){
+ function sportSound(name,strength=1,x=0,repeats=1){
    if(!soundEnabled||document.hidden||!sportAudio||!soundClips[name])return;
    try{
      const a=sportAudio,at=performance.now(),variants=soundClips[name];
      const gap=name==='net'?125:name==='whistle'?350:55;
-     if(at-(a.last[name]??-10000)<gap)return;a.last[name]=at;
+     if(repeats===1&&at-(a.last[name]??-10000)<gap)return;a.last[name]=at;
+     // Dvě samostatná zapískání po gólu, naplánovaná přesným audio časem.
      const play=()=>{
        if(!soundEnabled||document.hidden||a.ctx.state!=='running'||!a.effects||performance.now()-at>220)return;
        try{
          const [offset,length]=variants[Math.floor(Math.random()*variants.length)];
+         const atAudio=a.ctx.currentTime+.015;
+         for(let i=0;i<repeats;i++){
          const src=a.ctx.createBufferSource(),gain=a.ctx.createGain();
          src.buffer=a.effects;src.playbackRate.value=name==='whistle'?1:.965+.07*Math.random();
          gain.gain.value=Math.min(1,Math.max(.04,strength))*soundLevel[name];
          src.connect(gain);let output=gain;
          if(a.ctx.createStereoPanner){const pan=a.ctx.createStereoPanner();pan.pan.value=Math.min(.65,Math.max(-.65,x/3));gain.connect(pan);output=pan;}
          output.connect(a.dry);const send=a.ctx.createGain();send.gain.value=name==='post'?.85:name==='floor'?.65:name==='whistle'?.75:.43;output.connect(send);send.connect(a.reverb);
-         src.start(0,offset,length);
+         src.start(atAudio+i*(length+.115),offset,length);
+         }
        }catch(e){}
      };
      if(a.effects&&a.ctx.state==='running')play();
      else Promise.all([loadRecording(a,'effects'),a.resume]).then(play).catch(()=>{});
    }catch(e){}
+ }
+ function stopFanChant(){
+   if(chantTimer!==null){clearTimeout(chantTimer);chantTimer=null;}
+   if(chantUtterance){try{window.speechSynthesis?.cancel();}catch(e){}chantUtterance=null;}
+ }
+ function soundForResult(role,outcome){
+   stopFanChant();
+   if(!soundEnabled||document.hidden)return;
+   if(outcome==='goal')sportSound('whistle',.98,0,2);
+   // Domácí tribuna slaví vlastního střelce, v roli brankáře vlastní zákrok.
+   if(!isCelebratedOutcome(role,outcome))return;
+   const name=jerseys[role==='keeper'?'keeper':'shooter'].name
+     .toLocaleLowerCase('cs').replace(/[^\p{L}\p{M}\p{N}\s'-]/gu,' ').replace(/\s+/g,' ').trim()
+     .replace(/(^|[\s-])\p{L}/gu,c=>c.toLocaleUpperCase('cs'));
+   if(!name)return;
+   // Jméno na dresu je proměnlivé; syntéza v zařízení doplní stávající nahrávku haly.
+   chantTimer=setTimeout(()=>{
+     chantTimer=null;
+     if(!soundEnabled||document.hidden||gameRole!==role||!window.speechSynthesis||!window.SpeechSynthesisUtterance)return;
+     try{
+       const speech=window.speechSynthesis;
+       const voices=speech.getVoices();
+       const voice=voices.find(v=>v.localService&&/^cs(?:[-_]|$)/i.test(v.lang))||voices.find(v=>/^cs(?:[-_]|$)/i.test(v.lang));
+       const utterance=new window.SpeechSynthesisUtterance([name,name,name].join('! ')+'!');
+       utterance.lang='cs-CZ';if(voice)utterance.voice=voice;
+       utterance.rate=1.16;utterance.pitch=.88;utterance.volume=1;
+       chantUtterance=utterance;
+       utterance.onend=utterance.onerror=()=>{if(chantUtterance===utterance)chantUtterance=null;};
+       speech.speak(utterance);
+     }catch(e){chantUtterance=null;}
+   },outcome==='goal'?1280:260);
  }
  function spinBall(dt){
    const speed=ballSpin.length();if(speed>.001&&dt>0){
@@ -5927,6 +5963,7 @@ function pointOnFlightAtZ(z){
   // Úspěch brankáře má stejnou oslavu jako gól při střelbě.
    crowdKind=audienceKindForOutcome(gameRole,outcome);
    crowdCheerAt=keeperTime;
+   soundForResult(gameRole,outcome);
    if(crowdKind==='celebrate'){
      const celebrationNumber=roundResults.filter(r=>isCelebratedOutcome(gameRole,r)).length,side=celebrationNumber%2===0?-1:1;
      const angle=(celebrationNumber-1)%4,offset=[-.7,.45,.8,-.25][angle];
