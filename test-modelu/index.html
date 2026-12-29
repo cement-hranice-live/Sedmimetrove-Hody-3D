@@ -1732,7 +1732,7 @@ function fanSegment(mesh,i,p,a,b,width,color){
    const age=time-crowdCheerAt,sm=THREE.MathUtils.smoothstep;
    // Úsměvy nejsou synchronní: intenzita a nástup se liší podle konkrétního fanouška.
    const delay=.10+.22*p.hairStyle;
-   const smile=crowdKind==='goal'?( .60+.37*p.active)*sm(age,delay,delay+.34)*(1-sm(age,2.65,3.40))*(.95+.05*Math.sin(time*2.7+p.phase)):0;
+   const smile=crowdKind==='celebrate'?( .60+.37*p.active)*sm(age,delay,delay+.34)*(1-sm(age,2.65,3.40))*(.95+.05*Math.sin(time*2.7+p.phase)):0;
    a.colors.smile.value=a.smileMorphs.length?0:smile;
    for(const m of a.smileMorphs)m.mesh.morphTargetInfluences[m.index]=THREE.MathUtils.clamp(m.base+smile*.73,0,1);
    anchor.position.set(p.x,p.y,p.z+.05*rise);anchor.rotation.y=(p.hairStyle-.5)*.16;
@@ -1827,15 +1827,16 @@ function fanSegment(mesh,i,p,a,b,width,color){
  function hideCloseFans(){stopRealFans();updateAudience(keeperTime,true);}
  let crowdCheerAt=-100,crowdKind='none',crowdLastUpdate=-100,crowdCut=null;
  function audienceReaction(kind,since,p){
-   const duration=kind==='goal'?3.45:kind==='save'?2.7:1.75;
+   const duration=kind==='celebrate'?3.45:kind==='save'?2.7:1.75;
+   if(kind==='neutral')return {reaction:0,standing:false,style:'rest'};
    const delay=.08+p.active*.32;
    const reaction=THREE.MathUtils.smoothstep(since,delay,delay+.26)*(1-THREE.MathUtils.smoothstep(since,duration-.60,duration));
-   const positive=kind==='goal'||kind==='save';
-   const standing=positive&&(kind==='goal'?p.active>.53:p.active>.82);
-   return {reaction,standing,style:!positive?(p.active>.69?'disappoint':'rest'):p.scarf>=0&&kind==='goal'?'scarf':p.active>.79?'raise':p.active>.15?'clap':'rest'};
+   const positive=kind==='celebrate'||kind==='save';
+   const standing=positive&&(kind==='celebrate'?p.active>.53:p.active>.82);
+   return {reaction,standing,style:!positive?(p.active>.69?'disappoint':'rest'):p.scarf>=0&&kind==='celebrate'?'scarf':p.active>.79?'raise':p.active>.15?'clap':'rest'};
  }
  function updateAudience(time,force=false){
-   const since=time-crowdCheerAt,cheering=since>=0&&since<(crowdKind==='goal'?3.45:3.4);
+   const since=time-crowdCheerAt,cheering=since>=0&&since<(crowdKind==='celebrate'?3.45:3.4);
    if(!force&&time-crowdLastUpdate<(cheering?1/18:1/9))return;
    crowdLastUpdate=time;let bodyChanged=false;
    for(const [i,p] of spectators.entries()){
@@ -5295,26 +5296,35 @@ function pointOnFlightAtZ(z){
    }
    spinBall(Math.max(0,keeperTime-lastFlightTime));lastFlightTime=keeperTime;
  }
+ // Oslava patří úspěchu právě ovládané role, nikoli vždy střelci.
+ function isCelebratedOutcome(role,outcome){
+   return role==='keeper'?(outcome==='save'||outcome==='caught'):outcome==='goal';
+ }
+ function audienceKindForOutcome(role,outcome){
+   if(isCelebratedOutcome(role,outcome))return 'celebrate';
+   if(role==='keeper')return outcome==='goal'?'miss':'neutral';
+   return outcome==='save'||outcome==='caught'?'save':'miss';
+ }
  function finishShot(outcome,message,actualGoalPoint=null){
  if(shotOutcome)return;
  shotOutcome=outcome;roundResults.push(outcome);resultShownAt=keeperTime;learnKeeperShot(outcome);
   let statResult=null;try{statResult=recordShotStats(outcome,actualGoalPoint);}catch(e){console.warn('Statistiky:',e);}
-  // Tribuny reagují na výsledek bez ohledu na roli uživatele.
-   crowdKind=outcome==='goal'?'goal':outcome==='save'||outcome==='caught'?'save':'miss';
+  // Úspěch brankáře má stejnou oslavu jako gól při střelbě.
+   crowdKind=audienceKindForOutcome(gameRole,outcome);
    crowdCheerAt=keeperTime;
-   if(outcome==='goal'){
-     const goalNumber=roundResults.filter(r=>r==='goal').length,side=goalNumber%2===0?-1:1;
-     const angle=(goalNumber-1)%4,offset=[-.7,.45,.8,-.25][angle];
+   if(crowdKind==='celebrate'){
+     const celebrationNumber=roundResults.filter(r=>isCelebratedOutcome(gameRole,r)).length,side=celebrationNumber%2===0?-1:1;
+     const angle=(celebrationNumber-1)%4,offset=[-.7,.45,.8,-.25][angle];
      const candidates=closeFanGroups.find(g=>g.side===side).people.filter(p=>p.z<-10.15&&p.z>-11.5&&p.active>.4);
      const focus=candidates.reduce((best,p)=>!best||Math.abs(p.x-(side*4.65+offset))<Math.abs(best.x-(side*4.65+offset))?p:best,null);
-     if(realFanSource&&!realFanDisabled)crowdCut={start:keeperTime+.65,end:keeperTime+2.85,active:false,sector:side,angle,focusX:focus?.x??side*4.65,focusY:focus?focus.y+.88+(focus.active>.53?.15:0):4.65,focusZ:focus?.z??-11.05,message:gameRole==='keeper'?'INKASOVANÝ GÓL!':'GÓL!'};
+     if(realFanSource&&!realFanDisabled)crowdCut={start:keeperTime+.65,end:keeperTime+2.85,active:false,sector:side,angle,focusX:focus?.x??side*4.65,focusY:focus?focus.y+.88+(focus.active>.53?.15:0):4.65,focusZ:focus?.z??-11.05,message:gameRole==='keeper'?message:'GÓL!'};
      
    }
    try{if(soundEnabled&&sportAudio?.hallGain){
      const t=sportAudio.ctx.currentTime,g=sportAudio.hallGain.gain;
      g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);
-     g.linearRampToValueAtTime(crowdKind==='goal'?.32:crowdKind==='save'?.23:.15,t+.25);
-     g.linearRampToValueAtTime(.12,t+(crowdKind==='goal'?3.35:crowdKind==='save'?2.5:1.55));
+     g.linearRampToValueAtTime(crowdKind==='celebrate'?.32:crowdKind==='save'?.23:crowdKind==='neutral'?.12:.15,t+.25);
+     g.linearRampToValueAtTime(.12,t+(crowdKind==='celebrate'?3.35:crowdKind==='save'?2.5:1.55));
    }}catch(e){/* Zvuk nesmí ovlivnit výsledek hodu. */}
  status.textContent=(gameRole==='keeper'&&outcome==='goal'?'INKASOVANÝ GÓL!':message)+(statResult?.speed!=null?' · '+statsSpeedText(statResult.speed):'');status.dataset.result=outcome;
  renderRound();syncKeeperControls();
