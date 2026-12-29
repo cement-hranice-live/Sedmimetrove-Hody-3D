@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-export function makeCementAthlete(model){
+export function makeCementAthlete(model,{keeper=false}={}){
  const joints={},rest=new Map();
  model.traverse(o=>{if(o.isBone){joints[o.name]=o;rest.set(o,o.quaternion.clone());}});
  model.updateMatrixWorld(true);
@@ -96,7 +96,7 @@ export function makeCementAthlete(model){
  // The new model has one bone for each hand. Derive the palm axes from the
  // actual skinned vertices of the right hand, so a change of the mesh cannot
  // turn an arbitrary rig/bone axis into an unnatural wrist angle.
- let handAxis=null,palmAxis=null,gripCenter=null,leftGrip=null;
+ let handAxis=null,palmAxis=null,gripCenter=null,leftGrip=null,rightGrip=null;
  const idleGrip=new Map();
 
  function readHandAxes(hand){
@@ -154,7 +154,7 @@ export function makeCementAthlete(model){
   return null;
  }
  function findRightHandAxes(){
-  const r=readHandAxes(joints.RightHand);if(r){({handAxis,palmAxis,gripCenter}=r);}
+  const r=readHandAxes(joints.RightHand);if(r){rightGrip=r;({handAxis,palmAxis,gripCenter}=r);}
   leftGrip=readHandAxes(joints.LeftHand);
  }
  function rotateWorldBone(b,axis,angle){
@@ -284,7 +284,43 @@ export function makeCementAthlete(model){
   if(moveBall)updateElbowHelpers();
  }
 
- findRightHandAxes();prepareIdleGrip();
+ findRightHandAxes();
+ if(keeper){
+  // The detailed mesh has a single hand bone (no individual finger rig).
+  // Determine the actual palm orientation from the skinned hand vertices.
+  // Never apply the shooter's throw or ball-holding pose to the goalkeeper.
+  if(!rightGrip||!leftGrip)throw new Error('Chybí orientace dlaní brankáře.');
+  installElbowHelpers();
+  const axesFor=side=>side==='Right'?rightGrip:leftGrip;
+  function aimPalm(side,goal,front){
+   const hand=joints[side+'Hand'],fore=joints[side+'ForeArm'],axes=axesFor(side);
+   const along=pos(hand).sub(pos(fore)).normalize();
+   const wanted=along.clone().lerp(goal,.56).normalize();
+   function align(){
+    const q=hand.getWorldQuaternion(new THREE.Quaternion()),from=axes.handAxis.clone().applyQuaternion(q).normalize();
+    const parent=hand.parent.getWorldQuaternion(new THREE.Quaternion());
+    hand.quaternion.copy(parent.invert().multiply(new THREE.Quaternion().setFromUnitVectors(from,wanted)).multiply(q)).normalize();
+    model.updateMatrixWorld(true);
+   }
+   function roll(){
+    const a=axes.palmAxis.clone().applyQuaternion(hand.getWorldQuaternion(new THREE.Quaternion()));
+    a.addScaledVector(wanted,-a.dot(wanted));const b=front.clone().addScaledVector(wanted,-front.dot(wanted));
+    if(a.lengthSq()<1e-8||b.lengthSq()<1e-8)return 0;
+    a.normalize();b.normalize();return Math.atan2(wanted.dot(a.clone().cross(b)),a.dot(b));
+   }
+   align();
+   // Distribute twist through the forearm, then the wrist, with a bound.
+   rotateWorldBone(fore,along,THREE.MathUtils.clamp(roll()*.72,-1.45,1.45));align();
+   rotateWorldBone(hand,wanted,THREE.MathUtils.clamp(roll(),-1.10,1.10));
+  }
+  function handCenter(side){
+   const a=axesFor(side),hand=joints[side+'Hand'];
+   return hand.localToWorld(a.handAxis.clone().multiplyScalar(.075/a.unit).addScaledVector(a.palmAxis,.013/a.unit));
+  }
+  model.userData.cementAthlete=true;
+  return {aimPalm,handCenter,updateElbows:updateElbowHelpers};
+ }
+ prepareIdleGrip();
  if(!gripCenter||!leftGrip||!idleGrip.size)throw new Error('Úchop nového hráče chybí.');
  const names=['RightArm','RightForeArm','RightHand','LeftArm','LeftForeArm','LeftHand',joints.Spine01?'Spine01':'Spine'];
  const times=[...new Set([...Array.from({length:219},(_,i)=>i/120).filter(t=>t<1.82),...poseKeys.map(k=>k[0]),.83,1.82])].sort((a,b)=>a-b);
@@ -306,7 +342,8 @@ export async function loadCementKit(){
  for(const tex of textures){tex.flipY=false;tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;tex.needsUpdate=true;}
  return textures;
 }
-export function attachCementKit(rig,textures,getJersey,refresh){
+export function attachCementKit(rig,textures,getJersey,refresh,{keeperPrints=null,getKeeperColors=null}={}){
+ const keeper=!!keeperPrints;
  rig.updateMatrixWorld(true);
  let mesh=null;
  rig.traverse(o=>{if(o.isSkinnedMesh&&(!mesh||o.geometry.attributes.position.count>mesh.geometry.attributes.position.count))mesh=o;});
@@ -314,11 +351,19 @@ export function attachCementKit(rig,textures,getJersey,refresh){
  const size=1024,make=()=>{const canvas=document.createElement('canvas');canvas.width=canvas.height=size;
  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=4;
  return {canvas,texture,ctx:canvas.getContext('2d')};};
- const front=make(),back=make();
+ const front=keeper?{texture:keeperPrints[0]}:make(),back=keeper?{texture:keeperPrints[1]}:make();
  const rootInv=rig.matrixWorld.clone().invert();
  const count=mesh.geometry.attributes.position.count,coords=new Float32Array(count*3),v=new THREE.Vector3();
  const bodyGeometry=mesh.geometry.clone();mesh.geometry=bodyGeometry;
  const positions=bodyGeometry.getAttribute('position'),delta=new THREE.Vector3();
+ const keeperMasks=keeper?new Float32Array(count*3):null;
+ const jointLocal=name=>rig.getObjectByName(name).getWorldPosition(new THREE.Vector3()).applyMatrix4(rootInv);
+ const armFrames=keeper?['Right','Left'].map(side=>{
+   const arm=jointLocal(side+'Arm'),elbow=jointLocal(side+'ForeArm'),wrist=jointLocal(side+'Hand');
+   return {arm,elbow,wrist,along:wrist.clone().sub(elbow).normalize()};
+ }):null;
+ const smooth=THREE.MathUtils.smoothstep;
+ function segmentDistance(a,b,p){const d=b.clone().sub(a);return p.distanceTo(a.clone().addScaledVector(d,THREE.MathUtils.clamp(p.clone().sub(a).dot(d)/d.lengthSq(),0,1)));}
  const feet=['Right','Left'].map(side=>({
    ankle:rig.getObjectByName(side+'Foot').getWorldPosition(new THREE.Vector3()).applyMatrix4(rootInv),
    toe:rig.getObjectByName(side+'ToeBase').getWorldPosition(new THREE.Vector3()).applyMatrix4(rootInv)
@@ -326,6 +371,21 @@ export function attachCementKit(rig,textures,getJersey,refresh){
  for(let i=0;i<count;i++){
   mesh.getVertexPosition(i,v).applyMatrix4(mesh.matrixWorld).applyMatrix4(rootInv);
   coords.set([v.x,v.y,v.z],i*3);
+  if(keeper){
+   const x=Math.abs(v.x),y=v.y;
+   // Rest-space garment masks travel with the skin instead of sliding when
+   // elbows bend. Long sleeves end just before the actual wrist plane.
+   const frame=armFrames[v.x<0?0:1];
+   const dist=Math.min(segmentDistance(frame.arm,frame.elbow,v),segmentDistance(frame.elbow,frame.wrist,v));
+   const cuffPlane=v.clone().sub(frame.wrist).dot(frame.along);
+   const sleeve=smooth(x,.18,.24)*(1-smooth(dist,.105,.15))*(1-smooth(cuffPlane,-.014,.005));
+   const neckline=1.435+.12*Math.min(x,.22);
+   const torso=smooth(y,.91,.945)*(1-smooth(y,neckline,neckline+.025))*(1-smooth(x,.20,.27));
+   const shirt=Math.max(torso,sleeve),pant=smooth(y,.115,.15)*(1-smooth(y,.925,.96))*(1-smooth(x,.26,.30));
+   const cuff=sleeve*smooth(cuffPlane,-.053,-.038);
+   const sleeveSide=smooth(x,.175,.245);
+   keeperMasks.set([shirt,pant,Math.max(cuff,sleeveSide*.77)],i*3);
+  }
   // Keep the sock and bare-foot mesh within the existing indoor shoe, even
   // when the rear heel lifts. Do not change the outside shoe dimensions.
   if(v.y<.145&&Math.abs(v.x)>.04){
@@ -342,13 +402,43 @@ export function attachCementKit(rig,textures,getJersey,refresh){
  positions.needsUpdate=true;
  bodyGeometry.computeBoundingBox();bodyGeometry.computeBoundingSphere();
  mesh.geometry.setAttribute('cementKitPos',new THREE.BufferAttribute(coords,3));
+ if(keeper)mesh.geometry.setAttribute('cementKeeperMask',new THREE.BufferAttribute(keeperMasks,3));
+ const keeperMain={value:new THREE.Color()},keeperAccent={value:new THREE.Color()},keeperTrim={value:new THREE.Color()};
  const mat=mesh.material.clone();mesh.material=mat;
  mat.onBeforeCompile=shader=>{
   shader.uniforms.cementFront={value:front.texture};shader.uniforms.cementBack={value:back.texture};
   shader.vertexShader='attribute vec3 cementKitPos; varying vec3 vCementKitPos;\n'+shader.vertexShader;
   shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvCementKitPos=cementKitPos;');
   shader.fragmentShader='uniform sampler2D cementFront; uniform sampler2D cementBack; varying vec3 vCementKitPos;\n'+shader.fragmentShader;
-  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+  if(keeper){
+   shader.uniforms.cementKeeperMain=keeperMain;shader.uniforms.cementKeeperAccent=keeperAccent;shader.uniforms.cementKeeperTrim=keeperTrim;
+   shader.vertexShader='attribute vec3 cementKeeperMask; varying vec3 vCementKeeperMask;\n'+shader.vertexShader;
+   shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvCementKeeperMask=cementKeeperMask;');
+   shader.fragmentShader='varying vec3 vCementKeeperMask; uniform vec3 cementKeeperMain; uniform vec3 cementKeeperAccent; uniform vec3 cementKeeperTrim;\n'+shader.fragmentShader;
+   shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+    vec3 kp=vCementKitPos;
+    vec2 uvk=clamp(vec2((kp.x+.225)/.45,(kp.y-.94)/.53),vec2(0.),vec2(1.));
+    vec3 kfront=texture2D(cementFront,uvk).rgb;
+    vec3 kback=texture2D(cementBack,vec2(1.-uvk.x,uvk.y)).rgb;
+    float facing=smoothstep(-.09,.025,kp.z);
+    vec3 printColor=mix(kback,kfront,facing);
+    float arm=smoothstep(.175,.245,abs(kp.x));
+    float cuff=smoothstep(.80,.995,vCementKeeperMask.z);
+    vec3 sleeves=mix(cementKeeperMain,cementKeeperAccent,.24+.76*cuff);
+    float stripes=(1.-smoothstep(.005,.010,abs(abs(kp.x)-.24)))*arm;
+    sleeves=mix(sleeves,cementKeeperTrim,stripes*.72);
+    vec3 shirt=mix(printColor,sleeves,arm);
+    float knit=1.+.025*sin(kp.y*1150.)*sin(kp.x*970.);
+    float clothShade=clamp(.84+.16*dot(diffuseColor.rgb,vec3(.2126,.7152,.0722)),.84,1.);
+    vec3 trousers=cementKeeperAccent*(.78+.22*smoothstep(.105,.22,abs(kp.x)));
+    float seam=(1.-smoothstep(.007,.012,abs(abs(kp.x)-.18)))*.32;
+    trousers=mix(trousers,cementKeeperTrim,seam);
+    diffuseColor.rgb=mix(diffuseColor.rgb,trousers*knit,vCementKeeperMask.y);
+    diffuseColor.rgb=mix(diffuseColor.rgb,shirt*knit*clothShade,vCementKeeperMask.x);
+    float sockLower=1.-smoothstep(.133,.158,kp.y);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.77,.81,.85),sockLower);
+   `);
+  }else shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
   vec2 cuv=vec2((vCementKitPos.x+.37)/.74,(vCementKitPos.y-.87)/.66);
   vec4 cfront=texture2D(cementFront,clamp(cuv,vec2(0.),vec2(1.)));
   vec4 cback=texture2D(cementBack,clamp(vec2(1.-cuv.x,cuv.y),vec2(0.),vec2(1.)));
@@ -364,7 +454,7 @@ export function attachCementKit(rig,textures,getJersey,refresh){
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.77,.81,.85),sockLower);
   `);
  };
- mat.customProgramCacheKey=()=> 'cement-jersey-v2';
+ mat.customProgramCacheKey=()=> keeper?'cement-detail-keeper-v1':'cement-jersey-v2';
  function label(ctx,value,x,y,height,width){
    if(!value)return;let font=Math.round(size*height/.66);
    ctx.font='900 '+font+'px Arial, sans-serif';
@@ -378,6 +468,10 @@ export function attachCementKit(rig,textures,getJersey,refresh){
    ctx.fillStyle='#101b2c';ctx.fillText(value,cx,cy);
  }
  function repaint(){
+  if(keeper){
+   const c=getKeeperColors();keeperMain.value.set(c.main);keeperAccent.value.set(c.accent);keeperTrim.value.set(c.trim);
+   mat.needsUpdate=true;return;
+  }
   for(const p of [front,back])p.ctx.clearRect(0,0,size,size);
   const jersey=getJersey(),number=String(jersey.number);
   label(front.ctx,number,.093,1.385,.088,.12);

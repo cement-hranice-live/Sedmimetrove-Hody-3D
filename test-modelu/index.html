@@ -1299,10 +1299,12 @@ try{
  loader.loadAsync('../assets/man-athletic.glb'),
  Promise.all([loader.loadAsync('../test-postav/cement-player.glb'),loadCementKit()]).catch(e=>{console.warn('Nový hráč:',e);return null;})
  ]);
- let usingCement=false;
+ let usingCement=false,cementKeeperSource=null;
  if(cementAssets){
    try{
      const [body,textures]=cementAssets;
+     // Clone the pristine skin before attaching the shooter elbow helpers.
+     cementKeeperSource=clonePlayerRig(body.scene);
      attachCementKit(body.scene,textures,()=>jerseys.shooter,kitPrintRefresh);
      // The approved model already has meter-scale geometry. Normalize before baking.
      normalizeCementSource(body.scene);
@@ -1579,10 +1581,17 @@ try{
  }
  const armTracks=usingCement?cementAthlete.tracks:buildThrowArms(tracks);
  if(usingCement)tracks=[...armTracks];else tracks.push(...armTracks);
- // Klon vytvoř z původní klidové kostry, ještě před animací střelce.
+ // Každá postava má vlastní kostru a materiál dresu. Brankář používá
+ // stejný detailní model; pokud se nepodaří připravit, hra zůstane funkční.
  try{
-   const sourceCenter=usingCement?normalizeCementSource(oldBody.scene):center;
-   goalkeeper=createGoalkeeper(usingCement?oldBody.scene:model,sourceCenter);
+   if(usingCement&&cementKeeperSource){
+     try{goalkeeper=createGoalkeeper(cementKeeperSource,null,true);}
+     catch(e){console.warn('Detailní brankář:',e);}
+   }
+   if(!goalkeeper){
+     const sourceCenter=usingCement?normalizeCementSource(oldBody.scene):center;
+     goalkeeper=createGoalkeeper(usingCement?oldBody.scene:model,sourceCenter);
+   }
  }catch(keeperError){
    console.error('Brankář:',keeperError);
    error.style.display='block';error.textContent='Brankáře se nepodařilo načíst: '+keeperError.message;
@@ -3238,10 +3247,24 @@ function clonePlayerRig(source){
  });
  return copy;
 }
-function createGoalkeeper(source,sourceCenter){
- const rig=clonePlayerRig(source);
+function createGoalkeeper(source,sourceCenter,detailed=false){
+ const rig=detailed?source:clonePlayerRig(source);
+ let detailKeeper=null;
+ if(detailed){
+   const prints=[keeperPrint(false,true),keeperPrint(true,true)];
+   attachCementKit(rig,null,()=>jerseys.keeper,kitPrintRefresh,{keeperPrints:prints,getKeeperColors:()=>kitPalette('keeper')});
+   sourceCenter=normalizeCementSource(rig);
+   detailKeeper=makeCementAthlete(rig,{keeper:true});
+   rig.traverse(o=>{if(o.isMesh){
+     o.castShadow=true;o.receiveShadow=true;
+     for(const mat of (Array.isArray(o.material)?o.material:[o.material])){
+       if(mat?.isMeshStandardMaterial){mat.envMapIntensity=.38;mat.roughness=Math.max(.56,mat.roughness);}
+     }
+   }});
+ }
  const joints={};
  rig.traverse(o=>{if(o.isBone)joints[o.name]=o;});
+ if(detailed){joints.Spine1=joints.Spine01;joints.Spine2=joints.Spine;joints.Neck=joints.neck;}
  const sides=['Right','Left'];
  const required=['Hips',...sides.flatMap(s=>['Arm','ForeArm','Hand','UpLeg','Leg','Foot'].map(n=>s+n))];
  if(required.some(n=>!joints[n]))throw new Error('Chybí klouby pro animaci brankáře.');
@@ -3262,10 +3285,11 @@ function createGoalkeeper(source,sourceCenter){
    rig.position.x-=middle.x;
    rig.position.z+=-5.62-middle.z;
    rig.updateMatrixWorld(true);
-   dressRig(rig,joints,true);refineFace(rig,joints,true);
+   if(detailed)registerCementPortrait(rig,joints);
+   else {dressRig(rig,joints,true);refineFace(rig,joints,true);}
    const right=pos(joints.RightArm).sub(pos(joints.LeftArm));right.y=0;right.normalize();
    const direction=(x,y,z)=>right.clone().multiplyScalar(x).addScaledVector(up,y).addScaledVector(front,z).normalize();
-   const rest=Object.values(joints).map(b=>[b,b.quaternion.clone()]);
+   const rest=[...new Set(Object.values(joints).filter(Boolean))].map(b=>[b,b.quaternion.clone()]);
    const neutralKeeperHead=joints.Head?.getWorldQuaternion(new THREE.Quaternion());
    const groundKeeper=makeGrounding(rig,joints);groundKeeper();
     const base=rig.position.clone();
@@ -3337,6 +3361,7 @@ function createGoalkeeper(source,sourceCenter){
      aim(mid,end,reachable.clone().sub(pos(mid)));
    }
    function openPalm(side,fingerGoal){
+     if(detailKeeper){detailKeeper.aimPalm(side,fingerGoal,front);return;}
      const hand=joints[side+'Hand'],forearm=joints[side+'ForeArm'];
      const finger=hand.children.find(b=>b.isBone&&/middle/i.test(b.name))||hand.children.find(b=>b.isBone&&/index/i.test(b.name));
      if(!finger)return;
@@ -3511,10 +3536,12 @@ function createGoalkeeper(source,sourceCenter){
        rig.updateMatrixWorld(true);
      }
      groundKeeper();
+     if(detailKeeper)detailKeeper.updateElbows();
     }
     // Kontaktní objemy odpovídají skutečné animované kostře. Vzorkování
    // celé úsečky letu zabrání průletu míče končetinou mezi dvěma snímky.
    function handCenter(side){
+     if(detailKeeper)return detailKeeper.handCenter(side);
      const hand=joints[side+'Hand'],p=pos(hand);
      const f=hand.children.find(b=>b.isBone&&/middle/i.test(b.name))||hand.children.find(b=>b.isBone&&/index/i.test(b.name));
      return f?p.lerp(pos(f),.8).addScaledVector(facingFront,.018):p.addScaledVector(facingFront,.055);
