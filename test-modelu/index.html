@@ -2093,6 +2093,11 @@ const seriesLength=5;let roundResults=[],resultShownAt=0,gesture=null,shotDestin
  const breakPosition=new THREE.Vector2(0,13.8);
  const BREAK_START=13.8,BREAK_END=1.5,BREAK_WINDOW=6.0,BREAK_CYCLE=.66;
  const breakRun={phase:'ready',elapsed:0,speed:0,startX:0,startZ:BREAK_START,endX:0,vx:0,manual:false,steer:0,tapSign:0,tapUntil:-1,blocked:false,pending:null,zone:false,lastBounce:-1,lastStep:-1};
+ const defenderFaces=[
+   {shape:[.12,-.055,.15,-.025],style:[-.008,.55],hair:0x322c29,skin:[1.02,.98,.95]},
+   {shape:[-.105,.060,-.12,.13],style:[.009,0],hair:0x8c704a,skin:[1.04,1.025,.99]},
+   {shape:[.035,.015,-.10,.04],style:[.003,.82],hair:0x574037,skin:[.94,.97,.99]}
+ ];
  const defenderDefaults=[{x:0,z:3.6},{x:-2.7,z:4.7},{x:2.7,z:4.7}];
  const breakSetup={start:null,count:0,level:'medium',formation:'auto',positions:defenderDefaults.map(p=>({...p}))};
  let breakDraft=null,defenderSource=null,defenderTextures=null,defenderPool=[],defenderActive=[],defenderTemplateReady=false,defenderPrimaryIndex=-1;
@@ -2701,6 +2706,93 @@ function shooterYawDelta(forwardX,forwardZ,x,z){
  model.updateMatrixWorld(true);if(applyReadyPose)applyReadyPose();updateBall();
 }
 // Protiútok používá stejnou kostru, dráhu míče a fyziku zakončení.
+ // Jedna sdílená geometrie obličeje, na každém obránci vlastní anatomický profil.
+ function prepareDefenderFaces(rig){
+   const head=rig.getObjectByName('Head'),neck=rig.getObjectByName('Neck')||rig.getObjectByName('neck');
+   if(!head)return;
+   rig.updateMatrixWorld(true);
+   const origin=head.getWorldPosition(new THREE.Vector3()),neckPoint=neck?.getWorldPosition(new THREE.Vector3());
+   const baseline=origin.y+Math.max((neckPoint?.y??origin.y-.09)-origin.y+.045,-.075);
+   const box=new THREE.Box3(),parts=[],v=new THREE.Vector3();
+   rig.traverse(mesh=>{
+     if(!mesh.isMesh||!mesh.geometry?.attributes.position)return;
+     const count=mesh.geometry.attributes.position.count,raw=new Float32Array(count*3);let highest=-Infinity;
+     for(let i=0;i<count;i++){
+       mesh.getVertexPosition(i,v).applyMatrix4(mesh.matrixWorld);raw.set([v.x,v.y,v.z],i*3);highest=Math.max(highest,v.y);
+       if(v.y>=baseline&&Math.abs(v.x-origin.x)<.18&&Math.abs(v.z-origin.z)<.23)box.expandByPoint(v);
+     }
+     if(highest>baseline)parts.push({mesh,raw});
+   });
+   if(box.isEmpty())return;
+   const size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());
+   if(size.x<.07||size.x>.36||size.y<.09||size.y>.40||size.z<.07||size.z>.46)return;
+   for(const {mesh,raw} of parts){
+     const geo=mesh.geometry.clone(),coord=new Float32Array(raw.length);
+     for(let i=0;i<raw.length;i+=3){
+       coord[i]=(raw[i]-center.x)/(size.x*.5);
+       coord[i+1]=(raw[i+1]-box.min.y)/size.y;
+       coord[i+2]=(raw[i+2]-box.min.z)/size.z;
+     }
+     geo.setAttribute('defFaceCoord',new THREE.BufferAttribute(coord,3));mesh.geometry=geo;
+     // Deformace v metrech do vazebního prostoru skinované hlavy.
+     const i=mesh.isSkinnedMesh?mesh.skeleton.bones.indexOf(head):-1;
+     const world=i>=0?mesh.matrixWorld.clone().multiply(mesh.bindMatrixInverse).multiply(head.matrixWorld).multiply(mesh.skeleton.boneInverses[i]).multiply(mesh.bindMatrix):mesh.matrixWorld;
+     mesh.userData.defFaceBasis=new THREE.Matrix3().setFromMatrix4(world).invert().toArray();
+     mesh.userData.defFaceSize=[size.x*.5,size.y,size.z];
+   }
+ }
+ function applyDefenderFace(rig,source,index){
+   const profile=defenderFaces[index%defenderFaces.length],originals=[],copies=[];
+   source.traverse(o=>{if(o.isMesh)originals.push(o);});rig.traverse(o=>{if(o.isMesh)copies.push(o);});
+   const shape={value:new THREE.Vector4().fromArray(profile.shape)},style={value:new THREE.Vector2().fromArray(profile.style)};
+   const hair={value:new THREE.Color(profile.hair)},skin={value:new THREE.Vector3().fromArray(profile.skin)};
+   copies.forEach((mesh,i)=>{
+     const original=originals[i],basis=original?.userData.defFaceBasis,size=original?.userData.defFaceSize;
+     if(!basis||!size||!mesh.geometry.getAttribute('defFaceCoord'))return;
+     const patch=old=>{
+       if(!old?.isMeshStandardMaterial)return old;
+       const mat=old.clone(),previous=old.onBeforeCompile.bind(old),key=old.customProgramCacheKey();
+       mat.onBeforeCompile=(shader,renderer)=>{
+         previous(shader,renderer);
+         Object.assign(shader.uniforms,{defFaceShape:shape,defFaceStyle:style,defHairTone:hair,defSkinTone:skin,defFaceBasis:{value:new THREE.Matrix3().fromArray(basis)},defFaceSize:{value:new THREE.Vector3().fromArray(size)}});
+         shader.vertexShader='attribute vec3 defFaceCoord; varying vec3 vDefFace; uniform vec4 defFaceShape; uniform vec2 defFaceStyle; uniform vec3 defFaceSize; uniform mat3 defFaceBasis;\n'+shader.vertexShader;
+         shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+           vDefFace=defFaceCoord;
+           vec3 f=defFaceCoord;
+           float a=abs(f.x);
+           float mask=smoothstep(.035,.18,f.y)*(1.-smoothstep(1.02,1.16,f.y))*(1.-smoothstep(1.06,1.30,a))*(1.-smoothstep(1.05,1.22,f.z))*smoothstep(-.18,-.02,f.z);
+           float jy=(f.y-.25)/.15;float jaw=exp(-jy*jy)*smoothstep(.20,.65,a);
+           vec2 n=vec2(f.x/.23,(f.y-.455)/.13);float nose=exp(-dot(n,n))*smoothstep(.72,.94,f.z);
+           float crown=smoothstep(.67,.95,f.y);
+           vec3 delta=vec3(f.x*defFaceSize.x*(defFaceShape.x+defFaceShape.z*jaw),
+             (f.y-.45)*defFaceSize.y*defFaceShape.y+crown*defFaceStyle.x,
+             nose*defFaceShape.w*defFaceSize.z);
+           transformed+=defFaceBasis*(delta*mask);
+         `);
+         shader.fragmentShader='varying vec3 vDefFace; uniform vec2 defFaceStyle; uniform vec3 defHairTone,defSkinTone;\n'+shader.fragmentShader;
+         shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+           vec3 df=vDefFace;float ax=abs(df.x);
+           float faceMask=smoothstep(.06,.18,df.y)*(1.-smoothstep(1.03,1.13,df.y))*(1.-smoothstep(1.02,1.22,ax))*(1.-smoothstep(1.04,1.18,df.z))*smoothstep(-.14,.02,df.z);
+           float lum=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
+           float crown=smoothstep(.72,.88,df.y),rear=(1.-smoothstep(.24,.53,df.z))*smoothstep(.39,.68,df.y);
+           float hairMask=max(crown,rear)*faceMask;
+           float dark=1.-smoothstep(.16,.48,lum);
+           diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*defSkinTone,faceMask*(1.-hairMask)*.65);
+           diffuseColor.rgb=mix(diffuseColor.rgb,defHairTone*(.61+.62*lum),hairMask*(.30+.55*dark));
+           float beard=(1.-smoothstep(.20,.36,df.y))*smoothstep(.06,.15,df.y)*smoothstep(.58,.78,df.z);
+           float sideBeard=smoothstep(.46,.79,ax)*smoothstep(.13,.25,df.y)*(1.-smoothstep(.36,.48,df.y))*smoothstep(.36,.58,df.z);
+           float grain=.8+.2*sin(df.x*180.)*sin(df.y*205.);
+           diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*.76+defHairTone*.13,max(beard,sideBeard)*faceMask*defFaceStyle.y*grain*.65);
+         `);
+       };
+       mat.customProgramCacheKey=()=>key+'-defender-faces-v1';
+       // Dres soupeře se musí měnit i po pozdější změně barvy střelce.
+       kitPrintRefresh.push(()=>{if(mat.map!==old.map){mat.map=old.map;mat.needsUpdate=true;}});
+       return mat;
+     };
+     mesh.material=Array.isArray(original.material)?original.material.map(patch):patch(original.material);
+   });
+ }
  function makeBreakDefender(index){
    const anchor=new THREE.Group(),joints={},rest=new Map();
    let rig=null;
@@ -2716,9 +2808,11 @@ function shooterYawDelta(forwardX,forwardZ,x,z){
        defenderSource.updateMatrixWorld(true);
        const feet=v('RightFoot').add(v('LeftFoot')).multiplyScalar(.5);
        defenderSource.position.x-=feet.x;defenderSource.position.z-=feet.z;defenderSource.updateMatrixWorld(true);
+       try{prepareDefenderFaces(defenderSource);}catch(e){console.warn('Příprava vzhledu obránců:',e);}
        defenderTemplateReady=true;
      }
      rig=clonePlayerRig(defenderSource);
+     try{applyDefenderFace(rig,defenderSource,index);}catch(e){console.warn('Vzhled obránce:',e);}
      rig.traverse(o=>{if(o.isBone){joints[o.name]=o;rest.set(o,o.quaternion.clone());}if(o.isMesh){o.castShadow=false;o.receiveShadow=false;}});
      if(!['RightArm','LeftArm','RightForeArm','LeftForeArm','RightHand','LeftHand','RightUpLeg','LeftUpLeg','RightLeg','LeftLeg','RightFoot','LeftFoot'].every(n=>joints[n]))throw new Error('Kostra obránce není dostupná');
    }catch(e){
@@ -2730,7 +2824,8 @@ function shooterYawDelta(forwardX,forwardZ,x,z){
      const red=new THREE.MeshStandardMaterial({color:0xaa263c,roughness:.88}),dark=new THREE.MeshStandardMaterial({color:0x202c3b}),skin=new THREE.MeshStandardMaterial({color:0xc38d66});
      const part=(geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);anchor.add(m);return m;};
      part(new THREE.CapsuleGeometry(.25,.36,4,8),red,0,1.19,0);
-     part(new THREE.SphereGeometry(.12,12,8),skin,0,1.73,0);
+     const face=defenderFaces[index%defenderFaces.length];const headPart=part(new THREE.SphereGeometry(.12,12,8),skin,0,1.73,0);headPart.scale.set(1+face.shape[0],1+face.shape[1],1);
+     const hairMat=new THREE.MeshStandardMaterial({color:face.hair,roughness:.92});part(new THREE.SphereGeometry(.115,10,6,0,Math.PI*2,0,Math.PI*.52),hairMat,0,1.77+face.style[0],0);
      for(const side of [-1,1]){
        part(new THREE.CapsuleGeometry(.105,.66,4,8),dark,side*.13,.47,0);
        const arm=part(new THREE.CapsuleGeometry(.075,.46,4,8),skin,side*.32,1.40,0);arm.rotation.z=-side*.65;
