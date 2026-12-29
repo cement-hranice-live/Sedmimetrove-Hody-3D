@@ -31,7 +31,7 @@ footer{font-size:11px;color:#9ebccc;line-height:1.4;margin-top:9px}footer a{colo
 </head>
 <body><main>
 <header><div class="heading"><img src="/Cement-Hranice-Live/znak-tj-cement-hranice-1.png?v=3" alt="Znak TJ Cement Hranice"><div><h1>Hráč Cement Hranice</h1><p>3D ZKOUŠKA NOVÉ POSTAVY</p></div></div><a href="../test-modelu/">Zpět do hry</a></header>
-<section class="stage" id="stage" aria-label="3D model házenkáře"><img id="poster" src="./cement-front.jpg?v=4" alt="Skutečný render nového 3D házenkáře v klubovém dresu"><span class="stage-label">HRANICE · 2</span><div id="loading" role="status">Načítám 3D model…</div></section>
+<section class="stage" id="stage" aria-label="3D model házenkáře"><img id="poster" src="./cement-front.jpg?v=6" alt="Skutečný render nového 3D házenkáře v klubovém dresu"><span class="stage-label">HRANICE · 2</span><div id="loading" role="status">Načítám 3D model…</div></section>
 <div class="controls" aria-label="Pohled na hráče">
  <button data-view="full" aria-pressed="true" type="button">Celá postava</button><button data-view="front" aria-pressed="false" type="button">Zepředu</button><button data-view="back" aria-pressed="false" type="button">Zezadu</button><button data-view="face" aria-pressed="false" type="button" disabled>Detail obličeje</button>
 </div>
@@ -46,7 +46,7 @@ let viewer=null,currentView='full';
 function setView(view){
  currentView=view;viewBtns.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===view)));
  if(viewer){viewer.fit(view);return;}
- poster.src=view==='back'?'./cement-back.jpg?v=4':'./cement-front.jpg?v=4';
+ poster.src=view==='back'?'./cement-back.jpg?v=6':'./cement-front.jpg?v=6';
  poster.alt=view==='back'?'Skutečný zadní render 3D dresu HRANICE s číslem 2':'Skutečný přední render 3D házenkáře v klubovém dresu';
 }
 viewBtns.forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));
@@ -92,6 +92,89 @@ if(renderer){
   const world=b.getWorldQuaternion(new THREE.Quaternion()),parent=b.parent.getWorldQuaternion(new THREE.Quaternion());
   b.quaternion.copy(parent.invert().multiply(new THREE.Quaternion().setFromUnitVectors(d,target.clone().normalize())).multiply(world)).normalize();
   model.updateMatrixWorld(true);
+ }
+ // Preserve elbow volume with a bank of intermediate skin transforms.
+ // The original glTF uses linear blend skinning, which collapses a cross
+ // section when two arm bones bend and twist in different directions.
+ // Each elbow vertex now blends only between adjacent small rotations.
+ const elbowPatches=[],ELBOW_STEPS=8;
+ function installElbowHelpers(){
+  model.traverse(mesh=>{
+   if(!mesh.isSkinnedMesh)return;
+   const source=mesh.skeleton,indices=mesh.geometry.getAttribute('skinIndex'),weights=mesh.geometry.getAttribute('skinWeight'),position=mesh.geometry.getAttribute('position');
+   if(!indices||!weights||!position)return;
+   const banks=[];
+   for(const side of ['Right','Left']){
+    const upper=source.bones.indexOf(joints[side+'Arm']),fore=source.bones.indexOf(joints[side+'ForeArm']);
+    if(upper<0||fore<0)continue;
+    const pivot=new THREE.Vector3().setFromMatrixPosition(source.boneInverses[fore].clone().invert());
+    banks.push({side,upper,fore,pivot,vertices:[]});
+   }
+   if(!banks.length)return;
+   const ix=new Uint16Array(indices.count*4),wt=new Float32Array(weights.count*4);
+   const v=new THREE.Vector3(),skinV=new THREE.Vector3();
+   for(let i=0;i<indices.count;i++){
+    const off=i*4;
+    for(let k=0;k<4;k++){ix[off+k]=indices.getComponent(i,k);wt[off+k]=weights.getComponent(i,k);}
+    for(const bank of banks){
+     let a=-1,b=-1;
+     for(let k=0;k<4;k++){
+      if(ix[off+k]===bank.upper&&wt[off+k]>.0001)a=k;
+      if(ix[off+k]===bank.fore&&wt[off+k]>.0001)b=k;
+     }
+     if(a<0||b<0)continue;
+     const sum=wt[off+a]+wt[off+b];
+     if(sum<.70)continue; // do not touch unrelated shoulders or hands
+     // Restrict correction to the actual neighborhood of the elbow in bind space.
+     v.fromBufferAttribute(position,i);skinV.copy(v).applyMatrix4(mesh.bindMatrix);
+     // Skin bind space for this asset is in metres; local bone axes may use centimetres.
+     if(skinV.distanceTo(bank.pivot)>.15)continue;
+     bank.vertices.push({off,a,b,sum,ratio:wt[off+b]/sum});
+    }
+   }
+   const active=banks.filter(b=>b.vertices.length);
+   if(!active.length)return;
+   const bones=source.bones.slice(),inverses=source.boneInverses.slice();
+   for(const bank of active){
+    bank.ids=[bank.upper];bank.helpers=[];
+    for(let j=1;j<ELBOW_STEPS;j++){
+     const helper=new THREE.Bone();helper.name=bank.side+'ElbowVolume'+j;helper.matrixAutoUpdate=false;
+     bank.ids.push(bones.length);bank.helpers.push(helper);bones.push(helper);inverses.push(new THREE.Matrix4());
+    }
+    bank.ids.push(bank.fore);
+    for(const {off,a,b,sum,ratio} of bank.vertices){
+     const x=THREE.MathUtils.clamp(ratio*ELBOW_STEPS,0,ELBOW_STEPS),lo=Math.min(ELBOW_STEPS-1,Math.floor(x)),f=x-lo;
+     ix[off+a]=bank.ids[lo];ix[off+b]=bank.ids[lo+1];
+     wt[off+a]=sum*(1-f);wt[off+b]=sum*f;
+    }
+   }
+   // Only the body has arm weights; its original skeleton remains intact
+   // for the gameplay joints, and the shoes retain their original skeleton.
+   mesh.geometry.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(ix,4));
+   mesh.geometry.setAttribute('skinWeight',new THREE.Float32BufferAttribute(wt,4));
+   mesh.skeleton=new THREE.Skeleton(bones,inverses);
+   elbowPatches.push({mesh,source,banks:active});
+  });
+  updateElbowHelpers();
+ }
+ function updateElbowHelpers(){
+  for(const patch of elbowPatches){
+   for(const bank of patch.banks){
+    const src=patch.source;
+    const a=new THREE.Matrix4().multiplyMatrices(src.bones[bank.upper].matrixWorld,src.boneInverses[bank.upper]);
+    const b=new THREE.Matrix4().multiplyMatrices(src.bones[bank.fore].matrixWorld,src.boneInverses[bank.fore]);
+    const pa=new THREE.Vector3(),pb=new THREE.Vector3(),qa=new THREE.Quaternion(),qb=new THREE.Quaternion(),sa=new THREE.Vector3(),sb=new THREE.Vector3();
+    a.decompose(pa,qa,sa);b.decompose(pb,qb,sb);
+    const pivotA=bank.pivot.clone().applyMatrix4(a),pivotB=bank.pivot.clone().applyMatrix4(b);
+    for(let i=0;i<bank.helpers.length;i++){
+     const t=(i+1)/ELBOW_STEPS,rotation=qa.clone().slerp(qb,t),scale=sa.clone().lerp(sb,t);
+     // Both transforms meet at the joint. Keep that pivot fixed, rotating
+     // the whole cross section instead of averaging two distant surfaces.
+     const p=pivotA.clone().lerp(pivotB,t).sub(bank.pivot.clone().multiply(scale).applyQuaternion(rotation));
+     bank.helpers[i].matrixWorld.compose(p,rotation,scale);
+    }
+   }
+  }
  }
  // The new model has one bone for each hand. Derive the palm axes from the
  // actual skinned vertices of the right hand, so a change of the mesh cannot
@@ -310,7 +393,7 @@ if(renderer){
    const mix=1-THREE.MathUtils.smoothstep(t,.025,.32)+THREE.MathUtils.smoothstep(t,1.42,1.82);
    if(mix>0){idleGrip.forEach((q,b)=>b.quaternion.slerp(q,mix).normalize());model.updateMatrixWorld(true);}
   }
-  if(moveBall)placeBall(t);
+  if(moveBall){updateElbowHelpers();placeBall(t);}
  }
  function prepareRelease(){
   // Measure the incoming velocity from precisely the baked rotations used
@@ -345,7 +428,7 @@ if(renderer){
   while(hi-lo>1){const mid=(lo+hi)>>1;if(motionFrames[mid].t<=t)lo=mid;else hi=mid;}
   const a=motionFrames[lo],b=motionFrames[hi],u=THREE.MathUtils.clamp((t-a.t)/Math.max(1e-8,b.t-a.t),0,1);
   motionBones.forEach((bone,i)=>bone.quaternion.copy(a.quats[i]).slerp(b.quats[i],u).normalize());
-  model.updateMatrixWorld(true);placeBall(t);
+  model.updateMatrixWorld(true);updateElbowHelpers();placeBall(t);
  }
  function animate(now){
   if(!playing)return;
@@ -373,7 +456,7 @@ if(renderer){
   const box=new THREE.Box3().setFromObject(inner),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());
   if(!Number.isFinite(size.y)||size.y<.03||size.y>10)throw Error('Neplatný rozměr postavy');
   const group=new THREE.Group(),scale=1.82/size.y;group.add(inner);group.scale.setScalar(scale);group.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);model=group;scene.add(group);model.updateMatrixWorld(true);
-  findRightHandAxes();prepareIdleGrip();if(gripCenter){
+  findRightHandAxes();prepareIdleGrip();installElbowHelpers();if(gripCenter){
    ball=makeBall();scene.add(ball);
    bakeMotion();prepareRelease();
   }
