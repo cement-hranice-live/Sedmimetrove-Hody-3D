@@ -1444,7 +1444,7 @@ function fanSegment(mesh,i,p,a,b,width,color){
    fanDummy.updateMatrix();fanScarves.setMatrixAt(p.scarf,fanDummy.matrix);
  }
  // Detailní LOD pouze pro televizní záběr.
- const closeFanGeo=new THREE.SphereGeometry(.5,lowEnd?10:14,lowEnd?7:10),closeFanPartCount=24;
+ 
  // Reuse the already loaded scanned athlete, with separate skeletons + civilian wardrobe.
  // Only the camera's foreground is upgraded, no new network assets or gameplay skeleton changes.
  function prepareRealFanTemplate(){
@@ -1481,7 +1481,35 @@ function fanSegment(mesh,i,p,a,b,width,color){
    }
    geo.setAttribute('fanRestPos',new THREE.BufferAttribute(coords,3));
    geo.setAttribute('fanClothMask',new THREE.BufferAttribute(mask,3));
-   realFanTemplate={rig,bodyName:mesh.name};return realFanTemplate;
+   // Změř skutečný směr prstů a plochu dlaně ze skinované geometrie jednou.
+   const handAxes={};
+   for(const side of ['Right','Left']){
+     const hand=rig.getObjectByName(side+'Hand'),index=mesh.skeleton.bones.indexOf(hand);
+     if(!hand||index<0||!inds||!weights)continue;
+     const samples=[],wrist=hand.getWorldPosition(new THREE.Vector3());let maxLength=0;
+     for(let i=0;i<geo.attributes.position.count;i++){
+       let w=0;for(let k=0;k<4;k++)if(inds.getComponent(i,k)===index)w+=weights.getComponent(i,k);
+       if(w<.55)continue;
+       mesh.getVertexPosition(i,pt).applyMatrix4(mesh.matrixWorld);
+       const distance=pt.distanceTo(wrist);if(distance<.008||distance>.30)continue;
+       samples.push({v:hand.worldToLocal(pt.clone()),w,distance});maxLength=Math.max(maxLength,distance);
+     }
+     if(samples.length<8)continue;
+     const axis=new THREE.Vector3();let weight=0;
+     for(const a of samples)if(a.distance>maxLength*.55){axis.addScaledVector(a.v,a.w);weight+=a.w;}
+     if(weight<.1||axis.lengthSq()<1e-8)continue;axis.normalize();
+     const u=new THREE.Vector3(1,0,0).addScaledVector(axis,-axis.x);if(u.lengthSq()<1e-4)u.set(0,1,0).addScaledVector(axis,-axis.y);u.normalize();
+     const v=axis.clone().cross(u).normalize();let su=0,sv=0,suu=0,svv=0,suv=0,n=0;
+     for(const a of samples){const x=a.v.dot(u),y=a.v.dot(v),w=a.w;su+=x*w;sv+=y*w;suu+=x*x*w;svv+=y*y*w;suv+=x*y*w;n+=w;}
+     const angle=.5*Math.atan2(2*(suv-su*sv/n),suu-su*su/n-svv+sv*sv/n);
+     const width=u.multiplyScalar(Math.cos(angle)).addScaledVector(v,Math.sin(angle)).normalize();
+     const palm=axis.clone().cross(width).normalize(),unit=hand.getWorldScale(new THREE.Vector3()).x,length=maxLength/unit;
+     let mid=0,tip=0,mw=0,tw=0;
+     for(const a of samples){const l=a.v.dot(axis)/length,h=a.v.dot(palm);if(l>.35&&l<.65){mid+=h*a.w;mw+=a.w;}if(l>.88){tip+=h*a.w;tw+=a.w;}}
+     if(tw&&mw&&tip/tw<mid/mw)palm.negate();
+     handAxes[side]={axis,palm};
+   }
+   realFanTemplate={rig,bodyName:mesh.name,handAxes};return realFanTemplate;
  }
  function makeRealFan(){
    const tpl=prepareRealFanTemplate(),rig=clonePlayerRig(tpl.rig),anchor=new THREE.Group(),joints={},rest=new Map();
@@ -1513,7 +1541,7 @@ function fanSegment(mesh,i,p,a,b,width,color){
    const required=['Hips',...['Right','Left'].flatMap(side=>['Arm','ForeArm','Hand','UpLeg','Leg','Foot'].map(n=>side+n))];
    if(required.some(n=>!joints[n]))throw new Error('Chybí klouby diváka.');
    anchor.add(rig);anchor.visible=false;hallDecor.add(anchor);
-   return {anchor,rig,joints,rest,colors,person:null,last:-100};
+   return {anchor,rig,joints,rest,colors,handAxes:tpl.handAxes,person:null,last:-100};
  }
  function hideBaseFan(p){
    const i=spectators.indexOf(p);
@@ -1533,9 +1561,21 @@ function fanSegment(mesh,i,p,a,b,width,color){
    stopRealFans();
    try{
      const c=crowdCut,people=closeFanGroups.find(g=>g.side===side).people;
-     const chosen=people.filter(p=>Math.abs(p.x-c.focusX)<2.35&&p.z>=c.focusZ-1.10)
-       .sort((a,b)=>Math.abs(a.x-c.focusX)+.47*Math.abs(a.z-c.focusZ)-.07*a.active-(Math.abs(b.x-c.focusX)+.47*Math.abs(b.z-c.focusZ)-.07*b.active))
-       .slice(0,lowEnd?10:16);
+     // Ohodnoť přímo viditelnost ve všech fázích nájezdu, nejen vzdálenost lavice.
+     const candidates=people.filter(p=>Math.abs(p.x-c.focusX)<2.65&&Math.abs(p.z-c.focusZ)<2);
+     const scores=new Map(candidates.map(p=>[p,Infinity]));
+     for(const progress of [0,.5,1]){
+       positionCrowdCamera(progress);
+       for(const p of candidates){
+         const z=p.z+.04,y=p.y+.80+(p.active>.53?.24:0);
+         const head=hallDecor.localToWorld(new THREE.Vector3(p.x,y+.20,z)).project(camera);
+         const torso=hallDecor.localToWorld(new THREE.Vector3(p.x,y-.25,z)).project(camera);
+         const score=Math.min(...[head,torso].map(v=>Math.abs(v.x)*1.0+Math.abs(v.y)*.65))+.045*Math.abs(p.z-c.focusZ);
+         scores.set(p,Math.min(scores.get(p),score));
+       }
+     }
+     positionCrowdCamera();
+     const chosen=candidates.sort((a,b)=>scores.get(a)-scores.get(b)).slice(0,lowEnd?6:8);
      while(realFanPool.length<chosen.length)realFanPool.push(makeRealFan());
      for(let i=0;i<chosen.length;i++){
        const p=chosen[i],a=realFanPool[i];a.person=p;a.last=-100;
@@ -1556,6 +1596,9 @@ function fanSegment(mesh,i,p,a,b,width,color){
    rest.forEach((q,b)=>b.quaternion.copy(q));anchor.updateWorldMatrix(true,true);
    const axis=anchor.getWorldQuaternion(new THREE.Quaternion()),pos=b=>b.getWorldPosition(new THREE.Vector3());
    const dir=(x,y,z)=>new THREE.Vector3(x,y,z).applyQuaternion(axis).normalize();
+   // Anatomické pravé rameno je v pohledu zepředu na levé straně obrazu.
+   const rightSign=Math.sign(pos(joints.RightArm).sub(pos(joints.LeftArm)).dot(dir(1,0,0)))||-1;
+   const sides=[['Right',rightSign],['Left',-rightSign]];
    function aim(b,c,target){
      if(!b||!c)return;
      const old=pos(c).sub(pos(b)).normalize();
@@ -1573,7 +1616,7 @@ function fanSegment(mesh,i,p,a,b,width,color){
      const elbow=root.clone().addScaledVector(d,along).addScaledVector(bend,Math.sqrt(Math.max(0,l1*l1-along*along)));
      aim(top,mid,elbow.sub(root));aim(mid,end,root.addScaledVector(d,reach).sub(pos(mid)));
    }
-   for(const [side,sign] of [['Right',1],['Left',-1]]){
+   for(const [side,sign] of sides){
      const hip=joints[side+'UpLeg'],knee=joints[side+'Leg'],foot=joints[side+'Foot'];
      aim(hip,knee,dir(sign*.12,-.12-.88*rise,1-.94*rise));
      aim(knee,foot,dir(sign*.045,-1,.12-.055*rise));
@@ -1585,72 +1628,59 @@ function fanSegment(mesh,i,p,a,b,width,color){
    const chest=pos(joints.RightArm).add(pos(joints.LeftArm)).multiplyScalar(.5),half=pos(joints.RightArm).distanceTo(pos(joints.LeftArm))*.5;
    const scale=p.scale;
    const hands=[];
-   for(const [side,sign] of [['Right',1],['Left',-1]]){
+   function orientHand(side,sign,fore,hand,wanted,palmWanted){
+     const axes=a.handAxes?.[side];if(!axes)return;
+     // Omez ohnutí zápěstí vzhledem k předloktí, ať nevznikne opačně přetočená dlaň.
+     const along=pos(hand).sub(pos(fore)).normalize();
+     const angle=along.angleTo(wanted);
+     if(angle>.72){const correction=new THREE.Quaternion().setFromUnitVectors(along,wanted);wanted=along.clone().applyQuaternion(new THREE.Quaternion().slerp(correction,.72/angle)).normalize();}
+     function worldRotate(bone,q){
+       const w=bone.getWorldQuaternion(new THREE.Quaternion()),parent=bone.parent.getWorldQuaternion(new THREE.Quaternion());
+       bone.quaternion.copy(parent.invert().multiply(q).multiply(w)).normalize();bone.updateWorldMatrix(true,true);
+     }
+     function align(){
+       const current=axes.axis.clone().applyQuaternion(hand.getWorldQuaternion(new THREE.Quaternion())).normalize();
+       worldRotate(hand,new THREE.Quaternion().setFromUnitVectors(current,wanted));
+     }
+     function twist(){
+       const current=axes.palm.clone().applyQuaternion(hand.getWorldQuaternion(new THREE.Quaternion()));
+       current.addScaledVector(wanted,-current.dot(wanted));const target=palmWanted.clone().addScaledVector(wanted,-palmWanted.dot(wanted));
+       if(current.lengthSq()<1e-8||target.lengthSq()<1e-8)return 0;
+       current.normalize();target.normalize();return Math.atan2(wanted.dot(current.clone().cross(target)),current.dot(target));
+     }
+     align();const roll=twist();
+     worldRotate(fore,new THREE.Quaternion().setFromAxisAngle(along,roll*.72));align();
+     worldRotate(hand,new THREE.Quaternion().setFromAxisAngle(wanted,twist()));
+   }
+   for(const [side,sign] of sides){
      const shoulder=joints[side+'Arm'],elbow=joints[side+'ForeArm'],hand=joints[side+'Hand'];
-     let x=half*.72,y=-.43,z=.25;
+     let x=half/scale*.92,y=-.43,z=.21;
      if(style==='clap'){
        const clap=(1+Math.sin(time*(10+p.tempo)+p.phase))*.5;
-       x=THREE.MathUtils.lerp(x,.044+.12*clap,reaction);y=THREE.MathUtils.lerp(y,-.11+.03*wave,reaction);z=THREE.MathUtils.lerp(z,.34,reaction);
+       x=THREE.MathUtils.lerp(x,.057+.13*clap,reaction);y=THREE.MathUtils.lerp(y,-.14+.025*wave,reaction);z=THREE.MathUtils.lerp(z,.31,reaction);
      }else if(style==='raise'||style==='scarf'){
-       x=THREE.MathUtils.lerp(x,style==='scarf'?.37:.25+.045*wave,reaction);y=THREE.MathUtils.lerp(y,.36+.045*Math.sin(time*5+p.phase+sign),reaction);z=THREE.MathUtils.lerp(z,.15,reaction);
+       x=THREE.MathUtils.lerp(x,style==='scarf'?.34:.28+.04*wave,reaction);y=THREE.MathUtils.lerp(y,(style==='scarf'?.48:.37)+.035*Math.sin(time*4+p.phase+sign),reaction);z=THREE.MathUtils.lerp(z,style==='scarf'?.19:.14,reaction);
      }
      const target=chest.clone().addScaledVector(dir(1,0,0),sign*x*scale).addScaledVector(dir(0,1,0),y*scale).addScaledVector(dir(0,0,1),z*scale);
-     solve(shoulder,elbow,hand,target,dir(sign*.7,-.45,.25));
-     hands.push(hallDecor.worldToLocal(pos(hand)));
+     solve(shoulder,elbow,hand,target,dir(sign*.85,-.60,.14));
+     const along=pos(hand).sub(pos(elbow)).normalize();
+     let wanted=along.clone(),palm=dir(0,-1,.12);
+     if(style==='clap'){wanted.lerp(dir(-sign*.08,.82,.57),reaction).normalize();palm.lerp(dir(-sign,0,.03),reaction).normalize();}
+     else if(style==='raise'||style==='scarf'){wanted.lerp(dir(sign*.07,.97,.18),reaction).normalize();palm.lerp(style==='scarf'?dir(-sign,.02,.15):dir(0,0,1),reaction).normalize();}
+     orientHand(side,sign,elbow,hand,wanted,palm);
+     hands.push(hallDecor.worldToLocal(pos(hand).addScaledVector(wanted,.065*scale)));
    }
-   if(p.scarf>=0){const local=h=>[(h.x-p.x)/p.scale,(h.y-p.y)/p.scale,(h.z-p.z)/p.scale];fanScarfPose(p,local(hands[1]),local(hands[0]),style==='scarf'&&reaction>.65);fanScarves.instanceMatrix.needsUpdate=true;}
+   if(p.scarf>=0){const local=h=>[(h.x-p.x)/p.scale,(h.y-p.y)/p.scale,(h.z-p.z)/p.scale];hands.sort((a,b)=>a.x-b.x);fanScarfPose(p,local(hands[0]),local(hands[1]),style==='scarf'&&reaction>.65);fanScarves.instanceMatrix.needsUpdate=true;}
    a.anchor.visible=true;
  }
  function updateRealFans(side,time,force){
    startRealFans(side);
-   try{for(const a of realFanActive){if(force||time-a.last>=1/(lowEnd?20:30)){poseRealFan(a,time);a.last=time;}}}
+   try{for(const a of realFanActive){if(force||time-a.last>=1/(lowEnd?18:26)){poseRealFan(a,time);a.last=time;}}}
    catch(e){console.warn('Animace publika:',e);stopRealFans();realFanDisabled=true;updateAudience(time,true);}
  }
- const closeFanGroups=[-1,1].map(side=>{
-   const people=spectators.filter(p=>p.yaw===0&&Math.sign(p.x)===side&&Math.abs(p.x-side*4.65)<3.15);
-   const mesh=new THREE.InstancedMesh(closeFanGeo,fanMat,people.length*closeFanPartCount);
-   mesh.frustumCulled=false;mesh.visible=false;
-   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);hallDecor.add(mesh);
-   return {side,people,mesh,last:-100};
- });
- function updateCloseFans(side,time,force=false){
-    updateRealFans(side,time,force);
-   for(const g of closeFanGroups){
-     g.mesh.visible=g.side===side;
-     if(!g.mesh.visible||(!force&&g.last===crowdLastUpdate))continue;
-     g.last=crowdLastUpdate;let i=0;
-     for(const p of g.people){
-       if(p.realFan){fanDummy.position.set(0,0,0);fanDummy.rotation.set(0,0,0);fanDummy.scale.set(0,0,0);fanDummy.updateMatrix();for(let j=0;j<closeFanPartCount;j++)g.mesh.setMatrixAt(i++,fanDummy.matrix);continue;}
-       const y=p.lastRise,shift=p.lastLean+y*.20;
-       const {reaction,style}=audienceReaction(crowdKind,time-crowdCheerAt,p);
-       const open=(style==='raise'||style==='scarf')?reaction*(.012+.009*(.5+.5*Math.sin(time*5+p.phase))):.004;
-       const tint=(c,k)=>fanTint.set(c).multiplyScalar(k).getHex();
-       const skinShade=tint(p.skin,.84),lip=tint(p.skin,.65),shirtShade=tint(p.shirt,.78),shirtLight=tint(p.shirt,1.14);
-       const eyeColor=p.hairStyle>.72?0x667d83:0x49382d;
-       const add=(x,h,z,w,t,d,c)=>fanEllipsoid(g.mesh,i++,p,x,h+y,z+shift,w,t,d,c);
-       add(0,.80,-.015,.207,.262,.217,p.skin);
-       add(0,.865,-.045,.222,p.hairStyle>.6?.224:.154,.222,p.hair);
-       for(const sign of [-1,1]){
-         add(sign*.104,.788,-.02,.038,.070,.046,p.skin);
-         add(sign*.111,.79,.002,.013,.036,.012,skinShade);
-         add(sign*.039,.814,.087,.042,.021,.015,0xe5ddd4);
-         add(sign*.039,.814,.097,.016,.018,.012,eyeColor);
-         add(sign*.039,.814,.104,.008,.010,.007,0x211c19);
-         add(sign*.039,.839,.085,.043,.009,.012,p.hair);
-         add(sign*.051,.903,-.006,.065,.044,.117,p.hair);
-         add(sign*.062,.625,.132,.066,.019,.016,p.club?0xe8ecf1:shirtShade);
-         add(sign*.094,.345,.115,.014,.21,.012,shirtShade);
-       }
-       add(0,.785,.118,.043,.046,.039,p.skin);
-       add(0,.744,.087,.059,.012+open,.020,lip);
-       add(0,.746,.100,.047,.005+open*.62,.007,0x39221f);
-       add(p.hairStyle>.48?-.08:.08,.515,.121,.055,.048,.016,p.club?0xe8ecf1:shirtLight);
-     }
-     g.mesh.instanceMatrix.needsUpdate=true;
-     if(g.mesh.instanceColor)g.mesh.instanceColor.needsUpdate=true;
-   }
- }
- function hideCloseFans(){for(const g of closeFanGroups)g.mesh.visible=false;stopRealFans();updateAudience(keeperTime,true);}
+ const closeFanGroups=[-1,1].map(side=>({side,people:spectators.filter(p=>p.yaw===0&&Math.sign(p.x)===side&&Math.abs(p.x-side*4.65)<3.15)}));
+ function updateCloseFans(side,time,force=false){updateRealFans(side,time,force);}
+ function hideCloseFans(){stopRealFans();updateAudience(keeperTime,true);}
  let crowdCheerAt=-100,crowdKind='none',crowdLastUpdate=-100,crowdCut=null;
  function audienceReaction(kind,since,p){
    const duration=kind==='goal'?5.25:kind==='save'?2.7:1.75;
@@ -5040,10 +5070,12 @@ function pointOnFlightAtZ(z){
    crowdKind=outcome==='goal'?'goal':outcome==='save'||outcome==='caught'?'save':'miss';
    crowdCheerAt=keeperTime;
    if(outcome==='goal'){
-     const side=roundResults.filter(r=>r==='goal').length%2===0?-1:1;
+     const goalNumber=roundResults.filter(r=>r==='goal').length,side=goalNumber%2===0?-1:1;
+     const angle=(goalNumber-1)%4,offset=[-.7,.45,.8,-.25][angle];
      const candidates=closeFanGroups.find(g=>g.side===side).people.filter(p=>p.z<-10.15&&p.z>-11.5&&p.active>.4);
-     const focus=candidates.reduce((best,p)=>!best||Math.abs(p.x-side*4.65)<Math.abs(best.x-side*4.65)?p:best,null);
-     crowdCut={start:keeperTime+.65,end:keeperTime+4.65,active:false,sector:side,focusX:focus?.x??side*4.65,focusY:focus?focus.y+.56:4.45,focusZ:focus?.z??-11.05,message:gameRole==='keeper'?'INKASOVANÝ GÓL!':'GÓL!'};
+     const focus=candidates.reduce((best,p)=>!best||Math.abs(p.x-(side*4.65+offset))<Math.abs(best.x-(side*4.65+offset))?p:best,null);
+     if(realFanSource&&!realFanDisabled)crowdCut={start:keeperTime+.65,end:keeperTime+4.65,active:false,sector:side,angle,focusX:focus?.x??side*4.65,focusY:focus?focus.y+.88+(focus.active>.53?.15:0):4.65,focusZ:focus?.z??-11.05,message:gameRole==='keeper'?'INKASOVANÝ GÓL!':'GÓL!'};
+     
    }
    try{if(soundEnabled&&sportAudio?.hallGain){
      const t=sportAudio.ctx.currentTime,g=sportAudio.hallGain.gain;
@@ -5106,19 +5138,20 @@ function resolveShot(){
  resetThrow();if(landed)applyShooterLocation();refreshShotControl();
 }
 // Televizní nájezd na konkrétní fanoušky v aktuálně otočené hale.
- function positionCrowdCamera(){
+ function positionCrowdCamera(progress){
    if(!crowdCut?.active)return;
-   const c=crowdCut,t=THREE.MathUtils.smoothstep(keeperTime,c.start,c.end);
+   const c=crowdCut,t=progress??THREE.MathUtils.smoothstep(keeperTime,c.start,c.end);
    camera.aspect=innerWidth/Math.max(1,innerHeight);
-   const portrait=camera.aspect<.86;
-   const x=c.focusX,aim=new THREE.Vector3(x,c.focusY+.16*t,c.focusZ);
-   const pos=new THREE.Vector3(x+c.sector*(.68-.45*t),aim.y+.05,c.focusZ+4.9-.75*t);
+   const portrait=camera.aspect<.86,angle=c.angle??0;
+   // Střídání čelního detailu, pohledu zleva, zprava a mírně shora.
+   const shot=[{dx:-.23,dy:.65,dz:3.1,h0:1.04,h1:.87},{dx:-1.38,dy:.87,dz:3.2,h0:1.14,h1:.94},{dx:1.35,dy:.78,dz:3.15,h0:1.08,h1:.86},{dx:.48,dy:1.37,dz:3.2,h0:1.11,h1:.90}][angle];
+   const aim=new THREE.Vector3(c.focusX,c.focusY+.06*t,c.focusZ+.04);
+   const pos=new THREE.Vector3(c.focusX+shot.dx*(1-.18*t),aim.y+shot.dy,aim.z+shot.dz-.40*t);
    const distance=pos.distanceTo(aim);
-   const halfWidth=portrait?THREE.MathUtils.lerp(1.48,.99,t):THREE.MathUtils.lerp(2.72,1.76,t);
+   const halfHeight=THREE.MathUtils.lerp(shot.h0,shot.h1,t)*(portrait?1:.87);
    camera.position.copy(hallDecor.localToWorld(pos));
    camera.lookAt(hallDecor.localToWorld(aim));
-   const halfHeight=Math.max(.92,halfWidth/Math.max(.35,camera.aspect));
-   camera.fov=THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2*Math.atan(halfHeight/distance)),24,81);
+   camera.fov=THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2*Math.atan(halfHeight/distance)),24,65);
    camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
  }
  function updateCrowdCut(){
@@ -5134,7 +5167,7 @@ function resolveShot(){
      const label=document.querySelector('#crowdCutLabel');label.textContent=crowdCut.message;label.hidden=false;
      updateCloseFans(crowdCut.sector,keeperTime,true);
    }
-   if(crowdCut.active){positionCrowdCamera();updateCloseFans(crowdCut.sector,keeperTime);}
+   if(crowdCut.active){if(realFanDisabled||!realFanActive.length){crowdCut.end=keeperTime;return;}positionCrowdCamera();updateCloseFans(crowdCut.sector,keeperTime);}
  }
  // Záznam skutečně vykreslených pozic. Přehrávač nikdy nespouští fyziku,
  // animátor, kolize, AI ani bodování podruhé.
