@@ -9,3 +9,4 @@ Hlavní hra neobsahuje tento testovací model a zůstává nedotčená.
 
 Zkouška hodu: orientace skutečné dlaně, originální model míče s panely a simulované vypuštění. Prsty mají původní pevný tvar (model nemá jednotlivé klouby prstů).
 Další zkouška: analytický úchop levou i pravou rukou v klidové poloze, uvolnění míče nad hlavou a plynulý návrat do postoje.
+Plynulejší hod: předpočítané snímky kostry, spojitá rychlost a rotace míče v okamžiku vypuštění.

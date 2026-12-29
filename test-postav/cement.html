@@ -73,7 +73,7 @@ if(renderer){
  function light(color,power,x,y,z,shadow=false){const l=new THREE.DirectionalLight(color,power);l.position.set(x,y,z);l.castShadow=shadow;if(shadow){l.shadow.mapSize.set(1024,1024);l.shadow.camera.left=-2;l.shadow.camera.right=2;l.shadow.camera.top=2;l.shadow.camera.bottom=-2;l.shadow.normalBias=.012;l.shadow.bias=-.0002;l.target.position.set(0,.8,0);scene.add(l.target);}scene.add(l);}
  light(0xfff6eb,2.65,3,5,4,true);light(0xe6f3ff,.82,-3,3,3);light(0xe9f5ff,1.20,1,3,-4);
  const floor=new THREE.Mesh(new THREE.CircleGeometry(5,64),new THREE.MeshStandardMaterial({color:0x344c5a,roughness:.89}));floor.rotation.x=-Math.PI/2;floor.position.y=-.008;floor.receiveShadow=true;scene.add(floor);
- let model=null,playing=false,animStart=0,animationId=0;const joints={},rest=new Map();
+ let model=null,playing=false,animationId=0;const joints={},rest=new Map();
  function render(){renderer.render(scene,camera);}
  controls.addEventListener('change',render);
  function resize(){const w=Math.max(1,stage.clientWidth),h=Math.max(1,stage.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();if(model)fit(currentView);else render();}
@@ -98,7 +98,7 @@ if(renderer){
  // turn an arbitrary rig/bone axis into an unnatural wrist angle.
  let handAxis=null,palmAxis=null,gripCenter=null,leftGrip=null;
  const idleGrip=new Map();
- const BALL_RADIUS=.09,RELEASE=.90;let ball=null,releasePoint=null,releaseDirection=null;
+ const BALL_RADIUS=.09,RELEASE=.83,DURATION=1.82;let ball=null,releasePoint=null,releaseVelocity=null,releaseRotation=null,spinAxis=null,spinRate=0;
  function readHandAxes(hand){
   if(!hand)return null;
   let handAxis=null,palmAxis=null,gripCenter=null;
@@ -208,8 +208,8 @@ if(renderer){
   const fore=joints.RightForeArm,hand=joints.RightHand;if(!handAxis||!fore||!hand)return;
   const foreDir=pos(hand).sub(pos(fore)).normalize();
   // Wrist is raised a little before release, then flexes after the ball leaves.
-  const extension=Math.exp(-Math.pow((t-.88)/.115,2));
-  const snap=Math.exp(-Math.pow((t-1.025)/.10,2));
+  const extension=Math.exp(-Math.pow((t-.80)/.14,2));
+  const snap=Math.exp(-Math.pow((t-.93)/.12,2));
   const wanted=foreDir.clone().addScaledVector(up,.43*extension-.20*snap).normalize();
   function align(){
    const q=hand.getWorldQuaternion(new THREE.Quaternion()),axis=handAxis.clone().applyQuaternion(q).normalize();
@@ -260,11 +260,11 @@ if(renderer){
  function placeBall(t){
   if(!ball||!gripCenter)return;
   ball.visible=true;
-  if(t<=RELEASE||t>=1.82||!releasePoint){
+  if(t<=RELEASE||t>=DURATION||!releasePoint){
    const hand=joints.RightHand;ball.position.copy(ballCenter());ball.quaternion.copy(hand.getWorldQuaternion(new THREE.Quaternion()));
   }else{
-   const elapsed=t-RELEASE;ball.position.copy(releasePoint).addScaledVector(releaseDirection,9.5*elapsed).addScaledVector(up,-4.9*elapsed*elapsed);ball.position.y=Math.max(BALL_RADIUS,ball.position.y);
-   ball.rotation.set(elapsed*13,elapsed*6,elapsed*9);
+   const elapsed=t-RELEASE;ball.position.copy(releasePoint).addScaledVector(releaseVelocity,elapsed).addScaledVector(up,-4.9*elapsed*elapsed);ball.position.y=Math.max(BALL_RADIUS,ball.position.y);
+   ball.quaternion.copy(releaseRotation).premultiply(new THREE.Quaternion().setFromAxisAngle(spinAxis,spinRate*elapsed)).normalize();
   }
  }
  const poseKeys=[
@@ -272,9 +272,11 @@ if(renderer){
   [.24,[.63,-.43,.30],[.26,.78,.56],[-.38,-.55,.65],[-.10,.28,.96]],
   [.46,[.74,.22,-.48],[.05,.78,-.60],[-.42,-.19,.85],[-.14,.36,.91]],
   [.66,[.79,.32,-.48],[-.08,.72,-.70],[-.24,-.54,.80],[.16,.33,.92]],
-  [.79,[.55,.61,.57],[.11,.88,.46],[-.22,-.90,.20],[.18,.32,.94]],
-  [.90,[.25,.88,.40],[.04,.91,.41],[-.21,-.96,.11],[.11,-.18,.95]],
-  [1.01,[.09,.38,.92],[-.13,.14,.98],[-.22,-.96,.11],[.09,-.30,.95]],
+  [.74,[.64,.70,-.31],[.05,.82,-.57],[-.24,-.78,.44],[.18,.34,.92]],
+  [.80,[.52,.82,.15],[.04,.93,-.35],[-.22,-.90,.20],[.18,.32,.94]],
+  [.86,[.32,.86,.40],[.04,.91,.41],[-.21,-.94,.11],[.11,-.18,.95]],
+  [.94,[.12,.53,.84],[-.08,.40,.91],[-.22,-.96,.11],[.09,-.30,.95]],
+  [1.01,[.09,.28,.96],[-.13,.04,.99],[-.22,-.96,.11],[.08,-.42,.90]],
   [1.13,[-.28,-.35,.90],[-.36,-.43,.83],[-.24,-.94,.08],[-.12,-.60,.79]],
   [1.36,[-.10,-.83,.47],[-.15,-.66,.73],[-.26,-.95,.10],[-.15,-.91,.37]],
   [1.82,[.50,-.82,.22],[.18,.43,.88],[-.32,-.93,.12],[-.18,-.82,.54]]
@@ -295,8 +297,8 @@ if(renderer){
   function d(k){
    const prev=poseKeys[Math.max(0,i-1)],next=poseKeys[Math.min(poseKeys.length-1,i+2)];
    const av=new THREE.Vector3(...a[k]),bv=new THREE.Vector3(...b[k]),span=b[0]-a[0];
-   const m0=i===0?new THREE.Vector3():bv.clone().sub(new THREE.Vector3(...prev[k])).multiplyScalar(.7*span/(b[0]-prev[0]));
-   const m1=i===poseKeys.length-2?new THREE.Vector3():new THREE.Vector3(...next[k]).sub(av).multiplyScalar(.7*span/(next[0]-a[0]));
+   const m0=i===0?new THREE.Vector3():bv.clone().sub(new THREE.Vector3(...prev[k])).multiplyScalar(span/(b[0]-prev[0]));
+   const m1=i===poseKeys.length-2?new THREE.Vector3():new THREE.Vector3(...next[k]).sub(av).multiplyScalar(span/(next[0]-a[0]));
    const u2=u*u,u3=u2*u;
    return toWorld(av.multiplyScalar(2*u3-3*u2+1).addScaledVector(m0,u3-2*u2+u).addScaledVector(bv,-2*u3+3*u2).addScaledVector(m1,u3-u2));
   }
@@ -310,9 +312,47 @@ if(renderer){
   }
   if(moveBall)placeBall(t);
  }
+ function prepareRelease(){
+  // Measure the incoming velocity from precisely the baked rotations used
+  // during playback, including the last fraction of a frame before release.
+  const eps=.001,hand=joints.RightHand;
+  playbackPose(RELEASE-eps);const p0=ballCenter(),q0=hand.getWorldQuaternion(new THREE.Quaternion());
+  playbackPose(RELEASE);releasePoint=ballCenter();releaseRotation=hand.getWorldQuaternion(new THREE.Quaternion());
+  releaseVelocity=releasePoint.clone().sub(p0).multiplyScalar(1/eps);
+  const dq=releaseRotation.clone().multiply(q0.invert()).normalize();if(dq.w<0)dq.set(-dq.x,-dq.y,-dq.z,-dq.w);
+  const sine=Math.hypot(dq.x,dq.y,dq.z);
+  spinAxis=sine>1e-8?new THREE.Vector3(dq.x,dq.y,dq.z).divideScalar(sine):up.clone();
+  spinRate=sine>1e-8?2*Math.atan2(sine,dq.w)/eps:0;
+  playbackPose(0);
+ }
+ // Precompute the skeletal motion once at 120 samples/s. Playback only
+ // interpolates local rotations and performs one matrix update per frame.
+ let motionFrames=[],motionBones=[],lastTick=0,elapsedMotion=0;
+ function bakeMotion(){
+  motionBones=[...rest.keys()];
+  const count=Math.ceil(DURATION*120),times=Array.from({length:count+1},(_,i)=>DURATION*i/count);
+  times.push(RELEASE);
+  times.sort((a,b)=>a-b);
+  motionFrames=times.map(t=>{
+   poseAt(t,false);
+   return {t,quats:motionBones.map(b=>b.quaternion.clone())};
+  });
+  poseAt(0);
+ }
+ function playbackPose(t){
+  if(!motionFrames.length){poseAt(t);return;}
+  let lo=0,hi=motionFrames.length-1;
+  while(hi-lo>1){const mid=(lo+hi)>>1;if(motionFrames[mid].t<=t)lo=mid;else hi=mid;}
+  const a=motionFrames[lo],b=motionFrames[hi],u=THREE.MathUtils.clamp((t-a.t)/Math.max(1e-8,b.t-a.t),0,1);
+  motionBones.forEach((bone,i)=>bone.quaternion.copy(a.quats[i]).slerp(b.quats[i],u).normalize());
+  model.updateMatrixWorld(true);placeBall(t);
+ }
  function animate(now){
-  if(!playing)return;const t=Math.min(1.82,(now-animStart)/1000);poseAt(t);render();
-  if(t<1.82)animationId=requestAnimationFrame(animate);else{playing=false;motionBtn.textContent='▶ Zkus pohyb';}
+  if(!playing)return;
+  // Avoid skipping the critical release pose on a slow mobile frame.
+  if(lastTick)elapsedMotion+=Math.min(.04,Math.max(0,(now-lastTick)/1000));
+  lastTick=now;const t=Math.min(DURATION,elapsedMotion);playbackPose(t);render();
+  if(t<DURATION)animationId=requestAnimationFrame(animate);else{playing=false;renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));render();motionBtn.textContent='▶ Zkus pohyb';}
  }
  try{
   resize();const gltf=await new GLTFLoader().loadAsync('./cement-player.glb?v=2');
@@ -335,14 +375,14 @@ if(renderer){
   const group=new THREE.Group(),scale=1.82/size.y;group.add(inner);group.scale.setScalar(scale);group.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);model=group;scene.add(group);model.updateMatrixWorld(true);
   findRightHandAxes();prepareIdleGrip();if(gripCenter){
    ball=makeBall();scene.add(ball);
-   poseAt(RELEASE,false);releasePoint=ballCenter();const lateral=pos(joints.RightArm).sub(pos(joints.LeftArm));lateral.y=0;lateral.normalize();releaseDirection=up.clone().cross(lateral).addScaledVector(up,.08).normalize();
+   bakeMotion();prepareRelease();
   }
   poseAt(0);viewer={fit};poster.hidden=true;loading.hidden=true;statusText.textContent='Interaktivní 3D model · otáčení, přiblížení a ukázka pohybu.';delete statusText.dataset.fallback;
   viewBtns.forEach(b=>b.disabled=false);motionBtn.disabled=!['RightArm','RightForeArm','RightHand','LeftArm','LeftForeArm','LeftHand'].every(n=>joints[n]);fit(currentView);
   motionBtn.addEventListener('click',()=>{
-   if(playing){playing=false;cancelAnimationFrame(animationId);poseAt(0);render();motionBtn.textContent='▶ Zkus pohyb';return;}
+   if(playing){playing=false;cancelAnimationFrame(animationId);renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));playbackPose(0);render();motionBtn.textContent='▶ Zkus pohyb';return;}
    if(currentView==='face')setView('full');
-   playing=true;animStart=performance.now();motionBtn.textContent='■ Zastavit';animationId=requestAnimationFrame(animate);
+   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));playing=true;lastTick=0;elapsedMotion=0;motionBtn.textContent='■ Zastavit';animationId=requestAnimationFrame(animate);
   });
  }catch(e){renderer.domElement.remove();fallback();}
 }
