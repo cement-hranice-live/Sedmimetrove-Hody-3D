@@ -1404,7 +1404,8 @@ function fanSegment(mesh,i,p,a,b,width,color){
  const scarfPaint=scarfCanvas.getContext('2d');scarfPaint.fillStyle='#17538c';scarfPaint.fillRect(0,0,256,64);
  scarfPaint.fillStyle='#f2f4f4';scarfPaint.fillRect(0,6,256,7);scarfPaint.fillRect(0,51,256,7);
  for(const x of [6,12,238,244])scarfPaint.fillRect(x,0,3,64);
- scarfPaint.font='bold 27px Arial';scarfPaint.textAlign='center';scarfPaint.textBaseline='middle';scarfPaint.fillText('CEMENT',128,32,205);
+ scarfPaint.fillStyle='#f0f3f5';scarfPaint.fillRect(22,14,212,36);
+ scarfPaint.fillStyle='#17538c';scarfPaint.font='bold 21px Arial';scarfPaint.textAlign='center';scarfPaint.textBaseline='middle';scarfPaint.fillText('CEMENT HRANICE',128,32,200);
  const scarfTex=new THREE.CanvasTexture(scarfCanvas);scarfTex.colorSpace=THREE.SRGBColorSpace;
  const scarfGeo=new THREE.PlaneGeometry(1,1,6,2),scarfPos=scarfGeo.attributes.position;
  for(let i=0;i<scarfPos.count;i++){const x=scarfPos.getX(i);scarfPos.setZ(i,.065*Math.cos(x*7));scarfPos.setY(i,scarfPos.getY(i)-.12*(1-4*x*x));}
@@ -1509,33 +1510,88 @@ function fanSegment(mesh,i,p,a,b,width,color){
      if(tw&&mw&&tip/tw<mid/mw)palm.negate();
      handAxes[side]={axis,palm};
    }
-   realFanTemplate={rig,bodyName:mesh.name,handAxes};return realFanTemplate;
+   // Head variation follows the existing skin in bind space. No new models or per-frame CPU geometry work.
+   const head=rig.getObjectByName('Head'),headIndex=mesh.skeleton.bones.indexOf(head);
+   const headBox=new THREE.Box3(),headMask=new Float32Array(geo.attributes.position.count);
+   const headY=head?.getWorldPosition(new THREE.Vector3()).y??1.58;
+   for(let i=0;i<headMask.length;i++){
+     let w=0;if(inds&&weights&&headIndex>=0)for(let k=0;k<4;k++)if(inds.getComponent(i,k)===headIndex)w+=weights.getComponent(i,k);
+     pt.fromArray(coords,i*3);
+     headMask[i]=sm(w,.15,.80)*sm(pt.y,headY-.045,headY+.025);
+     if(w>.55&&pt.y>headY-.015)headBox.expandByPoint(pt);
+   }
+   const headCenter=new THREE.Vector3(0,1.67,0),headHalf=new THREE.Vector3(.085,.12,.105),headBasis=new THREE.Matrix3();
+   if(headIndex>=0&&!headBox.isEmpty()){
+     headBox.getCenter(headCenter);headBox.getSize(headHalf).multiplyScalar(.5);
+     headHalf.set(Math.max(.04,headHalf.x),Math.max(.06,headHalf.y),Math.max(.04,headHalf.z));
+     // derivative of the same bind -> bone -> world transformation used by GPU skinning.
+     const skinToWorld=mesh.matrixWorld.clone().multiply(mesh.bindMatrixInverse).multiply(head.matrixWorld).multiply(mesh.skeleton.boneInverses[headIndex]).multiply(mesh.bindMatrix);
+     headBasis.setFromMatrix4(skinToWorld).invert();
+   }else headMask.fill(0);
+   geo.setAttribute('fanHeadWeight',new THREE.BufferAttribute(headMask,1));
+   realFanTemplate={rig,bodyName:mesh.name,handAxes,headCenter,headHalf,headBasis};return realFanTemplate;
  }
  function makeRealFan(){
    const tpl=prepareRealFanTemplate(),rig=clonePlayerRig(tpl.rig),anchor=new THREE.Group(),joints={},rest=new Map();
-   const colors={shirt:{value:new THREE.Color()},pants:{value:new THREE.Color()},hair:{value:new THREE.Color()},skin:{value:new THREE.Color()}};
+   const colors={shirt:{value:new THREE.Color()},pants:{value:new THREE.Color()},hair:{value:new THREE.Color()},skin:{value:new THREE.Color()},
+     shape:{value:new THREE.Vector4()},style:{value:new THREE.Vector3()}};
+   // Deliberately different facial proportions, hair silhouette and facial-hair treatment.
+   const faceProfiles=[
+     {shape:[.14,-.07,.15,.06],style:[.68,-.08,.85]},
+     {shape:[-.12,.10,-.14,.20],style:[0,.13,.95]},
+     {shape:[.05,.05,-.10,-.15],style:[.42,-.19,.92]},
+     {shape:[-.04,-.10,.14,.12],style:[0,.20,1.10]},
+     {shape:[.12,.08,-.06,-.12],style:[.82,-.14,.70]},
+     {shape:[-.15,-.03,.03,.08],style:[0,.05,1.08]},
+     {shape:[.02,.12,.12,-.08],style:[.30,.12,.83]},
+     {shape:[.08,-.09,-.13,.16],style:[0,-.06,1.10]}
+   ];
+   const profile=faceProfiles[realFanPool.length%faceProfiles.length];
+   colors.shape.value.fromArray(profile.shape);colors.style.value.fromArray(profile.style);
    rig.traverse(o=>{
      if(o.isBone){joints[o.name]=o;rest.set(o,o.quaternion.clone());}
      if(o.isMesh){o.castShadow=false;o.receiveShadow=false;o.frustumCulled=false;}
      if(o.isSkinnedMesh&&o.geometry.getAttribute('fanClothMask')){
        const mat=o.material.clone();o.material=mat;mat.roughness=.91;mat.envMapIntensity=.25;
        mat.onBeforeCompile=shader=>{
-         Object.assign(shader.uniforms,{fanShirt:colors.shirt,fanPants:colors.pants,fanHair:colors.hair,fanSkin:colors.skin});
-         shader.vertexShader='attribute vec3 fanRestPos; attribute vec3 fanClothMask; varying vec3 vFanRest; varying vec3 vFanMask;\n'+shader.vertexShader;
-         shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFanRest=fanRestPos;vFanMask=fanClothMask;');
-         shader.fragmentShader='uniform vec3 fanShirt; uniform vec3 fanPants; uniform vec3 fanHair; uniform vec3 fanSkin; varying vec3 vFanRest; varying vec3 vFanMask;\n'+shader.fragmentShader;
+         Object.assign(shader.uniforms,{fanShirt:colors.shirt,fanPants:colors.pants,fanHair:colors.hair,fanSkin:colors.skin,
+           fanFaceShape:colors.shape,fanFaceStyle:colors.style,fanHeadCenter:{value:tpl.headCenter},fanHeadHalf:{value:tpl.headHalf},fanHeadBasis:{value:tpl.headBasis}});
+         shader.vertexShader='attribute vec3 fanRestPos; attribute vec3 fanClothMask; attribute float fanHeadWeight; uniform vec4 fanFaceShape; uniform vec3 fanFaceStyle,fanHeadCenter,fanHeadHalf; uniform mat3 fanHeadBasis; varying vec3 vFanRest; varying vec3 vFanMask; varying float vFanHeadWeight;\n'+shader.vertexShader;
+         shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+           vFanRest=fanRestPos;vFanMask=fanClothMask;vFanHeadWeight=fanHeadWeight;
+           vec3 f=(fanRestPos-fanHeadCenter)/fanHeadHalf;
+           float jaw=1.-smoothstep(-.64,-.12,f.y);
+           float nx=f.x/.29,ny=(f.y+.05)/.33;
+           float nose=exp(-nx*nx-ny*ny)*smoothstep(.40,.85,f.z);
+           float crown=smoothstep(.35,.91,f.y);
+           vec3 change=vec3(f.x*(fanFaceShape.x+jaw*fanFaceShape.z)*fanHeadHalf.x,
+             (f.y*fanFaceShape.y+crown*fanFaceStyle.y)*fanHeadHalf.y,
+             nose*fanFaceShape.w*fanHeadHalf.z);
+           transformed+=fanHeadBasis*(change*fanHeadWeight);
+         `);
+         shader.fragmentShader='uniform vec3 fanShirt; uniform vec3 fanPants; uniform vec3 fanHair; uniform vec3 fanSkin; uniform vec3 fanFaceStyle,fanHeadCenter,fanHeadHalf; varying vec3 vFanRest; varying vec3 vFanMask; varying float vFanHeadWeight;\n'+shader.fragmentShader;
          shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
            float lum=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
            float folds=1.+.045*sin(vFanRest.y*68.+vFanRest.x*13.)+.025*sin(vFanRest.z*97.+vFanRest.y*41.);
            vec3 fabric=fanShirt*(.87+.20*lum)*folds;
            vec3 jeans=fanPants*(.88+.20*lum)*folds;
-           diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*fanSkin,0.28);
+           diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*fanSkin,.24+.35*vFanHeadWeight);
            diffuseColor.rgb=mix(diffuseColor.rgb,jeans,vFanMask.y);
            diffuseColor.rgb=mix(diffuseColor.rgb,fabric,vFanMask.x);
-           diffuseColor.rgb=mix(diffuseColor.rgb,fanHair*(.65+.35*lum),vFanMask.z*(1.-smoothstep(.06,.11,vFanRest.z))*.72);
+           vec3 f=(vFanRest-fanHeadCenter)/fanHeadHalf;
+           float crown=smoothstep(.35,.75,f.y);
+           float rear=(1.-smoothstep(-.30,.28,f.z))*smoothstep(-.15,.45,f.y);
+           float hairMask=max(crown,rear)*vFanHeadWeight;
+           diffuseColor.rgb=mix(diffuseColor.rgb,fanHair*(.55+.45*lum),hairMask*fanFaceStyle.z*.80*(1.-.55*smoothstep(.22,.62,lum)));
+           // Subtle chin and jaw stubble; keep the lips, eyes and upper cheek unchanged.
+           float chin=(1.-smoothstep(-.51,-.20,f.y))*smoothstep(-1.06,-.83,f.y);
+           float jawSide=smoothstep(.32,.68,abs(f.x))*(1.-smoothstep(-.20,.06,f.y))*smoothstep(-1.05,-.78,f.y);
+           float stubble=max(chin,jawSide)*smoothstep(.05,.46,f.z)*vFanHeadWeight*fanFaceStyle.x;
+           float grain=.78+.22*sin(vFanRest.x*910.)*sin(vFanRest.y*1140.);
+           diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*.52+fanHair*.12,stubble*grain*.65);
          `);
        };
-       mat.customProgramCacheKey=()=> 'hall-real-fan-v1';
+       mat.customProgramCacheKey=()=> 'hall-real-fan-v2';
      }
    });
    const required=['Hips',...['Right','Left'].flatMap(side=>['Arm','ForeArm','Hand','UpLeg','Leg','Foot'].map(n=>side+n))];
@@ -1580,7 +1636,7 @@ function fanSegment(mesh,i,p,a,b,width,color){
      for(let i=0;i<chosen.length;i++){
        const p=chosen[i],a=realFanPool[i];a.person=p;a.last=-100;
        a.colors.shirt.value.set(p.club?0x285f9a:p.shirt);a.colors.pants.value.set(p.pants);a.colors.hair.value.set(p.hair);
-       a.colors.skin.value.setRGB(.82+(p.hairStyle*.28),.83+p.hairStyle*.23,.84+p.hairStyle*.20);
+       a.colors.skin.value.setRGB(.68+(p.hairStyle*.48),.70+p.hairStyle*.38,.72+p.hairStyle*.33);
        p.realFan=true;realFanActive.push(a);hideBaseFan(p);
      }
      realFanSide=side;
@@ -1683,7 +1739,7 @@ function fanSegment(mesh,i,p,a,b,width,color){
  function hideCloseFans(){stopRealFans();updateAudience(keeperTime,true);}
  let crowdCheerAt=-100,crowdKind='none',crowdLastUpdate=-100,crowdCut=null;
  function audienceReaction(kind,since,p){
-   const duration=kind==='goal'?5.25:kind==='save'?2.7:1.75;
+   const duration=kind==='goal'?3.45:kind==='save'?2.7:1.75;
    const delay=.08+p.active*.32;
    const reaction=THREE.MathUtils.smoothstep(since,delay,delay+.26)*(1-THREE.MathUtils.smoothstep(since,duration-.60,duration));
    const positive=kind==='goal'||kind==='save';
@@ -1691,7 +1747,7 @@ function fanSegment(mesh,i,p,a,b,width,color){
    return {reaction,standing,style:!positive?(p.active>.69?'disappoint':'rest'):p.scarf>=0&&kind==='goal'?'scarf':p.active>.79?'raise':p.active>.15?'clap':'rest'};
  }
  function updateAudience(time,force=false){
-   const since=time-crowdCheerAt,cheering=since>=0&&since<(crowdKind==='goal'?5.25:3.4);
+   const since=time-crowdCheerAt,cheering=since>=0&&since<(crowdKind==='goal'?3.45:3.4);
    if(!force&&time-crowdLastUpdate<(cheering?1/18:1/9))return;
    crowdLastUpdate=time;let bodyChanged=false;
    for(const [i,p] of spectators.entries()){
@@ -5074,14 +5130,14 @@ function pointOnFlightAtZ(z){
      const angle=(goalNumber-1)%4,offset=[-.7,.45,.8,-.25][angle];
      const candidates=closeFanGroups.find(g=>g.side===side).people.filter(p=>p.z<-10.15&&p.z>-11.5&&p.active>.4);
      const focus=candidates.reduce((best,p)=>!best||Math.abs(p.x-(side*4.65+offset))<Math.abs(best.x-(side*4.65+offset))?p:best,null);
-     if(realFanSource&&!realFanDisabled)crowdCut={start:keeperTime+.65,end:keeperTime+4.65,active:false,sector:side,angle,focusX:focus?.x??side*4.65,focusY:focus?focus.y+.88+(focus.active>.53?.15:0):4.65,focusZ:focus?.z??-11.05,message:gameRole==='keeper'?'INKASOVANÝ GÓL!':'GÓL!'};
+     if(realFanSource&&!realFanDisabled)crowdCut={start:keeperTime+.65,end:keeperTime+2.85,active:false,sector:side,angle,focusX:focus?.x??side*4.65,focusY:focus?focus.y+.88+(focus.active>.53?.15:0):4.65,focusZ:focus?.z??-11.05,message:gameRole==='keeper'?'INKASOVANÝ GÓL!':'GÓL!'};
      
    }
    try{if(soundEnabled&&sportAudio?.hallGain){
      const t=sportAudio.ctx.currentTime,g=sportAudio.hallGain.gain;
      g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);
      g.linearRampToValueAtTime(crowdKind==='goal'?.32:crowdKind==='save'?.23:.15,t+.25);
-     g.linearRampToValueAtTime(.12,t+(crowdKind==='goal'?5.15:crowdKind==='save'?2.5:1.55));
+     g.linearRampToValueAtTime(.12,t+(crowdKind==='goal'?3.35:crowdKind==='save'?2.5:1.55));
    }}catch(e){/* Zvuk nesmí ovlivnit výsledek hodu. */}
  status.textContent=gameRole==='keeper'&&outcome==='goal'?'INKASOVANÝ GÓL!':message;status.dataset.result=outcome;
  renderRound();syncKeeperControls();
