@@ -388,6 +388,22 @@ button:focus-visible,input:focus-visible,#soundCredits:focus-visible{outline:2px
 #installHelp h3{font-size:14px;margin:0 0 5px;color:#f0f8ff}#installHelp p{font-size:12px;line-height:1.45;margin:4px 0}
 #pwaReady{color:#a7e4c9}
 </style>
+<style>
+#replayOpen[hidden],#replayHud[hidden]{display:none!important}
+#replayOpen{background:#245d85;color:#f0f9ff;border-color:#76c2e9;white-space:nowrap;pointer-events:auto}
+body[data-replay] #scoreboard,body[data-replay] #panel,body[data-replay] #powerSetting,body[data-replay] #freeShotDock,body[data-replay] #keeperShotDock{visibility:hidden!important;pointer-events:none!important}
+#replayHud{position:fixed;inset:0;z-index:25;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom));box-sizing:border-box;touch-action:none}
+#replayHead,#replayControls{width:min(490px,100%);box-sizing:border-box;background:rgba(9,24,42,.92);border:1px solid #6c9bb8;border-radius:14px;color:#eff8ff;padding:10px 12px;box-shadow:0 6px 24px #06152177}
+#replayHead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#replayHead strong{font-size:15px;letter-spacing:.06em;color:#a6e3ff}#replayResult{font-size:12px;margin-top:3px}
+#replayControls{display:grid;gap:8px}
+#replayControls .replayRow{display:flex;gap:6px;align-items:center}
+#replayControls button,#replayClose{border:1px solid #6086a0;background:#18384f;color:#f1f8ff;border-radius:9px;padding:8px 9px;font-size:11px;font-weight:700;min-height:36px}
+#replayControls button{flex:1}
+#replayControls button[aria-pressed=true]{background:#24638e;border-color:#98d9ff}
+#replaySeek{width:100%;height:20px;accent-color:#9cdbff}#replayClock{font-size:11px;color:#c4e1f3;min-width:72px;text-align:right;font-variant-numeric:tabular-nums}
+@media(orientation:landscape) and (max-height:520px){#replayHead,#replayControls{padding:5px 8px}#replayControls{gap:4px}#replayControls button,#replayClose{min-height:30px;padding:4px 8px}#replayHud{padding:6px 12px}}
+</style>
 </head>
 <body>
 <div id="appLaunch" hidden aria-hidden="true"><img src="./icon-192.png" alt=""><strong>HÁZENÁ 3D</strong><small>TJ CEMENT HRANICE</small></div>
@@ -403,7 +419,7 @@ button:focus-visible,input:focus-visible,#soundCredits:focus-visible{outline:2px
 </section>
 <section id="panel">
   <div id="status" role="status" aria-live="polite">Načítám 3D postavy…</div>
-  <div id="powerRow"><div id="powerFeedback" hidden>Švihni ve směru zákroku</div><button id="soundToggle" type="button" aria-pressed="true" aria-label="Zapnout nebo vypnout zvuk">ZVUK ZAP.</button><a id="soundCredits" href="audio/credits.txt" target="_blank" rel="noopener" title="Zdroje zvuků" aria-label="Zdroje zvukových nahrávek">ⓘ</a><button id="appInstall" type="button" hidden>INSTALOVAT</button><button id="jerseyToggle" type="button" aria-haspopup="dialog" aria-controls="jerseyPicker" aria-expanded="false" disabled>DRESY</button><button id="ballToggle" type="button" aria-haspopup="dialog" aria-controls="ballPicker" aria-expanded="false" disabled>MÍČ ▾</button><button id="helpToggle" type="button" aria-haspopup="dialog" aria-controls="helpDialog" aria-expanded="false">? NÁVOD</button></div>
+  <div id="powerRow"><div id="powerFeedback" hidden>Švihni ve směru zákroku</div><button id="soundToggle" type="button" aria-pressed="true" aria-label="Zapnout nebo vypnout zvuk">ZVUK ZAP.</button><a id="soundCredits" href="audio/credits.txt" target="_blank" rel="noopener" title="Zdroje zvuků" aria-label="Zdroje zvukových nahrávek">ⓘ</a><button id="appInstall" type="button" hidden>INSTALOVAT</button><button id="jerseyToggle" type="button" aria-haspopup="dialog" aria-controls="jerseyPicker" aria-expanded="false" disabled>DRESY</button><button id="ballToggle" type="button" aria-haspopup="dialog" aria-controls="ballPicker" aria-expanded="false" disabled>MÍČ ▾</button><button id="helpToggle" type="button" aria-haspopup="dialog" aria-controls="helpDialog" aria-expanded="false">? NÁVOD</button><button id="replayOpen" type="button" hidden>▶ ZÁZNAM</button></div>
   <div id="error"></div>
   <details id="diagnostics"><summary>Technická diagnostika (rozbalit)</summary><div id="diagnostic"></div></details>
   <div class="actions"><button id="newSeries" class="primary" disabled>NOVÁ SÉRIE</button><button id="modeToggle" type="button" aria-label="Vybrat režim hry" aria-haspopup="dialog" aria-controls="modePicker" aria-expanded="false" disabled>7M HODY ▾</button><button id="difficultyToggle" type="button" aria-label="Obtížnost: střední" aria-haspopup="dialog" aria-controls="difficultyPicker" aria-expanded="false" disabled>STŘEDNÍ ▾</button><button id="turn" disabled>OTOČIT HRÁČE</button><button id="positionButton" type="button" hidden disabled>MÍSTO HODU</button><button id="fullscreenToggle" type="button" aria-pressed="false" title="Celá obrazovka" disabled>CELÁ OBRAZOVKA</button></div>
@@ -416,6 +432,14 @@ button:focus-visible,input:focus-visible,#soundCredits:focus-visible{outline:2px
  <button id="jumpButton" type="button" aria-pressed="false" disabled>↑ VÝSKOK</button>
 </div>
 <div id="keeperShotDock" hidden><button id="keeperShoot" type="button" aria-label="Spustit střelu" disabled>STŘELA</button></div>
+<section id="replayHud" hidden aria-label="Opakovaný záběr">
+ <div id="replayHead"><div><strong>OPAKOVANÝ ZÁBĚR · 0,5×</strong><div id="replayResult"></div></div><button id="replayClose" type="button">✕ DO HRY</button></div>
+ <div id="replayControls">
+  <div class="replayRow"><input id="replaySeek" aria-label="Čas záznamu" type="range" min="0" max="1" step=".001" value="0"><span id="replayClock">0,0 / 0,0 s</span></div>
+  <div class="replayRow"><button id="replayPlay" type="button">Ⅱ PAUZA</button><button id="replayRestart" type="button">↶ OD ZAČÁTKU</button></div>
+  <div class="replayRow" id="replayAngles"><button type="button" data-replay-angle="wide" aria-pressed="true">CELEK</button><button type="button" data-replay-angle="side" aria-pressed="false">Z BOKU</button><button type="button" data-replay-angle="goal" aria-pressed="false">OD BRÁNY</button></div>
+ </div>
+</section>
 <dialog id="modePicker" aria-labelledby="modeTitle"><h2 id="modeTitle">Vyber režim hry</h2><div id="modeCards">
  <button class="modeCard" type="button" data-role="shooter" aria-pressed="true"><span class="modeCourt" aria-hidden="true"><i class="modeDot"></i></span><span><strong>7m hody</strong><small>Pět sedmimetrových hodů.</small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
  <button class="modeCard" type="button" data-role="keeper" aria-pressed="false"><span class="modeCourt keeper" aria-hidden="true"><i class="modeDot"></i></span><span><strong>Brankář</strong><small>Chytej střely soupeře.</small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
@@ -452,7 +476,7 @@ button:focus-visible,input:focus-visible,#soundCredits:focus-visible{outline:2px
 <dialog id="helpDialog" aria-labelledby="helpTitle">
  <div class="helpHeader"><h2 id="helpTitle">Jak hrát házenou 3D</h2><button id="helpClose" type="button" aria-label="Zavřít návod">✕ ZAVŘÍT</button></div>
  <div id="helpScroll">
-  <p class="helpIntro">Vyber herní režim v horní liště. V každém režimu tě čeká série pěti pokusů.</p>
+  <p class="helpIntro">Vyber herní režim v horní liště. V každém režimu tě čeká série pěti pokusů.</p><p>Po hodu otevři ZÁZNAM pro zpomalené opakování, tři úhly kamery, pauzu nebo posun v čase. Návrat do hry nemění skóre.</p>
   <section id="installHelp">
    <h3>Instalace hry do telefonu</h3>
    <div id="installInstructions"><p><strong>Android (Chrome):</strong> otevři nabídku ⋮ a zvol Instalovat aplikaci nebo Přidat na plochu. Pokud se zobrazí tlačítko INSTALOVAT, můžeš použít i to.</p>
@@ -1477,9 +1501,10 @@ const contactCanvas=document.createElement('canvas');contactCanvas.width=contact
  gradient.addColorStop(0,'rgba(23,26,30,.78)');gradient.addColorStop(.32,'rgba(23,26,30,.55)');gradient.addColorStop(.70,'rgba(23,26,30,.16)');gradient.addColorStop(1,'rgba(23,26,30,0)');
  cg.fillStyle=gradient;cg.fillRect(0,0,64,64);
  const contactTexture=new THREE.CanvasTexture(contactCanvas);
+ const replayShadows=[];
  function makeContactShadow(){
    const mesh=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:contactTexture,transparent:true,depthWrite:false,opacity:.75,toneMapped:false}));
-   mesh.rotation.x=-Math.PI/2;mesh.position.y=.003;scene.add(mesh);return mesh;
+   mesh.rotation.x=-Math.PI/2;mesh.position.y=.003;scene.add(mesh);replayShadows.push(mesh);return mesh;
  }
  function makeGrounding(rig,joints){
    const feet=[joints.RightFoot,joints.LeftFoot].filter(Boolean);
@@ -1512,6 +1537,7 @@ const contactCanvas=document.createElement('canvas');contactCanvas.width=contact
    };
  }
  let mixer=null,model=null,shotAction=null,ready=false,turned=false;
+ let replayRecord=null,lastReplay=null,replayView=null;
 let activeShot=null,ball=null,ballHand=null,ballAnchor=null,ballStart=null,ballTarget=null,applyReadyPose=null;
 const ballRadius=.087;let releaseTime=.93,cementAthlete=null;
 const ballDesigns={"select":{"name":"SELECT","colors":["#f5f2e9","#233958","#ceaa62","#ed438b","#f5f2e9"],"seam":"#34404d","ink":"#18273e"},"molten":{"name":"MOLTEN","colors":["#f6f4ea","#e4e9e9","#b99952","#235c9d","#f6f4ea"],"seam":"#2e5b91","ink":"#22569a"},"kempa":{"name":"KEMPA","colors":["#c9ced4","#205eae","#e64e51","#17458c","#205eae"],"seam":"#46515f","ink":"#ffffff"},"hummel":{"name":"HUMMEL","colors":["#2168b5","#14508e","#ea454c","#6eb5ed","#2168b5"],"seam":"#133c6a","ink":"#ff7478"}};
@@ -2166,6 +2192,7 @@ function renderRound(){
  savesVal.innerHTML=saves+(gameRole==='keeper'?'<span>/5</span>':'');missesVal.textContent=misses;
 }
 function syncKeeperControls(){
+   syncReplayButton();
   const manual=gameRole==='keeper',complete=roundResults.length>=seriesLength;
   document.body.dataset.mode=gameRole;keeperShotDock.hidden=!manual||portraitMode!==0;turnButton.hidden=manual||gameRole==='free';
   positionButton.hidden=gameRole!=='free';positionButton.disabled=!ready||!!activeShot||portraitMode!==0;
@@ -2217,7 +2244,7 @@ function syncKeeperControls(){
   }
   framePenaltyCamera();
  }
- function canStartShot(){return portraitMode===0&&!helpDialog.open&&!shotPicker.open&&!difficultyPicker.open&&!jerseyPicker.open&&!ballPicker.open&&canThrow()&&!activeShot&&roundResults.length<seriesLength;}
+ function canStartShot(){return !replayView&&portraitMode===0&&!helpDialog.open&&!shotPicker.open&&!difficultyPicker.open&&!jerseyPicker.open&&!ballPicker.open&&canThrow()&&!activeShot&&roundResults.length<seriesLength;}
 function classifyAim(p){
  const x=Math.abs(p.x),y=p.y;
  if(x<=GOAL_HALF-ballRadius&&y>=ballRadius&&y<=GOAL_HEIGHT-ballRadius)return 'goal';
@@ -2250,7 +2277,7 @@ function startSwipeShot(rawPoint,power,cpu=false,aimPad=false,cpuType="normal"){
  const action=mixer.clipAction(shotAction,model);
  action.reset();action.setLoop(THREE.LoopOnce,1);action.clampWhenFinished=true;
  action.setEffectiveTimeScale(THREE.MathUtils.lerp(.90,1.13,(shotPower-30)/70)*(activeShotType==='lob'?.83:isSpin()?.94:1));
- action.play();activeShot=action;
+ action.play();activeShot=action;beginReplayRecord();
  turnButton.disabled=true;newSeriesButton.disabled=true;
  powerFeedback.textContent=cpu?'Švihni ve směru letícího míče':'Síla hodu '+shotPower+' %';
  status.textContent=cpu?'CHYTEJ! · střela '+(roundResults.length+1)+' z 5':(jumpShot?'VÝSKOK · ':'')+shotTypeNames[activeShotType]+' · '+(roundResults.length+1)+' z 5';
@@ -2276,10 +2303,10 @@ function startSwipeShot(rawPoint,power,cpu=false,aimPad=false,cpuType="normal"){
  keeperShoot.addEventListener('click',startCpuShot);
  // Směr zákroku se nyní vybírá přímo gestem na herní ploše.
  function switchGameMode(next){
-  if(!ready||activeShot||portraitMode!==0||!Object.hasOwn(roleRounds,next)||(next==='keeper'&&!goalkeeper))return;
+  if(replayView||!ready||activeShot||portraitMode!==0||!Object.hasOwn(roleRounds,next)||(next==='keeper'&&!goalkeeper))return;
   if(modePicker.open)modePicker.close();
   if(next===gameRole)return;
-  roleRounds[gameRole]=roundResults.slice();orbit.enabled=false;orbit.pointers.clear();gameRole=next;jumpArmed=false;
+  lastReplay=null;roleRounds[gameRole]=roundResults.slice();orbit.enabled=false;orbit.pointers.clear();gameRole=next;jumpArmed=false;
   roundResults=roleRounds[gameRole].slice();resultShownAt=0;
   applyShooterLocation();resetThrow();
   if(goalkeeper)goalkeeper.update(keeperTime,null);powerFeedback.textContent='Síla hodu —';refreshShotControl();
@@ -2434,7 +2461,7 @@ function startSwipeShot(rawPoint,power,cpu=false,aimPad=false,cpuType="normal"){
  }
  newSeriesButton.addEventListener('click',()=>{
  if(!ready||!shotAction||activeShot)return;
- roundResults=[];cpuLastZone=-1;resultShownAt=0;jumpArmed=false;resetThrow();
+ lastReplay=null;roundResults=[];cpuLastZone=-1;resultShownAt=0;jumpArmed=false;resetThrow();
  if(!canThrow()){applyShooterLocation();resetThrow();}
  powerFeedback.textContent='Síla hodu —';refreshShotControl();
 });
@@ -2475,7 +2502,7 @@ function hideTrace(){swipeTrace.hidden=true;swipeTrace.style.display='none';}
    if(orbit.enabled){orbit.yaw=0;orbit.pitch=0;orbit.eyeYaw=0;orbit.eyePitch=0;orbit.zoom=1;orbit.base=null;}
    if(activeShot){syncKeeperControls();framePenaltyCamera();}else refreshShotControl();
  });
- function orbitTouchAllowed(){return orbit.enabled&&gameRole!=='keeper'&&!portraitMode&&!helpDialog.open&&!modePicker.open&&!positionPicker.open&&!shotPicker.open&&!difficultyPicker.open&&!jerseyPicker.open&&!ballPicker.open;}
+ function orbitTouchAllowed(){return !replayView&&orbit.enabled&&gameRole!=='keeper'&&!portraitMode&&!helpDialog.open&&!modePicker.open&&!positionPicker.open&&!shotPicker.open&&!difficultyPicker.open&&!jerseyPicker.open&&!ballPicker.open;}
  function orbitPinchDistance(){
    const [a,b]=orbit.pointers.values();return a&&b?Math.hypot(a.x-b.x,a.y-b.y):0;
  }
@@ -2571,7 +2598,7 @@ renderer.domElement.addEventListener('lostpointercapture',event=>{
 });
 // Klávesnice: šipky / diagonály na numerické klávesnici, Enter spouští střelu.
  document.addEventListener('keydown',event=>{
-  if(gameRole!=='keeper'||helpDialog.open||modePicker.open||positionPicker.open||shotPicker.open||difficultyPicker.open||jerseyPicker.open||ballPicker.open||portraitMode||event.repeat||/^(INPUT|A|TEXTAREA)$/.test(event.target?.tagName||''))return;
+  if(replayView||gameRole!=='keeper'||helpDialog.open||modePicker.open||positionPicker.open||shotPicker.open||difficultyPicker.open||jerseyPicker.open||ballPicker.open||portraitMode||event.repeat||/^(INPUT|A|TEXTAREA)$/.test(event.target?.tagName||''))return;
   const key=event.key;
   if(key==='Enter'||key===' '){if(!activeShot&&event.target?.tagName!=='BUTTON'){event.preventDefault();startCpuShot();}return;}
   const dirs={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1],'7':[-1,1],'8':[0,1],'9':[1,1],'4':[-1,0],'5':[0,0],'6':[1,0],'1':[-1,-1],'2':[0,-1],'3':[1,-1]};
@@ -4130,7 +4157,7 @@ function createGoalkeeper(source,sourceCenter,detailed=false){
      }
      return null;
    }
-   const result={rig,update,intersectBall,catchPosition};
+   const result={rig,update,intersectBall,catchPosition,replayElbows:()=>{if(detailKeeper)detailKeeper.updateElbows();}};
    update(0,null);return result;
  }catch(e){scene.remove(rig);throw e;}
 }
@@ -4736,14 +4763,170 @@ function resolveShot(){
  }
  function nextAttempt(){
  if(!activeShot||!shotOutcome||activeShot.time<1.819||keeperTime-resultShownAt<(shotOutcome==='goal'?2.15:1.5))return;
- const landed=gameRole==='free'&&jumpShot;
+ finishReplayRecord();
+  const landed=gameRole==='free'&&jumpShot;
  if(landed){
    const x=freePosition.x+jumpOffset.x,z=freePosition.y+jumpOffset.y;
    if(!freePositionError(x,z))freePosition.set(x,z);
  }
  resetThrow();if(landed)applyShooterLocation();refreshShotControl();
 }
-// Optimalizace telefonu: dynamický stín nejvýše 30x/s, adaptivní rozlišení.
+// Záznam skutečně vykreslených pozic. Přehrávač nikdy nespouští fyziku,
+ // animátor, kolize, AI ani bodování podruhé.
+ const replayOpen=document.querySelector('#replayOpen'),replayHud=document.querySelector('#replayHud'),
+   replaySeek=document.querySelector('#replaySeek'),replayClock=document.querySelector('#replayClock'),
+   replayPlay=document.querySelector('#replayPlay'),replayClose=document.querySelector('#replayClose'),
+   replayResult=document.querySelector('#replayResult'),replayAngles=[...document.querySelectorAll('[data-replay-angle]')];
+ const replayQ=new THREE.Quaternion();
+ function syncReplayButton(){
+   const button=document.querySelector('#replayOpen');
+   button.hidden=!lastReplay||!!activeShot||lastReplay.role!==gameRole||!!portraitMode;
+   button.disabled=button.hidden||!!replayView;
+ }
+ function beginReplayRecord(){
+   lastReplay=null;
+   const nodes=[],morphs=[];
+   for(const root of [model,goalkeeper?.rig,ball]){
+     if(!root)continue;
+     root.traverse(n=>{
+       nodes.push(n);
+       if(n.morphTargetInfluences?.length)morphs.push(n);
+     });
+   }
+   for(const shadow of replayShadows)nodes.push(shadow);
+   replayRecord={nodes,morphs,frames:[],start:keeperTime,last:-Infinity,
+      origin:cameraFramingCenter.clone(),role:gameRole,seenOutcome:null};
+   captureReplayFrame(true);
+ }
+ function replaySnapshot(record,t,full=false){
+   const pose=new Float32Array(record.nodes.length*10);
+   record.nodes.forEach((n,i)=>{const j=i*10;n.position.toArray(pose,j);n.quaternion.toArray(pose,j+3);n.scale.toArray(pose,j+7);});
+   return {t,pose,morph:record.morphs.map(n=>Float32Array.from(n.morphTargetInfluences)),
+     faces:faceMotions.map(m=>m.params.value.toArray()),
+     shadows:replayShadows.map(n=>n.material.opacity),
+     net:full||netImpact?netGeo.attributes.position.array.slice():null,
+     banner:full||bannerMoving||bannerImpacts.length?bannerPos.array.slice():null};
+ }
+ function captureReplayFrame(force=false){
+   const r=replayRecord;if(!r||!activeShot)return;
+   const t=Math.max(0,keeperTime-r.start);
+   if(!force&&t-r.last<1/30&&r.seenOutcome===shotOutcome)return;
+   if(r.frames.length>=300)return;
+   if(r.frames.length&&t-r.last<.00001){r.frames[r.frames.length-1]=replaySnapshot(r,t);}
+   else r.frames.push(replaySnapshot(r,t));
+   r.last=t;r.seenOutcome=shotOutcome;
+ }
+ function finishReplayRecord(){
+   if(!replayRecord)return;
+   captureReplayFrame(true);
+   const r=replayRecord;replayRecord=null;
+   if(r.frames.length<2||!shotOutcome)return;
+   r.duration=r.frames[r.frames.length-1].t;r.outcome=shotOutcome;r.result=status.textContent;
+   lastReplay=r;
+ }
+ function replayGeometry(attr,rest,a,b,t){
+   if(!a&&!b){if(attr.array.every((v,i)=>v===rest[i]))return false;attr.array.set(rest);}
+   else{
+     const x=a||rest,y=b||rest;
+     for(let i=0;i<attr.array.length;i++)attr.array[i]=THREE.MathUtils.lerp(x[i],y[i],t);
+   }
+   attr.needsUpdate=true;return true;
+ }
+ function applyReplayPose(record,a,b,t){
+   const lerp=THREE.MathUtils.lerp;
+   record.nodes.forEach((n,i)=>{
+     const j=i*10;n.position.set(lerp(a.pose[j],b.pose[j],t),lerp(a.pose[j+1],b.pose[j+1],t),lerp(a.pose[j+2],b.pose[j+2],t));
+     n.quaternion.fromArray(a.pose,j+3).slerp(replayQ.fromArray(b.pose,j+3),t);
+     n.scale.set(lerp(a.pose[j+7],b.pose[j+7],t),lerp(a.pose[j+8],b.pose[j+8],t),lerp(a.pose[j+9],b.pose[j+9],t));
+   });
+   record.morphs.forEach((n,i)=>{for(let k=0;k<n.morphTargetInfluences.length;k++)n.morphTargetInfluences[k]=lerp(a.morph[i][k],b.morph[i][k],t);});
+   faceMotions.forEach((m,i)=>{if(a.faces[i]&&b.faces[i])m.params.value.set(...a.faces[i].map((x,k)=>lerp(x,b.faces[i][k],t)));});
+   replayShadows.forEach((n,i)=>n.material.opacity=lerp(a.shadows[i],b.shadows[i],t));
+   if(replayGeometry(netGeo.attributes.position,netRest,a.net,b.net,t))syncNet();
+   if(replayGeometry(bannerPos,bannerRest,a.banner,b.banner,t))bannerGeo.computeVertexNormals();
+   model.updateMatrixWorld(true);if(goalkeeper)goalkeeper.rig.updateMatrixWorld(true);
+   if(cementAthlete)cementAthlete.updateElbows();if(goalkeeper?.replayElbows)goalkeeper.replayElbows();
+   renderer.shadowMap.needsUpdate=true;
+ }
+ function replayFramePair(frames,t){
+   let lo=0,hi=frames.length-1;
+   while(hi-lo>1){const mid=(lo+hi)>>1;if(frames[mid].t<=t)lo=mid;else hi=mid;}
+   const a=frames[lo],b=frames[hi];
+   return [a,b,THREE.MathUtils.clamp((t-a.t)/Math.max(.000001,b.t-a.t),0,1)];
+ }
+ function positionReplayCamera(){
+   const r=replayView;if(!r)return;
+   const c=r.clip.origin,goal=new THREE.Vector3(0,1.10,-6.2),player=new THREE.Vector3(c.x,1.1,c.z);
+   const length=Math.max(2,Math.hypot(c.x,c.z+6.2)),mid=player.clone().lerp(goal,.52);
+   camera.aspect=innerWidth/Math.max(1,innerHeight);
+   let points=[];
+   if(r.angle==='goal'){
+     camera.position.set(.15,2.7,-8.25);camera.lookAt(0,1.25,-3.35);
+     for(const x of [-1.7,1.7])for(const y of [.05,2.25])points.push(new THREE.Vector3(x,y,-6.2));
+   }else{
+     if(r.angle==='side'){
+       camera.position.set(c.x>0?-10.5:10.5,Math.min(6.0,3.8+length*.07),THREE.MathUtils.clamp(mid.z+1.6,-7.5,34.8));
+     }else{
+       const back=new THREE.Vector3(c.x,0,c.z+6.2).normalize(),side=new THREE.Vector3(back.z,0,-back.x);
+       const pos=player.clone().addScaledVector(back,Math.min(11,5.3+length*.14)).addScaledVector(side,c.x>0?-2.8:2.8);
+       camera.position.set(THREE.MathUtils.clamp(pos.x,-10.65,10.65),Math.min(6.15,3.25+length*.085),THREE.MathUtils.clamp(pos.z,-7.5,35.15));
+       if(camera.position.distanceTo(player)<3)camera.position.set(c.x>0?-9.8:9.8,Math.min(6,3.8+length*.07),THREE.MathUtils.clamp(mid.z+1.7,-7.5,34.8));
+     }
+     mid.y=1.30;camera.lookAt(mid);
+     for(const x of [c.x-.7,c.x+.7])for(const y of [.1,2.75])points.push(new THREE.Vector3(x,y,c.z));
+     for(const x of [-1.7,1.7])for(const y of [.1,2.25])points.push(new THREE.Vector3(x,y,-6.2));
+     if(r.clip.frames.length){const i=r.clip.nodes.indexOf(ball)*10;for(const f of r.clip.frames){const p=f.pose; if(i>=0&&p[i+1]>2.5)points.push(new THREE.Vector3(p[i],p[i+1],p[i+2]));}}
+   }
+   camera.updateMatrixWorld(true);let k=.20;
+   for(const p of points){const v=p.clone().applyMatrix4(camera.matrixWorldInverse),d=-v.z;if(d>.12)k=Math.max(k,Math.abs(v.x)/(d*camera.aspect*.89),Math.abs(v.y)/(d*.70));}
+   camera.fov=THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2*Math.atan(k*1.04)),30,115);camera.updateProjectionMatrix();
+   netCord.visible=r.angle!=='goal';netFine.visible=r.angle==='goal';guardNet.visible=false;model.visible=true;
+ }
+ function replayTimeLabel(t){return t.toFixed(1).replace('.',',');}
+ function showReplayFrame(){
+   const r=replayView;if(!r)return;
+   const [a,b,t]=replayFramePair(r.clip.frames,r.time);
+   applyReplayPose(r.clip,a,b,t);
+   replaySeek.value=String(r.time);replayClock.textContent=replayTimeLabel(r.time)+' / '+replayTimeLabel(r.clip.duration)+' s';
+ }
+ function syncReplayPlay(){
+   replayPlay.textContent=replayView?.playing?'Ⅱ PAUZA':'▶ PŘEHRÁT';
+ }
+ function advanceReplay(dt){
+   const r=replayView;if(!r||!r.playing)return;
+   r.time=Math.min(r.clip.duration,r.time+dt*.5);
+   if(r.time>=r.clip.duration){r.playing=false;syncReplayPlay();}
+   showReplayFrame();
+ }
+ function openReplay(){
+   if(!lastReplay||activeShot||replayView||lastReplay.role!==gameRole||portraitMode)return;
+   const clip=lastReplay;
+   replayView={clip,time:0,playing:true,angle:'wide',live:replaySnapshot(clip,0,true),
+     modelVisible:model.visible,netCordVisible:netCord.visible,netFineVisible:netFine.visible,guardVisible:guardNet.visible,
+     cameraPosition:camera.position.clone(),cameraQuaternion:camera.quaternion.clone(),fov:camera.fov};
+   gesture=null;hideTrace();orbit.pointers.clear();
+   document.body.dataset.replay='true';replayHud.hidden=false;
+   for(const id of ['scoreboard','panel','powerSetting','freeShotDock','keeperShotDock'])document.getElementById(id).inert=true;
+   replayResult.textContent=clip.result;replaySeek.max=String(clip.duration);
+   replayAngles.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.replayAngle==='wide')));
+   positionReplayCamera();showReplayFrame();syncReplayPlay();replayClose.focus();
+ }
+ function closeReplay(){
+   const r=replayView;if(!r)return;
+   applyReplayPose(r.clip,r.live,r.live,0);
+   model.visible=r.modelVisible;netCord.visible=r.netCordVisible;netFine.visible=r.netFineVisible;guardNet.visible=r.guardVisible;
+   camera.position.copy(r.cameraPosition);camera.quaternion.copy(r.cameraQuaternion);camera.fov=r.fov;camera.aspect=innerWidth/Math.max(1,innerHeight);camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
+   replayView=null;delete document.body.dataset.replay;replayHud.hidden=true;
+   for(const id of ['scoreboard','panel','powerSetting','freeShotDock','keeperShotDock'])document.getElementById(id).inert=false;
+   framePenaltyCamera();syncReplayButton();replayOpen.focus();
+ }
+ replayOpen.addEventListener('click',openReplay);replayClose.addEventListener('click',closeReplay);
+ replayPlay.addEventListener('click',()=>{if(!replayView)return;const r=replayView;if(r.time>=r.clip.duration)r.time=0;r.playing=!r.playing;showReplayFrame();syncReplayPlay();});
+ document.querySelector('#replayRestart').addEventListener('click',()=>{if(!replayView)return;replayView.time=0;replayView.playing=true;showReplayFrame();syncReplayPlay();});
+ replaySeek.addEventListener('input',()=>{if(!replayView)return;replayView.playing=false;replayView.time=Number(replaySeek.value);showReplayFrame();syncReplayPlay();});
+ replayAngles.forEach(button=>button.addEventListener('click',()=>{if(!replayView)return;replayView.angle=button.dataset.replayAngle;replayAngles.forEach(b=>b.setAttribute('aria-pressed',String(b===button)));positionReplayCamera();}));
+ document.addEventListener('keydown',e=>{if(replayView&&e.key==='Escape'){e.preventDefault();closeReplay();}});
+ // Optimalizace telefonu: dynamický stín nejvýše 30x/s, adaptivní rozlišení.
  let shadowElapsed=0,perfStart=0,perfFrames=0,slowWindows=0,fastWindows=0;
  function maintainRenderBudget(now,rawDt){
    if(!lowEnd)return;
@@ -4762,7 +4945,9 @@ function resolveShot(){
  }
  let firstFrame=true;
  const clock=new THREE.Clock();renderer.setAnimationLoop((now)=>{
- const rawDt=clock.getDelta(),dt=Math.min(rawDt,.05);keeperTime+=dt;keeperTick+=dt;
+ const rawDt=clock.getDelta(),dt=Math.min(rawDt,.05);
+  if(replayView){advanceReplay(dt);renderer.render(scene,camera);return;}
+  keeperTime+=dt;keeperTick+=dt;
  maintainRenderBudget(now,rawDt);
  if(mixer)mixer.update(dt);
  updateBall();
@@ -4774,7 +4959,7 @@ function resolveShot(){
  if(shotOutcome==='caught'&&goalkeeper)ball.position.copy(goalkeeper.catchPosition());
  updateNet();updateBanner();updateAudience(keeperTime);
  if(ballShadow&&ball){const h=Math.max(0,ball.position.y-ballRadius);ballShadow.position.set(ball.position.x,.004,ball.position.z);ballShadow.scale.set(.23+h*.16,.23+h*.16,1);ballShadow.material.opacity=.8/(1+4*h);}
- updateFaceMotion();nextAttempt();renderer.render(scene,camera);
+ updateFaceMotion();captureReplayFrame();nextAttempt();renderer.render(scene,camera);
  if(firstFrame){firstFrame=false;if(ready)window.dispatchEvent(new Event('handball-first-frame'));}
 });
 // Kamera je umístěna jako u sportovního penaltového pohledu, ale
@@ -4933,6 +5118,7 @@ function frameKeeperCamera(){
     camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
   }
   function framePenaltyCamera(skipOrbit=false){
+  if(replayView){positionReplayCamera();return;}
  camera.aspect=innerWidth/Math.max(1,innerHeight);
  const keeperView=gameRole==='keeper'&&!portraitMode;
  document.body.style.setProperty('--game-panel-top',Math.ceil(document.querySelector('#scoreboard').getBoundingClientRect().bottom+6)+'px');
