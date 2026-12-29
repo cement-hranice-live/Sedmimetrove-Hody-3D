@@ -1442,9 +1442,54 @@ function fanSegment(mesh,i,p,a,b,width,color){
    }
    fanDummy.updateMatrix();fanScarves.setMatrixAt(p.scarf,fanDummy.matrix);
  }
+ // Detailní LOD pouze pro televizní záběr.
+ const closeFanGeo=new THREE.SphereGeometry(.5,lowEnd?10:14,lowEnd?7:10),closeFanPartCount=24;
+ const closeFanGroups=[-1,1].map(side=>{
+   const people=spectators.filter(p=>p.yaw===0&&Math.sign(p.x)===side&&Math.abs(p.x-side*4.65)<3.15);
+   const mesh=new THREE.InstancedMesh(closeFanGeo,fanMat,people.length*closeFanPartCount);
+   mesh.frustumCulled=false;mesh.visible=false;
+   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);hallDecor.add(mesh);
+   return {side,people,mesh,last:-100};
+ });
+ function updateCloseFans(side,time,force=false){
+   for(const g of closeFanGroups){
+     g.mesh.visible=g.side===side;
+     if(!g.mesh.visible||(!force&&g.last===crowdLastUpdate))continue;
+     g.last=crowdLastUpdate;let i=0;
+     for(const p of g.people){
+       const y=p.lastRise,shift=p.lastLean+y*.20;
+       const {reaction,style}=audienceReaction(crowdKind,time-crowdCheerAt,p);
+       const open=(style==='raise'||style==='scarf')?reaction*(.012+.009*(.5+.5*Math.sin(time*5+p.phase))):.004;
+       const tint=(c,k)=>fanTint.set(c).multiplyScalar(k).getHex();
+       const skinShade=tint(p.skin,.84),lip=tint(p.skin,.65),shirtShade=tint(p.shirt,.78),shirtLight=tint(p.shirt,1.14);
+       const eyeColor=p.hairStyle>.72?0x667d83:0x49382d;
+       const add=(x,h,z,w,t,d,c)=>fanEllipsoid(g.mesh,i++,p,x,h+y,z+shift,w,t,d,c);
+       add(0,.80,-.015,.207,.262,.217,p.skin);
+       add(0,.865,-.045,.222,p.hairStyle>.6?.224:.154,.222,p.hair);
+       for(const sign of [-1,1]){
+         add(sign*.104,.788,-.02,.038,.070,.046,p.skin);
+         add(sign*.111,.79,.002,.013,.036,.012,skinShade);
+         add(sign*.039,.814,.087,.042,.021,.015,0xe5ddd4);
+         add(sign*.039,.814,.097,.016,.018,.012,eyeColor);
+         add(sign*.039,.814,.104,.008,.010,.007,0x211c19);
+         add(sign*.039,.839,.085,.043,.009,.012,p.hair);
+         add(sign*.051,.903,-.006,.065,.044,.117,p.hair);
+         add(sign*.062,.625,.132,.066,.019,.016,p.club?0xe8ecf1:shirtShade);
+         add(sign*.094,.345,.115,.014,.21,.012,shirtShade);
+       }
+       add(0,.785,.118,.043,.046,.039,p.skin);
+       add(0,.744,.087,.059,.012+open,.020,lip);
+       add(0,.746,.100,.047,.005+open*.62,.007,0x39221f);
+       add(p.hairStyle>.48?-.08:.08,.515,.121,.055,.048,.016,p.club?0xe8ecf1:shirtLight);
+     }
+     g.mesh.instanceMatrix.needsUpdate=true;
+     if(g.mesh.instanceColor)g.mesh.instanceColor.needsUpdate=true;
+   }
+ }
+ function hideCloseFans(){for(const g of closeFanGroups)g.mesh.visible=false;}
  let crowdCheerAt=-100,crowdKind='none',crowdLastUpdate=-100,crowdCut=null;
  function audienceReaction(kind,since,p){
-   const duration=kind==='goal'?3.4:kind==='save'?2.7:1.75;
+   const duration=kind==='goal'?5.25:kind==='save'?2.7:1.75;
    const delay=.08+p.active*.32;
    const reaction=THREE.MathUtils.smoothstep(since,delay,delay+.26)*(1-THREE.MathUtils.smoothstep(since,duration-.60,duration));
    const positive=kind==='goal'||kind==='save';
@@ -1452,7 +1497,7 @@ function fanSegment(mesh,i,p,a,b,width,color){
    return {reaction,standing,style:!positive?(p.active>.69?'disappoint':'rest'):p.scarf>=0&&kind==='goal'?'scarf':p.active>.79?'raise':p.active>.15?'clap':'rest'};
  }
  function updateAudience(time,force=false){
-   const since=time-crowdCheerAt,cheering=since>=0&&since<3.4;
+   const since=time-crowdCheerAt,cheering=since>=0&&since<(crowdKind==='goal'?5.25:3.4);
    if(!force&&time-crowdLastUpdate<(cheering?1/18:1/9))return;
    crowdLastUpdate=time;let bodyChanged=false;
    for(const [i,p] of spectators.entries()){
@@ -4823,12 +4868,17 @@ function pointOnFlightAtZ(z){
   // Tribuny reagují na výsledek bez ohledu na roli uživatele.
    crowdKind=outcome==='goal'?'goal':outcome==='save'||outcome==='caught'?'save':'miss';
    crowdCheerAt=keeperTime;
-   if(outcome==='goal')crowdCut={start:keeperTime+.65,end:keeperTime+2.35,active:false,sector:roundResults.length%2===0?-1:1,message:gameRole==='keeper'?'INKASOVANÝ GÓL!':'GÓL!'};
+   if(outcome==='goal'){
+     const side=roundResults.filter(r=>r==='goal').length%2===0?-1:1;
+     const candidates=closeFanGroups.find(g=>g.side===side).people.filter(p=>p.z<-10.15&&p.z>-11.5&&p.active>.4);
+     const focus=candidates.reduce((best,p)=>!best||Math.abs(p.x-side*4.65)<Math.abs(best.x-side*4.65)?p:best,null);
+     crowdCut={start:keeperTime+.65,end:keeperTime+4.65,active:false,sector:side,focusX:focus?.x??side*4.65,focusY:focus?focus.y+.56:4.45,focusZ:focus?.z??-11.05,message:gameRole==='keeper'?'INKASOVANÝ GÓL!':'GÓL!'};
+   }
    try{if(soundEnabled&&sportAudio?.hallGain){
      const t=sportAudio.ctx.currentTime,g=sportAudio.hallGain.gain;
      g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);
      g.linearRampToValueAtTime(crowdKind==='goal'?.32:crowdKind==='save'?.23:.15,t+.25);
-     g.linearRampToValueAtTime(.12,t+(crowdKind==='goal'?3.25:crowdKind==='save'?2.5:1.55));
+     g.linearRampToValueAtTime(.12,t+(crowdKind==='goal'?5.15:crowdKind==='save'?2.5:1.55));
    }}catch(e){/* Zvuk nesmí ovlivnit výsledek hodu. */}
  status.textContent=gameRole==='keeper'&&outcome==='goal'?'INKASOVANÝ GÓL!':message;status.dataset.result=outcome;
  renderRound();syncKeeperControls();
@@ -4884,32 +4934,36 @@ function resolveShot(){
  }
  resetThrow();if(landed)applyShooterLocation();refreshShotControl();
 }
-// Krátký televizní střih na skutečnou horní tribunu v aktuálně otočené hale.
+// Televizní nájezd na konkrétní fanoušky v aktuálně otočené hale.
  function positionCrowdCamera(){
    if(!crowdCut?.active)return;
-   const x=crowdCut.sector*4.65;
+   const c=crowdCut,t=THREE.MathUtils.smoothstep(keeperTime,c.start,c.end);
    camera.aspect=innerWidth/Math.max(1,innerHeight);
    const portrait=camera.aspect<.86;
-   const pos=new THREE.Vector3(x*.92,4.35,portrait?-.25:-2.3);
-   const aim=new THREE.Vector3(x,4.37,-11.05),distance=Math.abs(pos.z+11.05);
+   const x=c.focusX,aim=new THREE.Vector3(x,c.focusY+.16*t,c.focusZ);
+   const pos=new THREE.Vector3(x+c.sector*(.68-.45*t),aim.y+.05,c.focusZ+4.9-.75*t);
+   const distance=pos.distanceTo(aim);
+   const halfWidth=portrait?THREE.MathUtils.lerp(1.48,.99,t):THREE.MathUtils.lerp(2.72,1.76,t);
    camera.position.copy(hallDecor.localToWorld(pos));
    camera.lookAt(hallDecor.localToWorld(aim));
-   camera.fov=THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2*Math.atan(Math.max(.26,4.22/(distance*Math.max(.35,camera.aspect))))),32,100);
+   const halfHeight=Math.max(.92,halfWidth/Math.max(.35,camera.aspect));
+   camera.fov=THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2*Math.atan(halfHeight/distance)),24,81);
    camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
  }
  function updateCrowdCut(){
    if(!crowdCut)return;
    if(keeperTime>=crowdCut.end){
      const wasActive=crowdCut.active;crowdCut=null;
-     if(wasActive){delete document.body.dataset.crowdCut;document.querySelector('#crowdCutLabel').hidden=true;framePenaltyCamera();}
+     hideCloseFans();if(wasActive){delete document.body.dataset.crowdCut;document.querySelector('#crowdCutLabel').hidden=true;framePenaltyCamera();}
      return;
    }
    if(!crowdCut.active&&keeperTime>=crowdCut.start){
      crowdCut.active=true;gesture=null;hideTrace();orbit.pointers.clear();
      document.body.dataset.crowdCut='true';
      const label=document.querySelector('#crowdCutLabel');label.textContent=crowdCut.message;label.hidden=false;
-     positionCrowdCamera();
+     updateCloseFans(crowdCut.sector,keeperTime,true);
    }
+   if(crowdCut.active){positionCrowdCamera();updateCloseFans(crowdCut.sector,keeperTime);}
  }
  // Záznam skutečně vykreslených pozic. Přehrávač nikdy nespouští fyziku,
  // animátor, kolize, AI ani bodování podruhé.
