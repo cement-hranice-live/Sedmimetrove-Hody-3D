@@ -1,0 +1,8 @@
+TJ Cement Hranice – samostatný návrh 3D sportovní postavy.
+
+Základ: Man Base Mesh by Grab3D, CC0 1.0, https://grab3d.com/models/characters/man-base-character/
+Úpravy: nový originální bílo-modrý potisk původního 3D oblečení při zachování detailů látky; číslo 2, HRANICE; ponožky, prostorové sálové boty včetně šněrování, váhy kostí bot; testovací animace.
+Klubový znak: TJ Cement Hranice, z existujícího uživatelského webu Cement Hranice Live.
+Náhledové rendery: vyrenderovány z upravené 3D postavy, nikoli generované ilustrační obrázky.
+Model má původní kostru s 24 klouby. Přenos kompletních herních animací a optimalizace pro více současně zobrazených hráčů bude samostatná další fáze.
+Hlavní hra neobsahuje tento testovací model a zůstává nedotčená.
