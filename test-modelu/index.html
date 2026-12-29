@@ -1637,7 +1637,7 @@ const seriesLength=5;let roundResults=[],resultShownAt=0,gesture=null,shotDestin
  }
  const freePosition=new THREE.Vector2(0,2.8);
  const freeCourtPad=.65,freeAreaRadius=5.12,freeNearGoal=-6.2,freeFarGoal=33.8;
- let penaltyCenter=null,penaltyRoot=null,penaltyYaw=0,penaltyTurned=false;
+ let penaltyCenter=null,penaltyRoot=null,penaltyFacing=null,penaltyTurned=false,shooterFacingReference=null,shooterForwardReference=null,shooterFacingTarget=null,shooterFacingX=NaN,shooterFacingZ=NaN;
  let manualSave=null,cpuLastZone=-1;
  const keeperHeights=[.23,1.06,1.79],keeperReachHeights=[.43,1.28,1.92];
 let shotAim=null,shotOutcome=null,flightSegment=null,goalPending=false,savedAt=0,savedSceneTime=0,savedPoint=null,savedVelocity=null;
@@ -1986,7 +1986,12 @@ try{
  const shoulderRight=bones.RightArm.getWorldPosition(new THREE.Vector3()).sub(bones.LeftArm.getWorldPosition(new THREE.Vector3()));
  shoulderRight.y=0;shoulderRight.normalize();
  const anatomicalForward=new THREE.Vector3(0,1,0).cross(shoulderRight).normalize();
- playerFacingLocal=anatomicalForward.applyQuaternion(model.getWorldQuaternion(new THREE.Quaternion()).invert());
+ playerFacingLocal=anatomicalForward.clone().applyQuaternion(model.getWorldQuaternion(new THREE.Quaternion()).invert());
+ // Kalibrovaná orientace celého modelu a jeho skutečného anatomického předku.
+ // Po obnově quaternionu ze záznamu mohou mít Eulerovy úhly jiný zápis;
+ // nesmí se proto měnit jen samotná vlastnost rotation.y.
+ shooterFacingReference=model.quaternion.clone();
+ shooterForwardReference=anatomicalForward.clone();
  ballHand=bones.RightHand;
  if(usingCement){ballAnchor=cementAthlete.ballAnchor.clone();gripJoints=[];}else{
  const wrist=ballHand.getWorldPosition(new THREE.Vector3());
@@ -2019,8 +2024,8 @@ try{
  shotAction=new THREE.AnimationClip('Zakladni_hazenkarsky_hod',1.82,tracks);
  // Herní pohled po načtení vždy směřuje k brance.
  ready=true;
- if(!canThrow()){turned=true;model.rotation.y=Math.PI;applyReadyPose();updateBall();}
- penaltyYaw=model.rotation.y;penaltyTurned=turned;
+ setShooterFacing(penaltyCenter.x,penaltyCenter.z);
+ penaltyFacing=model.quaternion.clone();penaltyTurned=false;turned=false;
  if(gameRole==='keeper'&&!goalkeeper)gameRole='shooter';
  applyShooterLocation();refreshShotControl();
  if(gameRole==='free')openPositionPicker();
@@ -2058,7 +2063,28 @@ function legalJumpOffset(x,z){
  }
  return new THREE.Vector2();
 }
-function applyShooterLocation(){
+function shooterYawDelta(forwardX,forwardZ,x,z){
+   const desired=Math.atan2(-x,GOAL_Z-z);
+   const initial=Math.atan2(forwardX,forwardZ);
+   return Math.atan2(Math.sin(desired-initial),Math.cos(desired-initial));
+ }
+ function setShooterFacing(x,z){
+   if(!model||!shooterFacingReference||!shooterForwardReference)return;
+   if(!shooterFacingTarget||x!==shooterFacingX||z!==shooterFacingZ){
+     const delta=shooterYawDelta(shooterForwardReference.x,shooterForwardReference.z,x,z);
+     shooterFacingTarget=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),delta).multiply(shooterFacingReference);
+     shooterFacingX=x;shooterFacingZ=z;
+   }
+   if(Math.abs(model.quaternion.dot(shooterFacingTarget))<.9999999){
+     model.quaternion.copy(shooterFacingTarget);model.updateMatrixWorld(true);
+   }
+ }
+ function restoreFreeFacing(){
+   if(gameRole==='free'&&!replayView&&!activeShot&&ready){
+     setShooterFacing(freePosition.x,freePosition.y);turned=false;
+   }
+ }
+ function applyShooterLocation(){
  if(!model||!penaltyCenter||!playerFacingLocal)return;
  const free=gameRole==='free';
  if(free&&freePositionError(freePosition.x,freePosition.y))freePosition.set(0,2.8);
@@ -2066,11 +2092,8 @@ function applyShooterLocation(){
  const dx=x-penaltyCenter.x,dz=z-penaltyCenter.z;
  if(shooterStance?.setPosition)shooterStance.setPosition(dx,dz,free);
  else {model.position.x=penaltyRoot.x+dx;model.position.z=penaltyRoot.z+dz;}
- if(free){
-   const desired=Math.atan2(-x,-6.2-z);
-   model.rotation.y=desired-Math.atan2(playerFacingLocal.x,playerFacingLocal.z);
-   turned=false;
- }else{model.rotation.y=penaltyYaw;turned=penaltyTurned;}
+ if(free){setShooterFacing(x,z);turned=false;}
+ else if(penaltyFacing){model.quaternion.copy(penaltyFacing);turned=penaltyTurned;}
  cameraFramingCenter.copy(penaltyCenter);cameraFramingCenter.x=x;cameraFramingCenter.z=z;
  key.position.set(-4.2+dx,9.5,2.5+dz);key.target.position.set(dx,0,-3.3+dz);renderer.shadowMap.needsUpdate=true;
  key.updateMatrixWorld(true);key.target.updateMatrixWorld(true);
@@ -2158,9 +2181,10 @@ addEventListener('resize',()=>{if(positionPicker.open)drawPositionCourt();});
 function canThrow(){
  if(!ready||!model||!shotAction||!playerFacingLocal)return false;
  if(gameRole==='free'&&freePositionError(freePosition.x,freePosition.y))return false;
+ if(gameRole==='free')restoreFreeFacing();
  const forward=playerFacingLocal.clone().applyQuaternion(model.getWorldQuaternion(new THREE.Quaternion()));
  forward.y=0;forward.normalize();
- const towardGoal=new THREE.Vector3(0,0,-6.2).sub(model.getWorldPosition(new THREE.Vector3()));
+ const towardGoal=new THREE.Vector3(0,0,GOAL_Z).sub(gameRole==='free'?new THREE.Vector3(freePosition.x,0,freePosition.y):model.getWorldPosition(new THREE.Vector3()));
  towardGoal.y=0;towardGoal.normalize();
  return forward.dot(towardGoal)>.5;
 }
@@ -2170,6 +2194,7 @@ function resetThrow(){
  freeMotion=null;netImpact=null;ballSpin.set(0,0,0);flightGroundT=Infinity;lastFlightTime=0;flightFloorPlayed=false;shotFootSound=false;keeperFootSound=false;netGeo.attributes.position.array.set(netRest);netGeo.attributes.position.needsUpdate=true;syncNet();
  status.removeAttribute('data-result');
  gesture=null;swipeTrace.hidden=true;swipeTrace.style.display='none';
+ restoreFreeFacing();
  if(applyReadyPose)applyReadyPose();
  updateBall();
 }
@@ -2466,8 +2491,11 @@ function startSwipeShot(rawPoint,power,cpu=false,aimPad=false,cpuType="normal"){
  powerFeedback.textContent='Síla hodu —';refreshShotControl();
 });
 turnButton.addEventListener('click',()=>{
- if(!model||!shotAction||activeShot)return;
- turned=!turned;model.rotation.y=turned?Math.PI:0;
+ if(!model||!shotAction||activeShot||gameRole!=='shooter'||!penaltyFacing)return;
+ turned=!turned;
+ model.quaternion.copy(penaltyFacing);
+ if(turned)model.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),Math.PI));
+ model.updateMatrixWorld(true);
  resetThrow();refreshShotControl();
 });
 // Švih určuje pouze směr a cíl hodu. Sílu zadává samostatný posuvník.
@@ -4653,6 +4681,7 @@ function pointOnFlightAtZ(z){
  }
  function updateBall(){
    if(!ball||!ballHand||!ballAnchor)return;
+   restoreFreeFacing();
    flightSegment=null;goalPending=false;
    const t=activeShot?activeShot.time:0;
    if(activeShot&&!shotFootSound&&t>.68){shotFootSound=true;sportSound('squeak',.26,0);}
@@ -4918,7 +4947,7 @@ function resolveShot(){
    camera.position.copy(r.cameraPosition);camera.quaternion.copy(r.cameraQuaternion);camera.fov=r.fov;camera.aspect=innerWidth/Math.max(1,innerHeight);camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
    replayView=null;delete document.body.dataset.replay;replayHud.hidden=true;
    for(const id of ['scoreboard','panel','powerSetting','freeShotDock','keeperShotDock'])document.getElementById(id).inert=false;
-   framePenaltyCamera();syncReplayButton();replayOpen.focus();
+   restoreFreeFacing();if(gameRole==='free')updateBall();framePenaltyCamera();syncReplayButton();replayOpen.focus();
  }
  replayOpen.addEventListener('click',openReplay);replayClose.addEventListener('click',closeReplay);
  replayPlay.addEventListener('click',()=>{if(!replayView)return;const r=replayView;if(r.time>=r.clip.duration)r.time=0;r.playing=!r.playing;showReplayFrame();syncReplayPlay();});
