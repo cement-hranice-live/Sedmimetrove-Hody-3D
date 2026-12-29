@@ -409,6 +409,33 @@ body[data-replay] #scoreboard,body[data-replay] #panel,body[data-replay] #powerS
 #crowdCutLabel{position:fixed;bottom:max(24px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:8;pointer-events:none;background:rgba(9,24,42,.89);border:1px solid #6c9bb8;border-radius:12px;padding:9px 18px;font-size:15px;font-weight:800;color:#f2fbff;text-align:center;white-space:nowrap;letter-spacing:.04em}
 body[data-crowd-cut] #panel,body[data-crowd-cut] #powerSetting,body[data-crowd-cut] #freeShotDock,body[data-crowd-cut] #keeperShotDock{visibility:hidden!important;pointer-events:none!important}
 </style>
+<style>
+#seriesFooter{display:flex;justify-content:center;align-items:center;gap:12px;margin-top:8px}
+#seriesFooter #roundDots{margin-top:0}
+#statsOpen{pointer-events:auto;border:1px solid #6b9cbb;border-radius:8px;background:#1a435c;color:#eaf7ff;font-size:10px;font-weight:800;min-height:26px;padding:4px 8px;white-space:nowrap;touch-action:manipulation}
+#statsOpen:disabled{opacity:.48}
+#statsDialog{width:min(520px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;box-sizing:border-box;border:1px solid #6b9cbb;border-radius:17px;padding:15px;background:linear-gradient(155deg,#102d48,#091c2e 80%);color:#eaf7ff;box-shadow:0 16px 55px #04111dcc}
+#statsDialog::backdrop{background:rgba(4,16,29,.78);backdrop-filter:blur(3px)}
+#statsDialog h2{margin:0;font-size:19px}#statsDialog h3{margin:14px 0 7px;font-size:14px}
+#statsDialog .statsHead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px}
+#statsClose{border:1px solid #6b9cbb;border-radius:9px;background:#245d85;color:#f0f9ff;padding:9px;font-weight:800;font-size:11px;white-space:nowrap}
+#statsFilters{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+#statsFilters label{font-size:11px;color:#bed3e4;display:grid;gap:4px}
+#statsFilters select{width:100%;min-width:0;color:#f0f9ff;background:#18384f;border:1px solid #6086a0;border-radius:9px;padding:9px;font:inherit;font-weight:700;font-size:13px}
+#statCards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#statCards>div{background:#16334a;border:1px solid #496980;border-radius:10px;padding:10px;display:grid;gap:3px;min-width:0}
+#statCards strong{font-size:22px;line-height:1.15;font-variant-numeric:tabular-nums;color:#f0f9ff}
+#statCards span{font-size:11px;color:#bdd2df}
+#statCards .statPrimary strong{color:#a7e89d}
+#statsBreakdown,#statsMapNote,#statsStorageNote{font-size:11px;line-height:1.4;color:#c1d5e4;margin:8px 0}
+#statsMap{display:block;width:100%;height:auto;background:#102739;border:1px solid #456a83;border-radius:10px}
+#statsLegend{display:flex;flex-wrap:wrap;gap:8px 12px;font-size:11px;margin:6px 0;color:#dcebf6}
+#statsLegend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px}
+#statsRecent{width:100%;border-collapse:collapse;font-size:12px;text-align:left;color:#eaf7ff}
+#statsRecent th,#statsRecent td{padding:7px 4px;border-bottom:1px solid #355269}#statsRecent th{font-size:10px;color:#b9d1e4}#statsRecent th:last-child,#statsRecent td:last-child{text-align:right;white-space:nowrap}
+#statsRecent td:nth-child(2){font-weight:700}
+@media(orientation:landscape) and (max-height:520px){#seriesFooter{margin:0;gap:5px}#statsOpen{font-size:9px;min-height:23px;padding:3px 5px}#statsDialog{width:min(690px,calc(100% - 24px));padding:12px}}
+</style>
 </head>
 <body>
 <div id="appLaunch" hidden aria-hidden="true"><img src="./icon-192.png" alt=""><strong>HÁZENÁ 3D</strong><small>TJ CEMENT HRANICE</small></div>
@@ -420,7 +447,7 @@ body[data-crowd-cut] #panel,body[data-crowd-cut] #powerSetting,body[data-crowd-c
    <div class="stat"><strong id="savesVal">0</strong><span>ZÁKROKY</span></div>
    <div class="stat"><strong id="missesVal">0</strong><span>MIMO</span></div>
  </div>
- <div id="roundDots" aria-label="Pět střel v sérii"></div>
+ <div id="seriesFooter"><div id="roundDots" aria-label="Pět střel v sérii"></div><button id="statsOpen" type="button" aria-haspopup="dialog" aria-controls="statsDialog" aria-expanded="false" disabled>STATISTIKY</button></div>
 </section>
 <section id="panel">
   <div id="status" role="status" aria-live="polite">Načítám 3D postavy…</div>
@@ -445,7 +472,26 @@ body[data-crowd-cut] #panel,body[data-crowd-cut] #powerSetting,body[data-crowd-c
   <div class="replayRow" id="replayAngles"><button type="button" data-replay-angle="wide" aria-pressed="true">CELEK</button><button type="button" data-replay-angle="side" aria-pressed="false">Z BOKU</button><button type="button" data-replay-angle="goal" aria-pressed="false">OD BRÁNY</button></div>
  </div>
 </section>
-<dialog id="modePicker" aria-labelledby="modeTitle"><h2 id="modeTitle">Vyber režim hry</h2><div id="modeCards">
+<dialog id="statsDialog" aria-labelledby="statsTitle">
+ <div class="statsHead"><h2 id="statsTitle">Statistiky hry</h2><button id="statsClose" type="button">ZPĚT DO HRY</button></div>
+ <div id="statsFilters"><label>Režim<select id="statsRole"><option value="shooter">7m hody</option><option value="free">Volná střelba</option><option value="keeper">Brankář</option></select></label><label>Obtížnost<select id="statsLevel"><option value="easy">Lehká</option><option value="medium">Střední</option><option value="hard">Těžká</option></select></label></div>
+ <div id="statCards">
+  <div class="statPrimary"><strong id="statsSuccess">—</strong><span id="statsSuccessLabel">Úspěšnost střelby</span></div>
+  <div><strong id="statsTotal">0</strong><span>Celkem střel</span></div>
+  <div><strong id="statsLastSpeed">—</strong><span>Poslední rychlost</span></div>
+  <div><strong id="statsAvgSpeed">—</strong><span>Průměrná rychlost</span></div>
+  <div><strong id="statsBestSpeed">—</strong><span id="statsSpeedLabel">Nejrychlejší hod</span></div>
+  <div><strong id="statsBestSeries">—</strong><span id="statsSeriesLabel">Nejlepší série</span></div>
+ </div>
+ <p id="statsBreakdown"></p>
+ <h3>Mapa posledních střel</h3><canvas id="statsMap" width="600" height="340" role="img" aria-label="Mapa umístění posledních střel v pohledu střelce"></canvas>
+ <div id="statsLegend"><span><i style="background:#6bdf8e"></i>Gól</span><span><i style="background:#ffc76c"></i>Zákrok</span><span><i style="background:#ed8282"></i>Mimo</span><span><i style="background:#70b9fa"></i>Tyč / břevno</span></div>
+ <p id="statsMapNote">Pohled střelce. U gólů skutečné místo průchodu, u ostatních předpokládané místo v rovině brány.</p>
+ <h3>Poslední pokusy</h3>
+ <table id="statsRecent"><thead><tr><th>Typ střely</th><th>Výsledek</th><th>Rychlost</th></tr></thead><tbody></tbody></table>
+ <p id="statsStorageNote">Dlouhodobé výsledky se ukládají jen v tomto zařízení; mapa ukazuje posledních 60 pokusů. Rychlost je z herní fyziky při odhodu.</p>
+ </dialog>
+ <dialog id="modePicker" aria-labelledby="modeTitle"><h2 id="modeTitle">Vyber režim hry</h2><div id="modeCards">
  <button class="modeCard" type="button" data-role="shooter" aria-pressed="true"><span class="modeCourt" aria-hidden="true"><i class="modeDot"></i></span><span><strong>7m hody</strong><small>Pět sedmimetrových hodů.</small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
  <button class="modeCard" type="button" data-role="keeper" aria-pressed="false"><span class="modeCourt keeper" aria-hidden="true"><i class="modeDot"></i></span><span><strong>Brankář</strong><small>Chytej střely soupeře.</small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
  <button class="modeCard" type="button" data-role="free" aria-pressed="false"><span class="modeCourt free" aria-hidden="true"><i class="modeDot"></i></span><span><strong>Volná střelba</strong><small>Vyber si vlastní místo hodu.</small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
@@ -481,7 +527,7 @@ body[data-crowd-cut] #panel,body[data-crowd-cut] #powerSetting,body[data-crowd-c
 <dialog id="helpDialog" aria-labelledby="helpTitle">
  <div class="helpHeader"><h2 id="helpTitle">Jak hrát házenou 3D</h2><button id="helpClose" type="button" aria-label="Zavřít návod">✕ ZAVŘÍT</button></div>
  <div id="helpScroll">
-  <p class="helpIntro">Vyber herní režim v horní liště. V každém režimu tě čeká série pěti pokusů.</p><p>Po hodu otevři ZÁZNAM pro zpomalené opakování, tři úhly kamery, pauzu nebo posun v čase. Návrat do hry nemění skóre.</p>
+  <p class="helpIntro">Vyber herní režim v horní liště. V každém režimu tě čeká série pěti pokusů.</p><p>Po hodu otevři ZÁZNAM pro zpomalené opakování, tři úhly kamery, pauzu nebo posun v čase. V horní výsledkové tabulce otevři STATISTIKY pro rychlost, úspěšnost, rekordy a mapu střel. Návrat do hry nemění skóre.</p>
   <section id="installHelp">
    <h3>Instalace hry do telefonu</h3>
    <div id="installInstructions"><p><strong>Android (Chrome):</strong> otevři nabídku ⋮ a zvol Instalovat aplikaci nebo Přidat na plochu. Pokud se zobrazí tlačítko INSTALOVAT, můžeš použít i to.</p>
@@ -1346,7 +1392,6 @@ syncNet();
 // Lehké prostorové publikum na stávajících lavicích. Sdílené modely bez kostry a stínů.
 const spectators=[];let audienceSeed=72841;
 let realFanSource=null,realFanTemplate=null,realFanPool=[],realFanActive=[],realFanSide=0,realFanDisabled=false;
-let matchReferee=null,refSignal='idle',refSignalAt=-100,refSecondWhistleAt=Infinity,refLastPose=-100;
 function audienceRandom(){audienceSeed=(Math.imul(audienceSeed,1664525)+1013904223)>>>0;return audienceSeed/4294967296;}
 const audiencePick=a=>a[Math.floor(audienceRandom()*a.length)];
 const audienceShirts=[0x235b98,0x307eb4,0xe5e8e5,0x1d3d68,0x2d5a91,0x414951,0x969da0,0x85464e,0x515e42,0x574858,0xc0ad8e,0x212a32];
@@ -1535,7 +1580,7 @@ function fanSegment(mesh,i,p,a,b,width,color){
  function makeRealFan(){
    const tpl=prepareRealFanTemplate(),rig=clonePlayerRig(tpl.rig),anchor=new THREE.Group(),joints={},rest=new Map();
    const colors={shirt:{value:new THREE.Color()},pants:{value:new THREE.Color()},hair:{value:new THREE.Color()},skin:{value:new THREE.Color()},
-     shape:{value:new THREE.Vector4()},style:{value:new THREE.Vector3()},official:{value:0}};
+     shape:{value:new THREE.Vector4()},style:{value:new THREE.Vector3()}};
    // Deliberately different facial proportions, hair silhouette and facial-hair treatment.
    const faceProfiles=[
      {shape:[.14,-.07,.15,.06],style:[.68,-.08,.85]},
@@ -1556,7 +1601,7 @@ function fanSegment(mesh,i,p,a,b,width,color){
        const mat=o.material.clone();o.material=mat;mat.roughness=.91;mat.envMapIntensity=.25;
        mat.onBeforeCompile=shader=>{
          Object.assign(shader.uniforms,{fanShirt:colors.shirt,fanPants:colors.pants,fanHair:colors.hair,fanSkin:colors.skin,
-           fanFaceShape:colors.shape,fanFaceStyle:colors.style,fanOfficial:colors.official,fanHeadCenter:{value:tpl.headCenter},fanHeadHalf:{value:tpl.headHalf},fanHeadBasis:{value:tpl.headBasis}});
+           fanFaceShape:colors.shape,fanFaceStyle:colors.style,fanHeadCenter:{value:tpl.headCenter},fanHeadHalf:{value:tpl.headHalf},fanHeadBasis:{value:tpl.headBasis}});
          shader.vertexShader='attribute vec3 fanRestPos; attribute vec3 fanClothMask; attribute float fanHeadWeight; uniform vec4 fanFaceShape; uniform vec3 fanFaceStyle,fanHeadCenter,fanHeadHalf; uniform mat3 fanHeadBasis; varying vec3 vFanRest; varying vec3 vFanMask; varying float vFanHeadWeight;\n'+shader.vertexShader;
          shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
            vFanRest=fanRestPos;vFanMask=fanClothMask;vFanHeadWeight=fanHeadWeight;
@@ -1570,7 +1615,7 @@ function fanSegment(mesh,i,p,a,b,width,color){
              nose*fanFaceShape.w*fanHeadHalf.z);
            transformed+=fanHeadBasis*(change*fanHeadWeight);
          `);
-         shader.fragmentShader='uniform vec3 fanShirt; uniform vec3 fanPants; uniform vec3 fanHair; uniform vec3 fanSkin; uniform float fanOfficial; uniform vec3 fanFaceStyle,fanHeadCenter,fanHeadHalf; varying vec3 vFanRest; varying vec3 vFanMask; varying float vFanHeadWeight;\n'+shader.fragmentShader;
+         shader.fragmentShader='uniform vec3 fanShirt; uniform vec3 fanPants; uniform vec3 fanHair; uniform vec3 fanSkin; uniform vec3 fanFaceStyle,fanHeadCenter,fanHeadHalf; varying vec3 vFanRest; varying vec3 vFanMask; varying float vFanHeadWeight;\n'+shader.fragmentShader;
          shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
            float lum=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
            float folds=1.+.045*sin(vFanRest.y*68.+vFanRest.x*13.)+.025*sin(vFanRest.z*97.+vFanRest.y*41.);
@@ -1579,11 +1624,6 @@ function fanSegment(mesh,i,p,a,b,width,color){
            diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*fanSkin,.24+.35*vFanHeadWeight);
            diffuseColor.rgb=mix(diffuseColor.rgb,jeans,vFanMask.y);
            diffuseColor.rgb=mix(diffuseColor.rgb,fabric,vFanMask.x);
-           // Referee's bright shirt, small black collar and neutral chest badge.
-           float officialCollar=(1.-smoothstep(.10,.15,abs(vFanRest.x)))*smoothstep(1.405,1.455,vFanRest.y)*vFanMask.x;
-           float officialBadge=(1.-smoothstep(.023,.026,abs(vFanRest.x-.095)))*(1.-smoothstep(.023,.026,abs(vFanRest.y-1.355)))*smoothstep(.035,.075,vFanRest.z)*vFanMask.x;
-           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.025,.032,.037),fanOfficial*officialCollar);
-           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.83,.86,.83),fanOfficial*officialBadge);
            vec3 f=(vFanRest-fanHeadCenter)/fanHeadHalf;
            float crown=smoothstep(.35,.75,f.y);
            float rear=(1.-smoothstep(-.30,.28,f.z))*smoothstep(-.15,.45,f.y);
@@ -1597,98 +1637,13 @@ function fanSegment(mesh,i,p,a,b,width,color){
            diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*.52+fanHair*.12,stubble*grain*.65);
          `);
        };
-       mat.customProgramCacheKey=()=> 'hall-real-fan-v3';
+       mat.customProgramCacheKey=()=> 'hall-real-fan-v2';
      }
    });
    const required=['Hips',...['Right','Left'].flatMap(side=>['Arm','ForeArm','Hand','UpLeg','Leg','Foot'].map(n=>side+n))];
    if(required.some(n=>!joints[n]))throw new Error('Chybí klouby diváka.');
    anchor.add(rig);anchor.visible=false;hallDecor.add(anchor);
    return {anchor,rig,joints,rest,colors,handAxes:tpl.handAxes,person:null,last:-100};
- }
- // A single referee shares the loaded skin geometry; no extra model download.
- function prepareMatchReferee(){
-   if(matchReferee||!realFanSource)return;
-   try{
-     const a=makeRealFan();scene.add(a.anchor);
-     a.colors.shirt.value.set(0xd8e73d);a.colors.pants.value.set(0x171d24);a.colors.hair.value.set(0x483a32);
-     a.colors.skin.value.setRGB(.91,.93,.95);a.colors.shape.value.set(.08,-.035,.13,.06);a.colors.style.value.set(.32,-.1,.85);
-     a.colors.official.value=1;
-     a.anchor.scale.setScalar(.97);
-     a.anchor.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;o.frustumCulled=true;}});
-     matchReferee=a;refLastPose=-100;
-   }catch(e){console.warn('Rozhodčí:',e);}
- }
- function refereeSignal(kind){
-   refSignal=kind;refSignalAt=keeperTime;refLastPose=-100;
-   if(kind==='idle')refSecondWhistleAt=Infinity;
- }
- function updateMatchReferee(time){
-   // Whistles remain subject to the existing sound setting, even with no visible model.
-   if(time>=refSecondWhistleAt){refSecondWhistleAt=Infinity;sportSound('whistle',.63,matchReferee?.anchor.position.x??2.3);}
-   if(!matchReferee)return;
-   const a=matchReferee,{anchor,joints,rest}=a;
-   if(portraitMode||crowdCut?.active){anchor.visible=false;return;}
-   anchor.visible=true;
-   const free=gameRole==='free',sx=free?freePosition.x:0,sz=free?freePosition.y:1;
-   // Stay outside the goal mouth and on the opposite side to a free-position shooter.
-   const x=sx>1.5?-2.35:2.35,z=-6.03;
-   const yaw=Math.atan2(sx-x,sz-z);
-   const elapsed=Math.max(0,time-refSignalAt);
-   if(time-refLastPose<1/(lowEnd?14:22)&&Math.abs(anchor.position.x-x)<.01&&Math.abs(anchor.rotation.y-yaw)<.01)return;
-   refLastPose=time;
-   anchor.position.set(x,0,z);anchor.rotation.y=yaw;
-   rest.forEach((q,b)=>b.quaternion.copy(q));anchor.updateWorldMatrix(true,true);
-   const axis=anchor.getWorldQuaternion(new THREE.Quaternion()),pos=b=>b.getWorldPosition(new THREE.Vector3());
-   const dir=(x,y,z)=>new THREE.Vector3(x,y,z).applyQuaternion(axis).normalize();
-   const rightSign=Math.sign(pos(joints.RightArm).sub(pos(joints.LeftArm)).dot(dir(1,0,0)))||-1;
-   const sides=[['Right',rightSign],['Left',-rightSign]];
-   function rotateWorld(b,q){
-     const w=b.getWorldQuaternion(new THREE.Quaternion()),parent=b.parent.getWorldQuaternion(new THREE.Quaternion());
-     b.quaternion.copy(parent.invert().multiply(q).multiply(w)).normalize();b.updateWorldMatrix(true,true);
-   }
-   function aim(b,c,target){
-     if(!b||!c)return;const d=pos(c).sub(pos(b)).normalize();
-     if(d.lengthSq()>1e-8&&target.lengthSq()>1e-8)rotateWorld(b,new THREE.Quaternion().setFromUnitVectors(d,target.clone().normalize()));
-   }
-   function solve(top,mid,end,target,hint){
-     const root=pos(top),m=pos(mid),e=pos(end),l1=root.distanceTo(m),l2=m.distanceTo(e);
-     const d=target.clone().sub(root),raw=d.length();if(raw<1e-5||l1<1e-5||l2<1e-5)return;
-     d.divideScalar(raw);const reach=THREE.MathUtils.clamp(raw,Math.abs(l1-l2)+.001,l1+l2-.001),along=(l1*l1-l2*l2+reach*reach)/(2*reach);
-     const bend=hint.clone().addScaledVector(d,-hint.dot(d));if(bend.lengthSq()<1e-8)bend.copy(dir(0,-1,.3));bend.normalize();
-     const elbow=root.clone().addScaledVector(d,along).addScaledVector(bend,Math.sqrt(Math.max(0,l1*l1-along*along)));
-     aim(top,mid,elbow.sub(root));aim(mid,end,root.addScaledVector(d,reach).sub(pos(mid)));
-   }
-   for(const [side,sign] of sides){
-     const hip=joints[side+'UpLeg'],knee=joints[side+'Leg'],foot=joints[side+'Foot'];
-     aim(hip,knee,dir(sign*.09,-1,.045));aim(knee,foot,dir(sign*.015,-1,-.035));
-     if(joints[side+'ToeBase'])aim(foot,joints[side+'ToeBase'],dir(sign*.07,-.03,1));
-   }
-   anchor.position.y+=.074-Math.min(pos(joints.RightFoot).y,pos(joints.LeftFoot).y);anchor.updateWorldMatrix(true,true);
-   const chest=pos(joints.RightArm).add(pos(joints.LeftArm)).multiplyScalar(.5);
-   const sm=THREE.MathUtils.smoothstep;
-   const readyGesture=refSignal==='start'?(sm(elapsed,0,.13)*(1-sm(elapsed,.38,.72))):0;
-   const goalGesture=refSignal==='goal'?(sm(elapsed,0,.10)*(1-sm(elapsed,1.55,2.1))):0;
-   for(const [side,sign] of sides){
-     const shoulder=joints[side+'Arm'],elbow=joints[side+'ForeArm'],hand=joints[side+'Hand'];
-     const target=pos(shoulder).addScaledVector(dir(1,0,0),sign*.035).addScaledVector(dir(0,1,0),-.47).addScaledVector(dir(0,0,1),.065+.012*Math.sin(time*1.3));
-     if(side==='Right'&&readyGesture>0){
-       const whistle=chest.clone().addScaledVector(dir(1,0,0),sign*.047).addScaledVector(dir(0,1,0),.22).addScaledVector(dir(0,0,1),.185);
-       target.lerp(whistle,readyGesture);
-     }else if(side==='Right'&&goalGesture>0){
-       const raised=pos(shoulder).addScaledVector(dir(1,0,0),sign*.055).addScaledVector(dir(0,1,0),.53).addScaledVector(dir(0,0,1),.05);
-       target.lerp(raised,goalGesture);
-     }
-     solve(shoulder,elbow,hand,target,dir(sign*.85,-.55,.18));
-     const axes=a.handAxes?.[side];if(axes){
-       const along=pos(hand).sub(pos(elbow)).normalize(),current=axes.axis.clone().applyQuaternion(hand.getWorldQuaternion(new THREE.Quaternion())).normalize();
-       rotateWorld(hand,new THREE.Quaternion().setFromUnitVectors(current,along));
-       if(side==='Right'&&goalGesture>.05){
-         const palm=axes.palm.clone().applyQuaternion(hand.getWorldQuaternion(new THREE.Quaternion()));palm.addScaledVector(along,-palm.dot(along));
-         const wanted=dir(0,0,1);wanted.addScaledVector(along,-wanted.dot(along));
-         if(palm.lengthSq()>1e-8&&wanted.lengthSq()>1e-8){palm.normalize();wanted.normalize();rotateWorld(hand,new THREE.Quaternion().setFromAxisAngle(along,Math.atan2(along.dot(palm.clone().cross(wanted)),palm.dot(wanted))*goalGesture));}
-       }
-     }
-   }
  }
  function hideBaseFan(p){
    const i=spectators.indexOf(p);
@@ -2098,7 +2053,108 @@ const newSeriesButton=document.querySelector('#newSeries'),turnButton=document.q
  };
  const freeShotDock=document.querySelector('#freeShotDock'),jumpButton=document.querySelector('#jumpButton'),goalAimPad=document.querySelector('#goalAimPad'),aimNet=goalAimPad.querySelector('.aimNet');
  document.body.dataset.mode=gameRole;modeToggle.textContent=modeNames[gameRole]+' ▾';
-const roundDots=document.querySelector('#roundDots'),goalsVal=document.querySelector('#goalsVal'),savesVal=document.querySelector('#savesVal'),missesVal=document.querySelector('#missesVal'),powerFeedback=document.querySelector('#powerFeedback'),swipeTrace=document.querySelector('#swipeTrace');
+// Statistiky jsou nezávislé na aktuální sérii a neukládají se z opakovaného záběru.
+ const statsOpen=document.querySelector('#statsOpen'),statsDialog=document.querySelector('#statsDialog'),statsRole=document.querySelector('#statsRole'),statsLevel=document.querySelector('#statsLevel');
+ const statsKey='handball-statistics-v1',statsBuckets=Object.create(null);let statPending=null,statsStorageOK=true;
+ const statsOutcomes={goal:'Gól',save:'Zákrok',caught:'Chyceno',miss:'Mimo',post:'Tyč / břevno'};
+ const statsColors={goal:'#6bdf8e',save:'#ffc76c',caught:'#ffc76c',miss:'#ed8282',post:'#70b9fa'};
+ function emptyStats(){return {total:0,goals:0,saves:0,misses:0,posts:0,speedCount:0,speedSum:0,maxSpeed:0,bestSeries:null,recent:[]};}
+ function cleanStatsRecord(r){
+   if(!r||!Object.hasOwn(statsOutcomes,r.outcome))return null;
+   return {outcome:r.outcome,type:Object.hasOwn(shotTypeNames,r.type)?r.type:'normal',speed:Number.isFinite(r.speed)&&r.speed>0&&r.speed<1000?r.speed:null,
+     x:Number.isFinite(r.x)?r.x:null,y:Number.isFinite(r.y)?r.y:null};
+ }
+ function loadShotStats(){
+   try{
+     const raw=JSON.parse(localStorage.getItem(statsKey)||'{}');
+     for(const role of Object.keys(roleDifficulty))for(const level of Object.keys(difficultyProfiles)){
+       const key=role+':'+level,v=raw?.[key];if(!v||typeof v!=='object')continue;
+       const b=emptyStats();
+       for(const name of ['total','goals','saves','misses','posts','speedCount','speedSum','maxSpeed'])if(Number.isFinite(v[name])&&v[name]>=0)b[name]=v[name];
+       if(Number.isInteger(v.bestSeries)&&v.bestSeries>=0&&v.bestSeries<=seriesLength)b.bestSeries=v.bestSeries;
+       b.recent=Array.isArray(v.recent)?v.recent.slice(-120).map(cleanStatsRecord).filter(Boolean):[];
+       statsBuckets[key]=b;
+     }
+   }catch(e){statsStorageOK=false;}
+ }
+ loadShotStats();
+ function getShotStats(role,level){const key=role+':'+level;return statsBuckets[key]??(statsBuckets[key]=emptyStats());}
+ function captureShotStats(){
+   // Norm of the same initial velocity used by collision physics, m/s -> km/h.
+   const speed=flightVelocity(0).length()*3.6;
+   const p=(goalCrossZ-ballStart.z)/(ballTarget.z-ballStart.z);
+   const target=Number.isFinite(p)?flightPoint(p):null;
+   statPending=cleanStatsRecord({outcome:'miss',type:activeShotType,speed,x:target?.x,y:target?.y});
+ }
+ function recordShotStats(outcome,actualGoalPoint=null){
+   const b=getShotStats(gameRole,roleDifficulty[gameRole]);
+   const p=statPending??{type:activeShotType,speed:null,x:null,y:null};
+   const r=cleanStatsRecord({...p,outcome,x:outcome==='goal'&&actualGoalPoint?actualGoalPoint.x:p.x,y:outcome==='goal'&&actualGoalPoint?actualGoalPoint.y:p.y});
+   if(!r)return null;
+   b.total++;
+   if(outcome==='goal')b.goals++;else if(outcome==='save'||outcome==='caught')b.saves++;else if(outcome==='post')b.posts++;else b.misses++;
+   if(r.speed!==null){b.speedSum+=r.speed;b.speedCount++;b.maxSpeed=Math.max(b.maxSpeed,r.speed);}
+   if(roundResults.length===seriesLength){
+     const n=roundResults.filter(v=>gameRole==='keeper'?(v==='save'||v==='caught'):v==='goal').length;
+     b.bestSeries=b.bestSeries===null?n:Math.max(n,b.bestSeries);
+   }
+   b.recent.push(r);if(b.recent.length>120)b.recent.splice(0,b.recent.length-120);
+   try{localStorage.setItem(statsKey,JSON.stringify(statsBuckets));statsStorageOK=true;}catch(e){statsStorageOK=false;}
+   statPending=null;return r;
+ }
+ function statsSpeedText(speed){return Number.isFinite(speed)?Math.round(speed)+' km/h':'—';}
+ function drawStatsMap(records){
+   const cv=document.querySelector('#statsMap'),g=cv.getContext('2d');if(!g)return;
+   const W=cv.width,H=cv.height,scale=92,cx=W/2,floor=H-24,X=x=>cx+x*scale,Y=y=>floor-y*scale;
+   g.clearRect(0,0,W,H);g.fillStyle='#102739';g.fillRect(0,0,W,H);
+   g.fillStyle='#17394b';g.fillRect(X(-1.5),Y(2),3*scale,2*scale);
+   g.strokeStyle='#39586b';g.lineWidth=1;
+   for(let x=-1.5;x<=1.51;x+=.25){g.beginPath();g.moveTo(X(x),Y(0));g.lineTo(X(x),Y(2));g.stroke();}
+   for(let y=0;y<=2.01;y+=.25){g.beginPath();g.moveTo(X(-1.5),Y(y));g.lineTo(X(1.5),Y(y));g.stroke();}
+   g.strokeStyle='#94aebd';g.lineWidth=2;g.beginPath();g.moveTo(12,floor);g.lineTo(W-12,floor);g.stroke();
+   for(let i=0;i<12;i++){g.fillStyle=i%2?'#e7edf1':'#4a95c8';g.fillRect(X(-1.5)+i*scale*.25,Y(2)-7,scale*.25+1,8);}
+   for(let i=0;i<8;i++){g.fillStyle=i%2?'#e7edf1':'#4a95c8';for(const x of [-1.5,1.5])g.fillRect(X(x)-4,Y(2)+i*scale*.25,8,scale*.25+1);}
+   const shown=records.slice(-60).filter(r=>r.x!==null&&r.y!==null);
+   for(const [i,r] of shown.entries()){
+     const x=Math.max(12,Math.min(W-12,X(r.x))),y=Math.max(12,Math.min(H-12,Y(r.y)));
+     g.globalAlpha=.55+.45*(i+1)/shown.length;g.fillStyle=statsColors[r.outcome];g.strokeStyle='#102739';g.lineWidth=1.5;
+     g.beginPath();g.arc(x,y,i===shown.length-1?7:4.7,0,Math.PI*2);g.fill();g.stroke();
+     if(i===shown.length-1){g.strokeStyle='#eaf7ff';g.lineWidth=1.6;g.beginPath();g.arc(x,y,10,0,Math.PI*2);g.stroke();}
+   }
+   g.globalAlpha=1;
+   if(!shown.length){g.font='600 18px system-ui';g.fillStyle='#b8cedc';g.textAlign='center';g.fillText('Zatím žádná zaznamenaná střela',W/2,Y(1));}
+   cv.setAttribute('aria-label','Mapa posledních '+shown.length+' zaznamenaných střel, pohled střelce.');
+ }
+ function renderShotStats(){
+   const role=statsRole.value,level=statsLevel.value,b=getShotStats(role,level),keeper=role==='keeper';
+   const denominator=keeper?b.goals+b.saves:b.total;
+   const text=(id,value)=>{document.getElementById(id).textContent=String(value);};
+   text('statsSuccess',denominator?Math.round((keeper?b.saves:b.goals)/denominator*100)+' %':'—');text('statsSuccessLabel',keeper?'Úspěšnost zákroků na bránu':'Úspěšnost střelby');
+   text('statsTotal',b.total);text('statsLastSpeed',statsSpeedText(b.recent.at(-1)?.speed));
+   text('statsAvgSpeed',statsSpeedText(b.speedCount?b.speedSum/b.speedCount:null));
+   text('statsBestSpeed',statsSpeedText(b.speedCount?b.maxSpeed:null));text('statsSpeedLabel',keeper?'Nejrychlejší střela soupeře':'Nejrychlejší hod');
+   text('statsBestSeries',b.bestSeries===null?'—':b.bestSeries+'/5');text('statsSeriesLabel',keeper?'Nejvíc zákroků v sérii':'Nejvíc gólů v sérii');
+   text('statsBreakdown',b.goals+(keeper?' inkasováno':' gólů')+' · '+b.saves+' zákroků · '+b.misses+' mimo · '+b.posts+' konstrukce'+(keeper?' · Úspěšnost = zákroky / střely na bránu.':''));
+   drawStatsMap(b.recent);
+   const tbody=document.querySelector('#statsRecent tbody');tbody.replaceChildren();
+   for(const r of b.recent.slice(-8).reverse()){
+     const tr=document.createElement('tr');for(const [i,v] of [shotTypeNames[r.type].toLocaleLowerCase('cs'),statsOutcomes[r.outcome],statsSpeedText(r.speed)].entries()){
+       const td=document.createElement('td');td.textContent=v;if(i===1)td.style.color=statsColors[r.outcome];tr.appendChild(td);
+     }tbody.appendChild(tr);
+   }
+   if(!b.recent.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=3;td.textContent='Začni sérii a tvoje výsledky se zobrazí zde.';tr.appendChild(td);tbody.appendChild(tr);}
+   text('statsStorageNote',(statsStorageOK?'Dlouhodobé výsledky se ukládají jen v tomto zařízení.':'Trvalé uložení není dostupné; výsledky platí pro tuto relaci.')+' Mapa ukazuje posledních 60 pokusů. Rychlost je z herní fyziky při odhodu.');
+ }
+ statsOpen.addEventListener('click',()=>{
+   if(!ready||activeShot||replayView||portraitMode||document.querySelector('dialog[open]'))return;
+   gesture=null;hideTrace();orbit.pointers.clear();statsRole.value=gameRole;statsLevel.value=roleDifficulty[gameRole];
+   renderShotStats();statsDialog.showModal();statsOpen.setAttribute('aria-expanded','true');
+ });
+ statsRole.addEventListener('change',()=>{statsLevel.value=roleDifficulty[statsRole.value];renderShotStats();});
+ statsLevel.addEventListener('change',renderShotStats);
+ document.querySelector('#statsClose').addEventListener('click',()=>statsDialog.close());
+ statsDialog.addEventListener('close',()=>{statsOpen.setAttribute('aria-expanded','false');statsOpen.focus();});
+ const roundDots=document.querySelector('#roundDots'),goalsVal=document.querySelector('#goalsVal'),savesVal=document.querySelector('#savesVal'),missesVal=document.querySelector('#missesVal'),powerFeedback=document.querySelector('#powerFeedback'),swipeTrace=document.querySelector('#swipeTrace');
 renderRound();
 let resumePositionPicker=false;
 helpDialog.addEventListener('close',()=>{
@@ -2465,7 +2521,7 @@ try{
  ready=true;
  // Připrav sdílenou geometrii mimo kritickou cestu prvního vykreslení.
  if(realFanSource){
-   const prep=()=>{try{if(!realFanTemplate&&!realFanDisabled)prepareRealFanTemplate();prepareMatchReferee();}catch(e){realFanDisabled=true;console.warn('Detailní publikum:',e);}};
+   const prep=()=>{try{if(!realFanTemplate&&!realFanDisabled)prepareRealFanTemplate();}catch(e){realFanDisabled=true;console.warn('Detailní publikum:',e);}};
    if(typeof requestIdleCallback==='function')requestIdleCallback(prep,{timeout:2500});else setTimeout(prep,900);
  }
  setShooterFacing(penaltyCenter.x,penaltyCenter.z);
@@ -2633,7 +2689,7 @@ function canThrow(){
  return forward.dot(towardGoal)>.5;
 }
 function resetThrow(){
- refereeSignal('idle');
+ statPending=null;
  if(mixer)mixer.stopAllAction();
  activeShot=null;activeShotType='normal';manualSave=null;jumpShot=false;freeAimAssist=false;shotLanded=false;jumpOffset.set(0,0);ballStart=null;ballTarget=null;shotAim=null;shotOutcome=null;flightSegment=null;goalPending=false;savedPoint=null;savedVelocity=null;savedAt=0;savedSceneTime=0;releaseSceneTime=null;flightDuration=.36;
  freeMotion=null;netImpact=null;ballSpin.set(0,0,0);flightGroundT=Infinity;lastFlightTime=0;flightFloorPlayed=false;shotFootSound=false;keeperFootSound=false;netGeo.attributes.position.array.set(netRest);netGeo.attributes.position.needsUpdate=true;syncNet();
@@ -2663,6 +2719,7 @@ function renderRound(){
 }
 function syncKeeperControls(){
    syncReplayButton();
+   statsOpen.disabled=!ready||!!activeShot||!!portraitMode||!!replayView;
   const manual=gameRole==='keeper',complete=roundResults.length>=seriesLength;
   document.body.dataset.mode=gameRole;keeperShotDock.hidden=!manual||portraitMode!==0;turnButton.hidden=manual||gameRole==='free';
   positionButton.hidden=gameRole!=='free';positionButton.disabled=!ready||!!activeShot||portraitMode!==0;
@@ -2714,7 +2771,7 @@ function syncKeeperControls(){
   }
   framePenaltyCamera();
  }
- function canStartShot(){return !replayView&&portraitMode===0&&!helpDialog.open&&!shotPicker.open&&!difficultyPicker.open&&!jerseyPicker.open&&!ballPicker.open&&canThrow()&&!activeShot&&roundResults.length<seriesLength;}
+ function canStartShot(){return !statsDialog.open&&!replayView&&portraitMode===0&&!helpDialog.open&&!shotPicker.open&&!difficultyPicker.open&&!jerseyPicker.open&&!ballPicker.open&&canThrow()&&!activeShot&&roundResults.length<seriesLength;}
 function classifyAim(p){
  const x=Math.abs(p.x),y=p.y;
  if(x<=GOAL_HALF-ballRadius&&y>=ballRadius&&y<=GOAL_HEIGHT-ballRadius)return 'goal';
@@ -2731,7 +2788,7 @@ function startSwipeShot(rawPoint,power,cpu=false,aimPad=false,cpuType="normal"){
  jumpShot=useJump;jumpArmed=false;
  if(jumpShot)jumpOffset.copy(legalJumpOffset(freePosition.x,freePosition.y));
  freeAimAssist=gameRole==='free'&&(aimPad||classifyAim(rawPoint)==='goal');
- refereeSignal('start');sportSound('whistle',.70,matchReferee?.anchor.position.x??2.3);
+ sportSound('whistle',.70,0);
  shotPower=THREE.MathUtils.clamp(Math.round(power),30,100);
  shotSpeed=THREE.MathUtils.lerp(12,27,(shotPower-30)/70);
  activeShotType=cpu?(Object.hasOwn(shotTypeNames,cpuType)?cpuType:'normal'):selectedShotType;
@@ -2975,7 +3032,7 @@ function hideTrace(){swipeTrace.hidden=true;swipeTrace.style.display='none';}
    if(orbit.enabled){orbit.yaw=0;orbit.pitch=0;orbit.eyeYaw=0;orbit.eyePitch=0;orbit.zoom=1;orbit.base=null;}
    if(activeShot){syncKeeperControls();framePenaltyCamera();}else refreshShotControl();
  });
- function orbitTouchAllowed(){return !replayView&&!crowdCut?.active&&orbit.enabled&&gameRole!=='keeper'&&!portraitMode&&!helpDialog.open&&!modePicker.open&&!positionPicker.open&&!shotPicker.open&&!difficultyPicker.open&&!jerseyPicker.open&&!ballPicker.open;}
+ function orbitTouchAllowed(){return !statsDialog.open&&!replayView&&!crowdCut?.active&&orbit.enabled&&gameRole!=='keeper'&&!portraitMode&&!helpDialog.open&&!modePicker.open&&!positionPicker.open&&!shotPicker.open&&!difficultyPicker.open&&!jerseyPicker.open&&!ballPicker.open;}
  function orbitPinchDistance(){
    const [a,b]=orbit.pointers.values();return a&&b?Math.hypot(a.x-b.x,a.y-b.y):0;
  }
@@ -3071,7 +3128,7 @@ renderer.domElement.addEventListener('lostpointercapture',event=>{
 });
 // Klávesnice: šipky / diagonály na numerické klávesnici, Enter spouští střelu.
  document.addEventListener('keydown',event=>{
-  if(replayView||gameRole!=='keeper'||helpDialog.open||modePicker.open||positionPicker.open||shotPicker.open||difficultyPicker.open||jerseyPicker.open||ballPicker.open||portraitMode||event.repeat||/^(INPUT|A|TEXTAREA)$/.test(event.target?.tagName||''))return;
+  if(statsDialog.open||replayView||gameRole!=='keeper'||helpDialog.open||modePicker.open||positionPicker.open||shotPicker.open||difficultyPicker.open||jerseyPicker.open||ballPicker.open||portraitMode||event.repeat||/^(INPUT|A|TEXTAREA)$/.test(event.target?.tagName||''))return;
   const key=event.key;
   if(key==='Enter'||key===' '){if(!activeShot&&event.target?.tagName!=='BUTTON'){event.preventDefault();startCpuShot();}return;}
   const dirs={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1],'7':[-1,1],'8':[0,1],'9':[1,1],'4':[-1,0],'5':[0,0],'6':[1,0],'1':[-1,-1],'2':[0,-1],'3':[1,-1]};
@@ -5078,7 +5135,7 @@ function pointOnFlightAtZ(z){
        }
        if(prev.z>goalCrossZ&&p.z<=goalCrossZ){
          const q=prev.clone().lerp(p,(goalCrossZ-prev.z)/(p.z-prev.z));
-         if(insideGoal(q)){finishShot('goal','GÓL OD KONSTRUKCE!');}
+         if(insideGoal(q)){finishShot('goal','GÓL OD KONSTRUKCE!',q);}
          else finishShot('post','TYČ NEBO BŘEVNO!');
          f.pending=null;
        }else if(v.z>=-.12||keeperTime-f.started>.90){
@@ -5198,6 +5255,7 @@ function pointOnFlightAtZ(z){
      // Rotace navazuje na orientaci míče v dlani, osa vychází z dráhy.
      ballSpin.set(dz,0,-dx).normalize().multiplyScalar(activeShotType==='lob'?-6.5:5.5+shotSpeed*.58);
       ballSpin.y=isSpin()?spinDirection()*(22+shotPower*.12):(dx<0?-1:1)*shotSpeed*.095;
+     try{captureShotStats();}catch(e){statPending=null;}
      lastFlightTime=keeperTime;sportSound('release',.30+shotPower*.003,ballStart.x);
    }
    const endP=(goalCrossZ-ballStart.z)/(ballTarget.z-ballStart.z);
@@ -5211,11 +5269,10 @@ function pointOnFlightAtZ(z){
    }
    spinBall(Math.max(0,keeperTime-lastFlightTime));lastFlightTime=keeperTime;
  }
- function finishShot(outcome,message){
+ function finishShot(outcome,message,actualGoalPoint=null){
  if(shotOutcome)return;
  shotOutcome=outcome;roundResults.push(outcome);resultShownAt=keeperTime;learnKeeperShot(outcome);
-  if(outcome==='goal'){refereeSignal('goal');sportSound('whistle',.67,matchReferee?.anchor.position.x??2.3);refSecondWhistleAt=keeperTime+.43;}
-  else refereeSignal('idle');
+  let statResult=null;try{statResult=recordShotStats(outcome,actualGoalPoint);}catch(e){console.warn('Statistiky:',e);}
   // Tribuny reagují na výsledek bez ohledu na roli uživatele.
    crowdKind=outcome==='goal'?'goal':outcome==='save'||outcome==='caught'?'save':'miss';
    crowdCheerAt=keeperTime;
@@ -5233,7 +5290,7 @@ function pointOnFlightAtZ(z){
      g.linearRampToValueAtTime(crowdKind==='goal'?.32:crowdKind==='save'?.23:.15,t+.25);
      g.linearRampToValueAtTime(.12,t+(crowdKind==='goal'?3.35:crowdKind==='save'?2.5:1.55));
    }}catch(e){/* Zvuk nesmí ovlivnit výsledek hodu. */}
- status.textContent=gameRole==='keeper'&&outcome==='goal'?'INKASOVANÝ GÓL!':message;status.dataset.result=outcome;
+ status.textContent=(gameRole==='keeper'&&outcome==='goal'?'INKASOVANÝ GÓL!':message)+(statResult?.speed!=null?' · '+statsSpeedText(statResult.speed):'');status.dataset.result=outcome;
  renderRound();syncKeeperControls();
 }
 function resolveShot(){
@@ -5273,7 +5330,7 @@ function resolveShot(){
    if(goalPending){
      const inside=insideGoal(to);
      startFree(to,velocity);
-     finishShot(inside?'goal':'miss',inside?'GÓL!':'MIMO BRÁNU!');
+     finishShot(inside?'goal':'miss',inside?'GÓL!':'MIMO BRÁNU!',inside?to:null);
    }
  }
  function nextAttempt(){
@@ -5334,7 +5391,7 @@ function resolveShot(){
  function beginReplayRecord(){
    lastReplay=null;
    const nodes=[],morphs=[];
-   for(const root of [model,goalkeeper?.rig,ball,matchReferee?.anchor]){
+   for(const root of [model,goalkeeper?.rig,ball]){
      if(!root)continue;
      root.traverse(n=>{
        nodes.push(n);
@@ -5505,7 +5562,7 @@ function resolveShot(){
  }
  resolveShot();
  if(shotOutcome==='caught'&&goalkeeper)ball.position.copy(goalkeeper.catchPosition());
- updateNet();updateBanner();updateAudience(keeperTime);updateCrowdCut();try{updateMatchReferee(keeperTime);}catch(e){console.warn('Animace rozhodčího:',e);if(matchReferee)scene.remove(matchReferee.anchor);matchReferee=null;}
+ updateNet();updateBanner();updateAudience(keeperTime);updateCrowdCut();
  if(ballShadow&&ball){const h=Math.max(0,ball.position.y-ballRadius);ballShadow.position.set(ball.position.x,.004,ball.position.z);ballShadow.scale.set(.23+h*.16,.23+h*.16,1);ballShadow.material.opacity=.8/(1+4*h);}
  updateFaceMotion();captureReplayFrame();nextAttempt();renderer.render(scene,camera);
  if(firstFrame){firstFrame=false;if(ready)window.dispatchEvent(new Event('handball-first-frame'));}
