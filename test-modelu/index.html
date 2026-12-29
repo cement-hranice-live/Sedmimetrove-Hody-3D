@@ -1574,12 +1574,31 @@ function fanSegment(mesh,i,p,a,b,width,color){
      headBasis.setFromMatrix4(skinToWorld).invert();
    }else headMask.fill(0);
    geo.setAttribute('fanHeadWeight',new THREE.BufferAttribute(headMask,1));
-   realFanTemplate={rig,bodyName:mesh.name,handAxes,headCenter,headHalf,headBasis};return realFanTemplate;
+   // Samostatný anatomický rámec pro mimiku: stejný rozsah hlavy jako u hráče.
+   // Zahrne všechny části (včetně vlasů), ale ne krk ani ramena.
+   const smileBox=new THREE.Box3();
+   if(head&&headIndex>=0){
+     const origin=head.getWorldPosition(new THREE.Vector3()),neck=v('Neck');
+     const baseline=origin.y+Math.max((neck?.y??origin.y-.09)-origin.y+.045,-.075);
+     rig.traverse(part=>{
+       if(!part.isMesh||!part.geometry?.attributes.position)return;
+       for(let i=0;i<part.geometry.attributes.position.count;i++){
+         part.getVertexPosition(i,pt).applyMatrix4(part.matrixWorld);
+         if(pt.y>=baseline&&Math.abs(pt.x-origin.x)<.18&&Math.abs(pt.z-origin.z)<.23)smileBox.expandByPoint(pt);
+       }
+     });
+   }
+   const smileMin=new THREE.Vector3(),smileSize=new THREE.Vector3(1,1,1);
+   if(!smileBox.isEmpty()){smileMin.copy(smileBox.min);smileBox.getSize(smileSize);}
+   const smileValid=smileSize.x>.07&&smileSize.x<.36&&smileSize.y>.09&&smileSize.y<.40&&smileSize.z>.07&&smileSize.z<.46;
+   if(!smileValid){smileMin.copy(headCenter).sub(headHalf);smileSize.copy(headHalf).multiplyScalar(2);}
+   realFanTemplate={rig,bodyName:mesh.name,handAxes,headCenter,headHalf,headBasis,smileMin,smileSize};return realFanTemplate;
  }
  function makeRealFan(){
    const tpl=prepareRealFanTemplate(),rig=clonePlayerRig(tpl.rig),anchor=new THREE.Group(),joints={},rest=new Map();
    const colors={shirt:{value:new THREE.Color()},pants:{value:new THREE.Color()},hair:{value:new THREE.Color()},skin:{value:new THREE.Color()},
-     shape:{value:new THREE.Vector4()},style:{value:new THREE.Vector3()}};
+     shape:{value:new THREE.Vector4()},style:{value:new THREE.Vector3()},smile:{value:0}};
+   const smileMorphs=[];
    // Deliberately different facial proportions, hair silhouette and facial-hair treatment.
    const faceProfiles=[
      {shape:[.14,-.07,.15,.06],style:[.68,-.08,.85]},
@@ -1595,13 +1614,18 @@ function fanSegment(mesh,i,p,a,b,width,color){
    colors.shape.value.fromArray(profile.shape);colors.style.value.fromArray(profile.style);
    rig.traverse(o=>{
      if(o.isBone){joints[o.name]=o;rest.set(o,o.quaternion.clone());}
-     if(o.isMesh){o.castShadow=false;o.receiveShadow=false;o.frustumCulled=false;}
+     if(o.isMesh){o.castShadow=false;o.receiveShadow=false;o.frustumCulled=false;
+       if(o.morphTargetDictionary&&o.morphTargetInfluences)for(const [name,index] of Object.entries(o.morphTargetDictionary)){
+         const n=name.toLowerCase().replace(/[^a-z0-9]/g,'');
+         if(/mouthsmile|smileleft|smileright|smile$/.test(n)&&!/frown|anti|not/.test(n)&&index>=0&&index<o.morphTargetInfluences.length)smileMorphs.push({mesh:o,index,base:o.morphTargetInfluences[index]||0});
+       }
+     }
      if(o.isSkinnedMesh&&o.geometry.getAttribute('fanClothMask')){
        const mat=o.material.clone();o.material=mat;mat.roughness=.91;mat.envMapIntensity=.25;
        mat.onBeforeCompile=shader=>{
          Object.assign(shader.uniforms,{fanShirt:colors.shirt,fanPants:colors.pants,fanHair:colors.hair,fanSkin:colors.skin,
-           fanFaceShape:colors.shape,fanFaceStyle:colors.style,fanHeadCenter:{value:tpl.headCenter},fanHeadHalf:{value:tpl.headHalf},fanHeadBasis:{value:tpl.headBasis}});
-         shader.vertexShader='attribute vec3 fanRestPos; attribute vec3 fanClothMask; attribute float fanHeadWeight; uniform vec4 fanFaceShape; uniform vec3 fanFaceStyle,fanHeadCenter,fanHeadHalf; uniform mat3 fanHeadBasis; varying vec3 vFanRest; varying vec3 vFanMask; varying float vFanHeadWeight;\n'+shader.vertexShader;
+           fanFaceShape:colors.shape,fanFaceStyle:colors.style,fanHeadCenter:{value:tpl.headCenter},fanHeadHalf:{value:tpl.headHalf},fanHeadBasis:{value:tpl.headBasis},fanSmile:colors.smile,fanSmileMin:{value:tpl.smileMin},fanSmileSize:{value:tpl.smileSize}});
+         shader.vertexShader='attribute vec3 fanRestPos; attribute vec3 fanClothMask; attribute float fanHeadWeight; uniform vec4 fanFaceShape; uniform vec3 fanFaceStyle,fanHeadCenter,fanHeadHalf; uniform mat3 fanHeadBasis; uniform float fanSmile; uniform vec3 fanSmileMin,fanSmileSize; varying vec3 vFanRest; varying vec3 vFanMask; varying float vFanHeadWeight;\n'+shader.vertexShader;
          shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
            vFanRest=fanRestPos;vFanMask=fanClothMask;vFanHeadWeight=fanHeadWeight;
            vec3 f=(fanRestPos-fanHeadCenter)/fanHeadHalf;
@@ -1612,6 +1636,19 @@ function fanSegment(mesh,i,p,a,b,width,color){
            vec3 change=vec3(f.x*(fanFaceShape.x+jaw*fanFaceShape.z)*fanHeadHalf.x,
              (f.y*fanFaceShape.y+crown*fanFaceStyle.y)*fanHeadHalf.y,
              nose*fanFaceShape.w*fanHeadHalf.z);
+           // Zvednout koutky, mírně rozšířit ústa a pozvednout tváře.
+           // Posun v metrech zůstává omezený na přední část obličeje.
+           vec3 smileCoord=(fanRestPos-fanSmileMin)/fanSmileSize;
+           float sx=(smileCoord.x-.5)*2.;
+           float frontSmile=smoothstep(.57,.84,smileCoord.z)*(1.-smoothstep(1.02,1.14,smileCoord.z));
+           vec2 lipCorner=vec2((abs(sx)-.31)/.17,(smileCoord.y-.31)/.09);
+           float cornerLift=exp(-dot(lipCorner,lipCorner))*frontSmile;
+           vec2 cheekCoord=vec2((abs(sx)-.52)/.25,(smileCoord.y-.43)/.13);
+           float cheekLift=exp(-dot(cheekCoord,cheekCoord))*frontSmile;
+           vec2 lipCenter=vec2(sx/.22,(smileCoord.y-.29)/.075);
+           float lip=exp(-dot(lipCenter,lipCenter))*frontSmile;
+           change+=fanSmile*vec3(sign(fanRestPos.x-(fanSmileMin.x+.5*fanSmileSize.x))*(.0042*cornerLift+.0016*cheekLift),
+             .0075*cornerLift+.0033*cheekLift-.0009*lip,.0015*cheekLift);
            transformed+=fanHeadBasis*(change*fanHeadWeight);
          `);
          shader.fragmentShader='uniform vec3 fanShirt; uniform vec3 fanPants; uniform vec3 fanHair; uniform vec3 fanSkin; uniform vec3 fanFaceStyle,fanHeadCenter,fanHeadHalf; varying vec3 vFanRest; varying vec3 vFanMask; varying float vFanHeadWeight;\n'+shader.fragmentShader;
@@ -1636,13 +1673,13 @@ function fanSegment(mesh,i,p,a,b,width,color){
            diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*.52+fanHair*.12,stubble*grain*.65);
          `);
        };
-       mat.customProgramCacheKey=()=> 'hall-real-fan-v2';
+       mat.customProgramCacheKey=()=> 'hall-real-fan-v3-smile';
      }
    });
    const required=['Hips',...['Right','Left'].flatMap(side=>['Arm','ForeArm','Hand','UpLeg','Leg','Foot'].map(n=>side+n))];
    if(required.some(n=>!joints[n]))throw new Error('Chybí klouby diváka.');
    anchor.add(rig);anchor.visible=false;hallDecor.add(anchor);
-   return {anchor,rig,joints,rest,colors,handAxes:tpl.handAxes,person:null,last:-100};
+   return {anchor,rig,joints,rest,colors,smileMorphs,handAxes:tpl.handAxes,person:null,last:-100};
  }
  function hideBaseFan(p){
    const i=spectators.indexOf(p);
@@ -1692,6 +1729,12 @@ function fanSegment(mesh,i,p,a,b,width,color){
    if(!p)return;
    const {reaction,standing,style}=audienceReaction(crowdKind,time-crowdCheerAt,p);
    const rise=standing?reaction:0,wave=Math.sin(time*p.tempo+p.phase);
+   const age=time-crowdCheerAt,sm=THREE.MathUtils.smoothstep;
+   // Úsměvy nejsou synchronní: intenzita a nástup se liší podle konkrétního fanouška.
+   const delay=.10+.22*p.hairStyle;
+   const smile=crowdKind==='goal'?( .60+.37*p.active)*sm(age,delay,delay+.34)*(1-sm(age,2.65,3.40))*(.95+.05*Math.sin(time*2.7+p.phase)):0;
+   a.colors.smile.value=a.smileMorphs.length?0:smile;
+   for(const m of a.smileMorphs)m.mesh.morphTargetInfluences[m.index]=THREE.MathUtils.clamp(m.base+smile*.73,0,1);
    anchor.position.set(p.x,p.y,p.z+.05*rise);anchor.rotation.y=(p.hairStyle-.5)*.16;
    anchor.scale.set(p.scale*(.91+.12*p.hairStyle),p.scale*(.94+.08*p.hairStyle),p.scale);
    rest.forEach((q,b)=>b.quaternion.copy(q));anchor.updateWorldMatrix(true,true);
