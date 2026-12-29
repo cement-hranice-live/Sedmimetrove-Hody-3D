@@ -359,6 +359,16 @@ button:focus-visible,input:focus-visible,#soundCredits:focus-visible{outline:2px
 }
 @media(prefers-reduced-motion:reduce){#panel button,#powerSetting button,#freeShotDock button,#keeperShoot{transition:none}}
 
+
+#ballToggle{flex:0 0 auto;min-width:46px;white-space:nowrap;pointer-events:auto}
+#ballPicker{width:min(440px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;border:1px solid #6b9cbb;border-radius:17px;padding:15px;background:linear-gradient(155deg,#102d48,#091c2e 80%);color:#eaf7ff;box-shadow:0 16px 55px #04111dcc}
+#ballPicker::backdrop{background:rgba(4,16,29,.72);backdrop-filter:blur(3px)}
+#ballPicker h2{margin:0 0 12px;font-size:19px}
+#ballCards{display:grid;grid-template-columns:1fr;gap:8px}
+#ballCards .modeCard{min-height:77px;grid-template-columns:62px minmax(0,1fr) 16px}
+#ballCards canvas{width:62px;height:62px;touch-action:manipulation}
+#ballCancel{display:block;width:100%;margin-top:11px;padding:10px;font-size:11px;background:#18384e;border-color:#65879d}
+@media(orientation:landscape) and (max-height:520px){#ballPicker{width:min(740px,calc(100% - 24px));padding:12px}#ballCards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <style>
 #appLaunch[hidden],#appInstall[hidden],#installHelp[hidden]{display:none!important}
@@ -387,7 +397,7 @@ button:focus-visible,input:focus-visible,#soundCredits:focus-visible{outline:2px
 </section>
 <section id="panel">
   <div id="status" role="status" aria-live="polite">Načítám 3D postavy…</div>
-  <div id="powerRow"><div id="powerFeedback" hidden>Švihni ve směru zákroku</div><button id="soundToggle" type="button" aria-pressed="true" aria-label="Zapnout nebo vypnout zvuk">ZVUK ZAP.</button><a id="soundCredits" href="audio/credits.txt" target="_blank" rel="noopener" title="Zdroje zvuků" aria-label="Zdroje zvukových nahrávek">ⓘ</a><button id="appInstall" type="button" hidden>INSTALOVAT</button><button id="jerseyToggle" type="button" aria-haspopup="dialog" aria-controls="jerseyPicker" aria-expanded="false" disabled>DRESY</button><button id="helpToggle" type="button" aria-haspopup="dialog" aria-controls="helpDialog" aria-expanded="false">? NÁVOD</button></div>
+  <div id="powerRow"><div id="powerFeedback" hidden>Švihni ve směru zákroku</div><button id="soundToggle" type="button" aria-pressed="true" aria-label="Zapnout nebo vypnout zvuk">ZVUK ZAP.</button><a id="soundCredits" href="audio/credits.txt" target="_blank" rel="noopener" title="Zdroje zvuků" aria-label="Zdroje zvukových nahrávek">ⓘ</a><button id="appInstall" type="button" hidden>INSTALOVAT</button><button id="jerseyToggle" type="button" aria-haspopup="dialog" aria-controls="jerseyPicker" aria-expanded="false" disabled>DRESY</button><button id="ballToggle" type="button" aria-haspopup="dialog" aria-controls="ballPicker" aria-expanded="false" disabled>MÍČ ▾</button><button id="helpToggle" type="button" aria-haspopup="dialog" aria-controls="helpDialog" aria-expanded="false">? NÁVOD</button></div>
   <div id="error"></div>
   <details id="diagnostics"><summary>Technická diagnostika (rozbalit)</summary><div id="diagnostic"></div></details>
   <div class="actions"><button id="newSeries" class="primary" disabled>NOVÁ SÉRIE</button><button id="modeToggle" type="button" aria-label="Vybrat režim hry" aria-haspopup="dialog" aria-controls="modePicker" aria-expanded="false" disabled>7M HODY ▾</button><button id="difficultyToggle" type="button" aria-label="Obtížnost: střední" aria-haspopup="dialog" aria-controls="difficultyPicker" aria-expanded="false" disabled>STŘEDNÍ ▾</button><button id="turn" disabled>OTOČIT HRÁČE</button><button id="positionButton" type="button" hidden disabled>MÍSTO HODU</button><button id="fullscreenToggle" type="button" aria-pressed="false" title="Celá obrazovka" disabled>CELÁ OBRAZOVKA</button></div>
@@ -414,6 +424,12 @@ button:focus-visible,input:focus-visible,#soundCredits:focus-visible{outline:2px
   <div id="jerseyButtons"><button id="jerseyCancel" type="button">ZPĚT DO HRY</button><button id="jerseySave" type="submit">ULOŽIT DRESY</button></div>
   <p id="jerseySaveNotice" role="status" hidden></p>
  </form></dialog>
+<dialog id="ballPicker" aria-labelledby="ballTitle"><h2 id="ballTitle">Vyber míč</h2><div id="ballCards">
+ <button class="modeCard" type="button" data-ball="select" aria-pressed="false"><canvas width="124" height="124" aria-hidden="true"></canvas><span><strong>SELECT</strong><small>Bílá, tmavě modrá, zlatá a růžová</small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
+ <button class="modeCard" type="button" data-ball="molten" aria-pressed="false"><canvas width="124" height="124" aria-hidden="true"></canvas><span><strong>MOLTEN</strong><small>Bílá, modrá a zlatá</small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
+ <button class="modeCard" type="button" data-ball="kempa" aria-pressed="false"><canvas width="124" height="124" aria-hidden="true"></canvas><span><strong>KEMPA</strong><small>Šedá, modrá a červená</small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
+ <button class="modeCard" type="button" data-ball="hummel" aria-pressed="false"><canvas width="124" height="124" aria-hidden="true"></canvas><span><strong>HUMMEL</strong><small>Modrá, světle modrá a červená</small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
+ </div><button id="ballCancel" type="button">ZPĚT DO HRY</button></dialog>
 <dialog id="difficultyPicker" aria-labelledby="difficultyTitle"><h2 id="difficultyTitle">Vyber obtížnost</h2><p id="difficultyNotice"></p><div id="difficultyCards">
   <button class="modeCard" type="button" data-level="easy" aria-pressed="false"><span class="difficultyGraphic easy" aria-hidden="true"><i></i><i></i><i></i></span><span><strong>Lehká</strong><small></small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
   <button class="modeCard" type="button" data-level="medium" aria-pressed="true"><span class="difficultyGraphic medium" aria-hidden="true"><i></i><i></i><i></i></span><span><strong>Střední</strong><small></small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
@@ -475,6 +491,7 @@ button:focus-visible,input:focus-visible,#soundCredits:focus-visible{outline:2px
     <li><strong>OBTÍŽNOST</strong> (tlačítko LEHKÁ, STŘEDNÍ nebo TĚŽKÁ v horní liště) mění schopnosti soupeře v každém režimu samostatně. Zvol ji před začátkem nebo po dokončení série. Volba se ukládá.</li>
     <li><strong>CELÁ OBRAZOVKA</strong> rozšíří herní pohled; stejným tlačítkem se vrátíš zpět.</li>
     <li><strong>ZVUK</strong> zapíná nebo vypíná ozvučení.</li>
+    <li><strong>MÍČ</strong> otevře čtyři barevné varianty míče. Platí pro všechny režimy a volba se uloží do zařízení.</li>
     <li><strong>DRESY</strong> umožní nastavit jméno, číslo 1–99 a jednu ze dvou barevných variant střelce a brankáře pomocí přehledných karet. Změny se ihned zobrazí na dresech a uloží v tomto zařízení.</li>
     <li><strong>OTOČIT HRÁČE</strong> změní pohled u sedmimetrových hodů; pro hod musí hráč mířit k bráně.</li>
    </ul><div class="helpScore" aria-label="Výsledky střel"><span><b class="helpGoal">✓</b> Gól</span><span><b class="helpSave">■</b> Zákrok</span><span><b class="helpMiss">×</b> Mimo / tyč</span></div><p>V režimu brankáře se zeleně zvýrazňují úspěšné zákroky.</p></section>
@@ -1212,6 +1229,9 @@ const contactCanvas=document.createElement('canvas');contactCanvas.width=contact
  let mixer=null,model=null,shotAction=null,ready=false,turned=false;
 let activeShot=null,ball=null,ballHand=null,ballAnchor=null,ballStart=null,ballTarget=null,applyReadyPose=null;
 const ballRadius=.087;let releaseTime=.93,cementAthlete=null;
+const ballDesigns={"select":{"name":"SELECT","colors":["#f5f2e9","#233958","#ceaa62","#ed438b","#f5f2e9"],"seam":"#34404d","ink":"#18273e"},"molten":{"name":"MOLTEN","colors":["#f6f4ea","#e4e9e9","#b99952","#235c9d","#f6f4ea"],"seam":"#2e5b91","ink":"#22569a"},"kempa":{"name":"KEMPA","colors":["#c9ced4","#205eae","#e64e51","#17458c","#205eae"],"seam":"#46515f","ink":"#ffffff"},"hummel":{"name":"HUMMEL","colors":["#2168b5","#14508e","#ea454c","#6eb5ed","#2168b5"],"seam":"#133c6a","ink":"#ff7478"}};
+let selectedBall='select';
+try{const saved=localStorage.getItem('handball-ball-v1');if(Object.hasOwn(ballDesigns,saved))selectedBall=saved;}catch(e){}
 let shotPower=70,selectedShotPower=70,shotSpeed=20,flightDuration=.36,releaseSceneTime=null;
 let selectedShotType='normal',activeShotType='normal';
 const shotTypeNames={normal:'KLASICKÁ STŘELA',bounce:'STŘELA O ZEM',spinLeft:'TOČENÁ VLEVO',spinRight:'TOČENÁ VPRAVO',lob:'DLOUBÁČEK'};
@@ -1290,6 +1310,7 @@ const newSeriesButton=document.querySelector('#newSeries'),turnButton=document.q
  const fullscreenToggle=document.querySelector('#fullscreenToggle'),fullscreenNotice=document.querySelector('#fullscreenNotice');
  const helpDialog=document.querySelector('#helpDialog'),helpToggle=document.querySelector('#helpToggle');
  const jerseyToggle=document.querySelector('#jerseyToggle'),jerseyPicker=document.querySelector('#jerseyPicker'),jerseyForm=document.querySelector('#jerseyForm'),jerseySaveNotice=document.querySelector('#jerseySaveNotice');
+ const ballToggle=document.querySelector('#ballToggle'),ballPicker=document.querySelector('#ballPicker'),ballCards=[...ballPicker.querySelectorAll('.modeCard')];
  const jerseyInputs={
    shooter:{name:document.querySelector('#shooterJerseyName'),number:document.querySelector('#shooterJerseyNumber'),kit:document.querySelector('#shooterJerseyColor'),swatch:document.querySelector('#shooterJerseySwatch'),cards:[...document.querySelectorAll('#shooterJerseyCards .modeCard')]},
    keeper:{name:document.querySelector('#keeperJerseyName'),number:document.querySelector('#keeperJerseyNumber'),kit:document.querySelector('#keeperJerseyColor'),swatch:document.querySelector('#keeperJerseySwatch'),cards:[...document.querySelectorAll('#keeperJerseyCards .modeCard')]}
@@ -1650,7 +1671,7 @@ try{
  ballAnchor=ballHand.worldToLocal(gripCenter.clone());
  gripJoints=buildFingerGrip(ballHand,gripCenter,palmNormal,along);
  }
- ball=createHandball();scene.add(ball);ballShadow=makeContactShadow();updateBall();
+ ball=createHandball();scene.add(ball);ballShadow=makeContactShadow();updateBall();syncBallPicker();
 
  if(!tracks.length)throw new Error('Na kostře nebyly nalezeny potřebné kosti pro základní hod.');
  shotAction=new THREE.AnimationClip('Zakladni_hazenkarsky_hod',1.82,tracks);
@@ -1834,6 +1855,7 @@ function syncKeeperControls(){
   modeToggle.disabled=!ready||!!activeShot||portraitMode!==0;
   helpToggle.disabled=!!activeShot;
    jerseyToggle.disabled=!ready||!!activeShot;
+   ballToggle.disabled=!ready||!!activeShot||!ball;
   modeToggle.textContent=modeNames[gameRole]+' ▾';
   syncDifficultyPicker();
    modeCards.forEach(card=>{card.setAttribute('aria-pressed',String(card.dataset.role===gameRole));card.disabled=card.dataset.role==='keeper'&&!goalkeeper;});
@@ -1878,7 +1900,7 @@ function syncKeeperControls(){
   }
   framePenaltyCamera();
  }
- function canStartShot(){return portraitMode===0&&!helpDialog.open&&!shotPicker.open&&!difficultyPicker.open&&!jerseyPicker.open&&canThrow()&&!activeShot&&roundResults.length<seriesLength;}
+ function canStartShot(){return portraitMode===0&&!helpDialog.open&&!shotPicker.open&&!difficultyPicker.open&&!jerseyPicker.open&&!ballPicker.open&&canThrow()&&!activeShot&&roundResults.length<seriesLength;}
 function classifyAim(p){
  const x=Math.abs(p.x),y=p.y;
  if(x<=GOAL_HALF-ballRadius&&y>=ballRadius&&y<=GOAL_HEIGHT-ballRadius)return 'goal';
@@ -1953,13 +1975,33 @@ function startSwipeShot(rawPoint,power,cpu=false,aimPad=false,cpuType="normal"){
  modePicker.addEventListener('close',()=>modeToggle.setAttribute('aria-expanded','false'));
  modeCancel.addEventListener('click',()=>modePicker.close());
  modeCards.forEach(card=>card.addEventListener('click',()=>switchGameMode(card.dataset.role)));
- function syncJerseyCards(fields,kit){
+ function syncBallPicker(){
+    ballToggle.setAttribute('aria-label','Vybrat míč: '+ballDesigns[selectedBall].name);
+    ballToggle.title=ballDesigns[selectedBall].name;
+    ballCards.forEach(card=>card.setAttribute('aria-pressed',String(card.dataset.ball===selectedBall)));
+  }
+  ballToggle.addEventListener('click',()=>{
+    if(ballToggle.disabled||document.querySelector('dialog[open]')||!ball)return;
+    gesture=null;hideTrace();orbit.pointers.clear();syncBallPicker();
+    ballCards.forEach(card=>drawBallPreview(card.querySelector('canvas'),ballDesigns[card.dataset.ball],ball.userData.panels));
+    ballPicker.showModal();ballToggle.setAttribute('aria-expanded','true');syncKeeperControls();
+  });
+  ballPicker.addEventListener('close',()=>{ballToggle.setAttribute('aria-expanded','false');if(ready)syncKeeperControls();});
+  document.querySelector('#ballCancel').addEventListener('click',()=>ballPicker.close());
+  ballCards.forEach(card=>card.addEventListener('click',()=>{
+    const choice=card.dataset.ball;
+    if(!ballPicker.open||!ready||activeShot||!ball||!Object.hasOwn(ballDesigns,choice))return;
+    selectedBall=choice;paintHandball(ball,ballDesigns[choice]);
+    try{localStorage.setItem('handball-ball-v1',choice);}catch(e){}
+    syncBallPicker();ballPicker.close();
+  }));
+  function syncJerseyCards(fields,kit){
    fields.kit.value=kit;
    fields.swatch.dataset.kit=kit;
    fields.cards.forEach(card=>card.setAttribute('aria-pressed',String(card.dataset.kit===kit)));
  }
  jerseyToggle.addEventListener('click',()=>{
-   if(jerseyToggle.disabled||jerseyPicker.open||modePicker.open||difficultyPicker.open||positionPicker.open||shotPicker.open||helpDialog.open)return;
+   if(jerseyToggle.disabled||jerseyPicker.open||ballPicker.open||modePicker.open||difficultyPicker.open||positionPicker.open||shotPicker.open||helpDialog.open)return;
    gesture=null;hideTrace();orbit.pointers.clear();jerseySaveNotice.hidden=true;
    for(const role of Object.keys(jerseys)){
      jerseyInputs[role].name.setCustomValidity('');
@@ -2116,7 +2158,7 @@ function hideTrace(){swipeTrace.hidden=true;swipeTrace.style.display='none';}
    if(orbit.enabled){orbit.yaw=0;orbit.pitch=0;orbit.eyeYaw=0;orbit.eyePitch=0;orbit.zoom=1;orbit.base=null;}
    if(activeShot){syncKeeperControls();framePenaltyCamera();}else refreshShotControl();
  });
- function orbitTouchAllowed(){return orbit.enabled&&gameRole!=='keeper'&&!portraitMode&&!helpDialog.open&&!modePicker.open&&!positionPicker.open&&!shotPicker.open&&!difficultyPicker.open&&!jerseyPicker.open;}
+ function orbitTouchAllowed(){return orbit.enabled&&gameRole!=='keeper'&&!portraitMode&&!helpDialog.open&&!modePicker.open&&!positionPicker.open&&!shotPicker.open&&!difficultyPicker.open&&!jerseyPicker.open&&!ballPicker.open;}
  function orbitPinchDistance(){
    const [a,b]=orbit.pointers.values();return a&&b?Math.hypot(a.x-b.x,a.y-b.y):0;
  }
@@ -2212,7 +2254,7 @@ renderer.domElement.addEventListener('lostpointercapture',event=>{
 });
 // Klávesnice: šipky / diagonály na numerické klávesnici, Enter spouští střelu.
  document.addEventListener('keydown',event=>{
-  if(gameRole!=='keeper'||helpDialog.open||modePicker.open||positionPicker.open||shotPicker.open||difficultyPicker.open||jerseyPicker.open||portraitMode||event.repeat||/^(INPUT|A|TEXTAREA)$/.test(event.target?.tagName||''))return;
+  if(gameRole!=='keeper'||helpDialog.open||modePicker.open||positionPicker.open||shotPicker.open||difficultyPicker.open||jerseyPicker.open||ballPicker.open||portraitMode||event.repeat||/^(INPUT|A|TEXTAREA)$/.test(event.target?.tagName||''))return;
   const key=event.key;
   if(key==='Enter'||key===' '){if(!activeShot&&event.target?.tagName!=='BUTTON'){event.preventDefault();startCpuShot();}return;}
   const dirs={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1],'7':[-1,1],'8':[0,1],'9':[1,1],'4':[-1,0],'5':[0,0],'6':[1,0],'1':[-1,-1],'2':[0,-1],'3':[1,-1]};
@@ -3658,6 +3700,7 @@ function createHandball(){
  const group=new THREE.Group();
  const core=new THREE.Mesh(new THREE.SphereGeometry(ballRadius-.0007,40,28),
    new THREE.MeshStandardMaterial({color:0x263e50,roughness:.9}));
+ group.userData.core=core;group.userData.panels=[];
  group.add(core);core.castShadow=true;
  const source=new THREE.IcosahedronGeometry(1,0),positions=source.attributes.position;
  const vertices=[],ids=new Map(),triangles=[];
@@ -3677,13 +3720,17 @@ function createHandball(){
    adjacency[a].add(b).add(c);adjacency[b].add(a).add(c);adjacency[c].add(a).add(b);
  }
  const cut=(a,b)=>vertices[a].clone().multiplyScalar(2).add(vertices[b]).normalize();
- const panelMaterials=[0xf4f3e8,0x1265a0,0xffcb37,0x18436a].map(color=>
+ const panelMaterials=[0xf4f3e8,0x1265a0,0xffcb37,0x18436a,0xf4f3e8].map(color=>
    new THREE.MeshStandardMaterial({color,roughness:.69,metalness:0,envMapIntensity:.55,side:THREE.DoubleSide}));
- const geometryByColor=panelMaterials.map(()=>({p:[],n:[]}));
+ const geometryByColor=panelMaterials.map(()=>({p:[],n:[],uv:[]}));
+ group.userData.panelMaterials=panelMaterials;
  function addPanel(corners,colorIndex){
    const center=corners.reduce((sum,v)=>sum.add(v),new THREE.Vector3()).normalize();
    const edge=corners.map(v=>v.clone().lerp(center,.026).normalize());
    const out=geometryByColor[colorIndex];
+   const u=edge[0].clone().addScaledVector(center,-edge[0].dot(center)).normalize(),v=center.clone().cross(u).normalize();
+   const span=Math.max(...edge.map(p=>Math.max(Math.abs(p.dot(u)),Math.abs(p.dot(v)))))*2.12;
+   group.userData.panels.push({edge,center,colorIndex});
    const level=7;
    function emit(a,b,c){
      const cross=b.clone().sub(a).cross(c.clone().sub(a));
@@ -3691,6 +3738,7 @@ function createHandball(){
      for(const v of [a,b,c]){
        const n=v.clone().normalize();out.n.push(n.x,n.y,n.z);
        out.p.push(n.x*ballRadius,n.y*ballRadius,n.z*ballRadius);
+       out.uv.push(.5+n.dot(u)/span,.5+n.dot(v)/span);
      }
    }
    for(let k=0;k<edge.length;k++){
@@ -3704,7 +3752,7 @@ function createHandball(){
      }
    }
  }
- triangles.forEach(([a,b,c],i)=>addPanel([cut(a,b),cut(b,a),cut(b,c),cut(c,b),cut(c,a),cut(a,c)],i%5===0?2:i%3===0?1:0));
+ triangles.forEach(([a,b,c],i)=>addPanel([cut(a,b),cut(b,a),cut(b,c),cut(c,b),cut(c,a),cut(a,c)],i===1||i===11?4:i%5===0?2:i%7===0?3:i%3===0?1:0));
  vertices.forEach((v,i)=>{
    const neighbors=[...adjacency[i]];
    const u=vertices[neighbors[0]].clone().addScaledVector(v,-vertices[neighbors[0]].dot(v)).normalize();
@@ -3717,10 +3765,47 @@ function createHandball(){
    const geometry=new THREE.BufferGeometry();
    geometry.setAttribute('position',new THREE.Float32BufferAttribute(data.p,3));
    geometry.setAttribute('normal',new THREE.Float32BufferAttribute(data.n,3));
+   geometry.setAttribute('uv',new THREE.Float32BufferAttribute(data.uv,2));
    geometry.computeBoundingSphere();
    const mesh=new THREE.Mesh(geometry,panelMaterials[i]);mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);
  });
+ paintHandball(group,ballDesigns[selectedBall]);
  return group;
+}
+// Autorské barevné varianty, nikoli kopie produktového potisku.
+// Všechny varianty sdílejí původní poloměr a fyziku.
+function paintHandball(group,design){
+ group.userData.core.material.color.set(design.seam);
+ group.userData.panelMaterials.forEach((mat,i)=>{
+   if(mat.map){mat.map.dispose();mat.map=null;}
+   mat.color.set(design.colors[i]);
+   if(i===4){
+     const canvas=document.createElement('canvas');canvas.width=256;canvas.height=256;
+     const ctx=canvas.getContext('2d');ctx.fillStyle=design.colors[i];ctx.fillRect(0,0,256,256);
+     ctx.fillStyle=design.ink;ctx.font='bold 34px Arial,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+     ctx.fillText(design.name,128,128,168);
+     const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;
+     mat.map=tex;mat.color.set(0xffffff);
+   }
+   mat.needsUpdate=true;
+ });
+}
+// Ilustrační náhled z týchž zakřivených dílů a barev, bez další WebGL scény.
+function drawBallPreview(canvas,design,panels){
+ const c=canvas.getContext('2d'),size=canvas.width,r=size*.455,mid=size/2;
+ c.clearRect(0,0,size,size);
+ c.save();c.beginPath();c.arc(mid,mid,r,0,Math.PI*2);c.clip();c.fillStyle=design.seam;c.fillRect(0,0,size,size);
+ const label=panels.find(p=>p.colorIndex===4);
+ const q=new THREE.Quaternion().setFromUnitVectors(label.center,new THREE.Vector3(0,0,1));
+ const project=p=>p.clone().applyQuaternion(q);
+ const front=panels.map(p=>({p,center:project(p.center)})).filter(p=>p.center.z>-.08).sort((a,b)=>a.center.z-b.center.z);
+ for(const {p} of front){
+   c.beginPath();p.edge.forEach((v,i)=>{const a=project(v);const x=mid+a.x*r,y=mid-a.y*r;if(i)c.lineTo(x,y);else c.moveTo(x,y);});c.closePath();
+   c.fillStyle=design.colors[p.colorIndex];c.fill();
+   c.strokeStyle=design.seam;c.lineWidth=.9;c.stroke();
+ }
+ c.fillStyle=design.ink;c.font='bold 12px Arial,sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(design.name,mid,mid,43);
+ const light=c.createRadialGradient(size*.31,size*.25,0,mid,mid,r);light.addColorStop(0,'rgba(255,255,255,.34)');light.addColorStop(.52,'rgba(255,255,255,0)');light.addColorStop(1,'rgba(0,12,25,.50)');c.fillStyle=light;c.fillRect(0,0,size,size);c.restore();
 }
 // Míč pevně sleduje dlaň do okamžiku vypuštění. Poté letí k brance
 // a po dopadu zůstane na podlaze. Klid nebo další hod jej vrátí hráči.
