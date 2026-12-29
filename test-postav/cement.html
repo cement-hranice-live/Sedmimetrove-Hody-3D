@@ -31,13 +31,13 @@ footer{font-size:11px;color:#9ebccc;line-height:1.4;margin-top:9px}footer a{colo
 </head>
 <body><main>
 <header><div class="heading"><img src="/Cement-Hranice-Live/znak-tj-cement-hranice-1.png?v=3" alt="Znak TJ Cement Hranice"><div><h1>Hráč Cement Hranice</h1><p>3D ZKOUŠKA NOVÉ POSTAVY</p></div></div><a href="../test-modelu/">Zpět do hry</a></header>
-<section class="stage" id="stage" aria-label="3D model házenkáře"><img id="poster" src="./cement-front.jpg?v=2" alt="Skutečný render nového 3D házenkáře v klubovém dresu"><span class="stage-label">HRANICE · 2</span><div id="loading" role="status">Načítám 3D model…</div></section>
+<section class="stage" id="stage" aria-label="3D model házenkáře"><img id="poster" src="./cement-front.jpg?v=3" alt="Skutečný render nového 3D házenkáře v klubovém dresu"><span class="stage-label">HRANICE · 2</span><div id="loading" role="status">Načítám 3D model…</div></section>
 <div class="controls" aria-label="Pohled na hráče">
  <button data-view="full" aria-pressed="true" type="button">Celá postava</button><button data-view="front" aria-pressed="false" type="button">Zepředu</button><button data-view="back" aria-pressed="false" type="button">Zezadu</button><button data-view="face" aria-pressed="false" type="button" disabled>Detail obličeje</button>
 </div>
 <div class="motion"><button type="button" id="motion" disabled>▶ Zkus pohyb</button><span>V 3D otáčej prstem a přibližuj dvěma prsty.</span></div>
 <p id="status" role="status">Model zahrnuje skutečné 3D oblečení, obuv a kostru.</p>
-<p id="note">Samostatná zkouška vzhledu a základní animace hodu bez míče. Hlavní hra zůstává beze změny.</p>
+<p id="note">Samostatná zkouška vzhledu a animace hodu s míčem. Hlavní hra zůstává beze změny.</p>
 <footer>Upravený model <a href="./CREDITS-cement.txt">CC0 · zdroj a licence</a> · <a href="./">Původní zkouška postavy</a></footer>
 </main>
 <script>
@@ -46,7 +46,7 @@ let viewer=null,currentView='full';
 function setView(view){
  currentView=view;viewBtns.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===view)));
  if(viewer){viewer.fit(view);return;}
- poster.src=view==='back'?'./cement-back.jpg?v=2':'./cement-front.jpg?v=2';
+ poster.src=view==='back'?'./cement-back.jpg?v=3':'./cement-front.jpg?v=3';
  poster.alt=view==='back'?'Skutečný zadní render 3D dresu HRANICE s číslem 2':'Skutečný přední render 3D házenkáře v klubovém dresu';
 }
 viewBtns.forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));
@@ -62,16 +62,16 @@ const stage=document.getElementById('stage');
 let renderer;
 try{
  renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
- renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.55));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.07;
+ renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.92;
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;stage.prepend(renderer.domElement);
 }catch(e){fallback();}
 if(renderer){
  const scene=new THREE.Scene();scene.background=new THREE.Color(0x263e4d);
  const camera=new THREE.PerspectiveCamera(36,1,.025,40),controls=new OrbitControls(camera,renderer.domElement);
  controls.enableDamping=false;controls.enablePan=false;controls.minDistance=.28;controls.maxDistance=12;controls.maxPolarAngle=Math.PI*.92;
- scene.add(new THREE.HemisphereLight(0xf2f9ff,0xa0b2ba,1.65));
+ scene.add(new THREE.HemisphereLight(0xf9fcff,0x899aa7,1.15));
  function light(color,power,x,y,z,shadow=false){const l=new THREE.DirectionalLight(color,power);l.position.set(x,y,z);l.castShadow=shadow;if(shadow){l.shadow.mapSize.set(1024,1024);l.shadow.camera.left=-2;l.shadow.camera.right=2;l.shadow.camera.top=2;l.shadow.camera.bottom=-2;l.shadow.normalBias=.012;l.shadow.bias=-.0002;l.target.position.set(0,.8,0);scene.add(l.target);}scene.add(l);}
- light(0xfff0de,2.4,3,5,4,true);light(0xd8efff,1.0,-3,3,3);light(0xe8f5ff,1.35,1,3,-4);
+ light(0xfff6eb,2.65,3,5,4,true);light(0xe6f3ff,.82,-3,3,3);light(0xe9f5ff,1.20,1,3,-4);
  const floor=new THREE.Mesh(new THREE.CircleGeometry(5,64),new THREE.MeshStandardMaterial({color:0x344c5a,roughness:.89}));floor.rotation.x=-Math.PI/2;floor.position.y=-.008;floor.receiveShadow=true;scene.add(floor);
  let model=null,playing=false,animStart=0,animationId=0;const joints={},rest=new Map();
  function render(){renderer.render(scene,camera);}
@@ -81,7 +81,7 @@ if(renderer){
  function fit(v){
   const face=v==='face',targetY=face?1.67:.91;
   controls.target.set(0,targetY,0);
-  const height=face?.37:2.08,width=face?.32:1.37,half=Math.tan(THREE.MathUtils.degToRad(camera.fov)*.5);
+  const height=face?.37:2.20,width=face?.32:1.57,half=Math.tan(THREE.MathUtils.degToRad(camera.fov)*.5);
   const dist=Math.max(height/(2*half),width/(2*half*Math.max(.2,camera.aspect)))*1.02;
   const a=v==='back'?Math.PI:v==='full'?.28:0;
   camera.position.set(Math.sin(a)*dist,targetY+(face?.04:.13),Math.cos(a)*dist);controls.update();render();
@@ -96,7 +96,8 @@ if(renderer){
  // The new model has one bone for each hand. Derive the palm axes from the
  // actual skinned vertices of the right hand, so a change of the mesh cannot
  // turn an arbitrary rig/bone axis into an unnatural wrist angle.
- let handAxis=null,palmAxis=null;
+ let handAxis=null,palmAxis=null,gripCenter=null;
+ const BALL_RADIUS=.09,RELEASE=.90;let ball=null,releasePoint=null,releaseDirection=null;
  function findRightHandAxes(){
   const hand=joints.RightHand;if(!hand)return;
   const wrist=pos(hand),samples=[];let maxDistance=0;
@@ -133,9 +134,20 @@ if(renderer){
    const angle=.5*Math.atan2(2*(suv-su*sv/count),suu-su*su/count-svv+sv*sv/count);
    const width=u.multiplyScalar(Math.cos(angle)).addScaledVector(v,Math.sin(angle)).normalize();
    palmAxis=handAxis.clone().cross(width).normalize();
-   const right=pos(joints.RightArm).sub(pos(joints.LeftArm));right.y=0;right.normalize();
-   const forward=up.clone().cross(right).normalize();
-   if(palmAxis.clone().applyQuaternion(hand.getWorldQuaternion(new THREE.Quaternion())).dot(forward.addScaledVector(right,-.35))<0)palmAxis.negate();
+   // Curl of the fingertips identifies the palmar side (the other side is
+   // the back of the hand). Confirmed against renders of the actual mesh.
+   const unit=hand.getWorldScale(new THREE.Vector3()).x;
+   const length=maxDistance/unit;let mid=0,tip=0,mw=0,tw=0;
+   for(const s of samples){
+    const l=s.v.dot(handAxis)/length,h=s.v.dot(palmAxis);
+    if(l>.35&&l<.65){mid+=h*s.weight;mw+=s.weight;}
+    if(l>.88){tip+=h*s.weight;tw+=s.weight;}
+   }
+   if(tw&&mw&&tip/tw<mid/mw)palmAxis.negate();
+   // Place the ball against the palm and within the existing curled fingers.
+   // The mesh has no individual finger joints, so grip remains a fixed pose.
+   gripCenter=handAxis.clone().multiplyScalar(.114/unit).addScaledVector(palmAxis,.092/unit);
+
   }
  }
  function rotateWorldBone(b,axis,angle){
@@ -143,12 +155,13 @@ if(renderer){
    b.quaternion.copy(parent.invert().multiply(new THREE.Quaternion().setFromAxisAngle(axis,angle)).multiply(world)).normalize();
    model.updateMatrixWorld(true);
  }
- function straightenRightWrist(t,forward){
+ function straightenRightWrist(t,right,forward){
   const fore=joints.RightForeArm,hand=joints.RightHand;if(!handAxis||!fore||!hand)return;
   const foreDir=pos(hand).sub(pos(fore)).normalize();
-  // A small natural snap just after release, never a large sideways bend.
-  const snap=Math.exp(-Math.pow((t-.97)/.115,2));
-  const wanted=foreDir.clone().lerp(up.clone().negate(),.14*snap).normalize();
+  // Wrist is raised a little before release, then flexes after the ball leaves.
+  const extension=Math.exp(-Math.pow((t-.88)/.115,2));
+  const snap=Math.exp(-Math.pow((t-1.025)/.10,2));
+  const wanted=foreDir.clone().addScaledVector(up,.43*extension-.20*snap).normalize();
   function align(){
    const q=hand.getWorldQuaternion(new THREE.Quaternion()),axis=handAxis.clone().applyQuaternion(q).normalize();
    const parent=hand.parent.getWorldQuaternion(new THREE.Quaternion());
@@ -157,18 +170,52 @@ if(renderer){
   }
   align();
   if(palmAxis){
-   const target=forward.clone().lerp(up.clone().negate(),.28+.58*snap);
+   // Sagittal-plane normal: forward when the fingers point up, downward as
+   // they reach forward. A small inward rotation supports the ball at rest.
+   const normal=wanted.clone().cross(right).normalize();
+   const restRoll=.58*(1-THREE.MathUtils.smoothstep(t,.12,.43)+THREE.MathUtils.smoothstep(t,1.30,1.82));
+   normal.applyAxisAngle(wanted,-restRoll);
    function rollCorrection(){
     const a=palmAxis.clone().applyQuaternion(hand.getWorldQuaternion(new THREE.Quaternion()));
-    a.addScaledVector(wanted,-a.dot(wanted));const b=target.clone().addScaledVector(wanted,-target.dot(wanted));
-    if(a.lengthSq()<1e-5||b.lengthSq()<1e-5)return 0;
+    a.addScaledVector(wanted,-a.dot(wanted));const b=normal.clone().addScaledVector(wanted,-normal.dot(wanted));
+    if(a.lengthSq()<1e-8||b.lengthSq()<1e-8)return 0;
     a.normalize();b.normalize();
-    // Sine of the angle is continuous even at the wrap-around of atan2.
-    return wanted.dot(a.cross(b));
+    return Math.atan2(wanted.dot(a.clone().cross(b)),a.dot(b));
    }
-   // Pronation is mostly produced in the forearm, not by twisting the wrist.
-   rotateWorldBone(fore,foreDir,.48*rollCorrection());align();
-   rotateWorldBone(hand,wanted,.10*rollCorrection());
+   // Set the forearm's axial orientation rather than twisting the hand bone
+   // through a half turn. Full correction is continuous across ±π.
+   const angle=rollCorrection();
+   rotateWorldBone(fore,foreDir,angle);align();
+   rotateWorldBone(hand,wanted,rollCorrection());
+  }
+ }
+ function makeBall(){
+  // Original multi-panel handball, with dark recessed seams and grip texture.
+  const ico=new THREE.IcosahedronGeometry(1,0),attr=ico.getAttribute('position'),centers=[];
+  for(let i=0;i<attr.count;i++){const c=new THREE.Vector3().fromBufferAttribute(attr,i).normalize();if(!centers.some(a=>a.distanceToSquared(c)<1e-8))centers.push(c);}
+  ico.dispose();const w=512,h=256,data=new Uint8Array(w*h*4),relief=new Uint8Array(w*h*4);
+  const palette=[[250,245,225],[14,57,120],[232,123,30],[247,246,233],[13,103,166],[235,137,31]];
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   const u=(x+.5)/w,v=(y+.5)/h,lat=(v-.5)*Math.PI,lon=u*2*Math.PI;
+   const n=new THREE.Vector3(-Math.cos(lon)*Math.cos(lat),Math.sin(lat),Math.sin(lon)*Math.cos(lat));
+   let best=-2,second=-2,index=0;for(let i=0;i<centers.length;i++){const d=n.dot(centers[i]);if(d>best){second=best;best=d;index=i}else if(d>second)second=d;}
+   const edge=THREE.MathUtils.smoothstep(best-second,.006,.020),grain=.96+.04*Math.sin(x*1.93+y*2.78)*Math.cos(y*2.03-x*.73);
+   const p=(y*w+x)*4,c=palette[(index*5+Math.floor(index/3))%palette.length];
+   for(let j=0;j<3;j++){data[p+j]=Math.round(THREE.MathUtils.lerp(28,c[j]*grain,edge));relief[p+j]=Math.round(128+53*edge+9*Math.sin(x*2.16)*Math.cos(y*2.22));}data[p+3]=relief[p+3]=255;
+  }
+  function tex(d,color){const t=new THREE.DataTexture(d,w,h);t.colorSpace=color;t.wrapS=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;return t;}
+  const material=new THREE.MeshStandardMaterial({map:tex(data,THREE.SRGBColorSpace),bumpMap:tex(relief,THREE.NoColorSpace),bumpScale:.0016,roughness:.72,metalness:0});
+  const m=new THREE.Mesh(new THREE.SphereGeometry(BALL_RADIUS,40,28),material);m.castShadow=true;m.receiveShadow=true;return m;
+ }
+ function ballCenter(){return joints.RightHand.localToWorld(gripCenter.clone());}
+ function placeBall(t){
+  if(!ball||!gripCenter)return;
+  ball.visible=true;
+  if(t<=RELEASE||t>=1.82||!releasePoint){
+   const hand=joints.RightHand;ball.position.copy(ballCenter());ball.quaternion.copy(hand.getWorldQuaternion(new THREE.Quaternion()));
+  }else{
+   const elapsed=t-RELEASE;ball.position.copy(releasePoint).addScaledVector(releaseDirection,9.5*elapsed).addScaledVector(up,-4.9*elapsed*elapsed);ball.position.y=Math.max(BALL_RADIUS,ball.position.y);
+   ball.rotation.set(elapsed*13,elapsed*6,elapsed*9);
   }
  }
  const poseKeys=[
@@ -182,7 +229,7 @@ if(renderer){
   [1.36,[-.10,-.83,.47],[-.15,-.66,.73],[-.26,-.95,.10],[-.15,-.91,.37]],
   [1.82,[.50,-.82,.22],[.18,.43,.88],[-.32,-.93,.12],[-.18,-.82,.54]]
  ];
- function poseAt(t){
+ function poseAt(t,moveBall=true){
   if(!joints.RightArm||!joints.LeftArm)return;
   rest.forEach((q,b)=>b.quaternion.copy(q));model.updateMatrixWorld(true);
   const torso=joints.Spine01||joints.Spine;
@@ -205,8 +252,9 @@ if(renderer){
   }
   for(const [side,k] of [['Right',1],['Left',3]]){
    const a=joints[side+'Arm'],b=joints[side+'ForeArm'],c=joints[side+'Hand'];
-   if(a&&b&&c){aimBone(a,b,d(k));aimBone(b,c,d(k+1));if(side==='Right')straightenRightWrist(t,forward);}
+   if(a&&b&&c){aimBone(a,b,d(k));aimBone(b,c,d(k+1));if(side==='Right')straightenRightWrist(t,right,forward);}
   }
+  if(moveBall)placeBall(t);
  }
  function animate(now){
   if(!playing)return;const t=Math.min(1.82,(now-animStart)/1000);poseAt(t);render();
@@ -215,11 +263,27 @@ if(renderer){
  try{
   resize();const gltf=await new GLTFLoader().loadAsync('./cement-player.glb?v=2');
   const inner=gltf.scene;inner.updateMatrixWorld(true);
-  inner.traverse(o=>{if(o.isSkinnedMesh){o.skeleton.update();o.computeBoundingBox();o.computeBoundingSphere();}if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}if(o.isBone){joints[o.name]=o;rest.set(o,o.quaternion.clone());}});
+  inner.traverse(o=>{if(o.isSkinnedMesh){o.skeleton.update();o.computeBoundingBox();o.computeBoundingSphere();}if(o.isMesh){o.castShadow=true;o.receiveShadow=true;
+   for(const m of Array.isArray(o.material)?o.material:[o.material]){
+    if(m.map){m.map.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());m.map.needsUpdate=true;
+     // Keep the original skin and fabric texture; enhance chroma of the
+     // blue material selectively and preserve white print contrast.
+     m.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+      float blueWeight = smoothstep(0.018,0.12,diffuseColor.b-diffuseColor.r);
+      float luminanceKit = dot(diffuseColor.rgb,vec3(0.2126,0.7152,0.0722));
+      diffuseColor.rgb = clamp(mix(diffuseColor.rgb,mix(vec3(luminanceKit),diffuseColor.rgb,1.25)*0.91,blueWeight),0.0,1.0);`);};
+     m.needsUpdate=true;
+    }
+   }
+  }if(o.isBone){joints[o.name]=o;rest.set(o,o.quaternion.clone());}});
   const box=new THREE.Box3().setFromObject(inner),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());
   if(!Number.isFinite(size.y)||size.y<.03||size.y>10)throw Error('Neplatný rozměr postavy');
   const group=new THREE.Group(),scale=1.82/size.y;group.add(inner);group.scale.setScalar(scale);group.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);model=group;scene.add(group);model.updateMatrixWorld(true);
-  findRightHandAxes();poseAt(0);viewer={fit};poster.hidden=true;loading.hidden=true;statusText.textContent='Interaktivní 3D model · otáčení, přiblížení a ukázka pohybu.';delete statusText.dataset.fallback;
+  findRightHandAxes();if(gripCenter){
+   ball=makeBall();scene.add(ball);
+   poseAt(RELEASE,false);releasePoint=ballCenter();const lateral=pos(joints.RightArm).sub(pos(joints.LeftArm));lateral.y=0;lateral.normalize();releaseDirection=up.clone().cross(lateral).addScaledVector(up,.08).normalize();
+  }
+  poseAt(0);viewer={fit};poster.hidden=true;loading.hidden=true;statusText.textContent='Interaktivní 3D model · otáčení, přiblížení a ukázka pohybu.';delete statusText.dataset.fallback;
   viewBtns.forEach(b=>b.disabled=false);motionBtn.disabled=!['RightArm','RightForeArm','RightHand','LeftArm','LeftForeArm','LeftHand'].every(n=>joints[n]);fit(currentView);
   motionBtn.addEventListener('click',()=>{
    if(playing){playing=false;cancelAnimationFrame(animationId);poseAt(0);render();motionBtn.textContent='▶ Zkus pohyb';return;}

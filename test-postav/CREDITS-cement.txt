@@ -6,3 +6,5 @@ Klubový znak: TJ Cement Hranice, z existujícího uživatelského webu Cement H
 Náhledové rendery: vyrenderovány z upravené 3D postavy, nikoli generované ilustrační obrázky.
 Model má původní kostru s 24 klouby. Přenos kompletních herních animací a optimalizace pro více současně zobrazených hráčů bude samostatná další fáze.
 Hlavní hra neobsahuje tento testovací model a zůstává nedotčená.
+
+Zkouška hodu: orientace skutečné dlaně, originální model míče s panely a simulované vypuštění. Prsty mají původní pevný tvar (model nemá jednotlivé klouby prstů).
