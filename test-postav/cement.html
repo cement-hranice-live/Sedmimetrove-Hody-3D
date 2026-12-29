@@ -31,7 +31,7 @@ footer{font-size:11px;color:#9ebccc;line-height:1.4;margin-top:9px}footer a{colo
 </head>
 <body><main>
 <header><div class="heading"><img src="/Cement-Hranice-Live/znak-tj-cement-hranice-1.png?v=3" alt="Znak TJ Cement Hranice"><div><h1>Hráč Cement Hranice</h1><p>3D ZKOUŠKA NOVÉ POSTAVY</p></div></div><a href="../test-modelu/">Zpět do hry</a></header>
-<section class="stage" id="stage" aria-label="3D model házenkáře"><img id="poster" src="./cement-front.jpg" alt="Skutečný render nového 3D házenkáře v klubovém dresu"><span class="stage-label">HRANICE · 2</span><div id="loading" role="status">Načítám 3D model…</div></section>
+<section class="stage" id="stage" aria-label="3D model házenkáře"><img id="poster" src="./cement-front.jpg?v=2" alt="Skutečný render nového 3D házenkáře v klubovém dresu"><span class="stage-label">HRANICE · 2</span><div id="loading" role="status">Načítám 3D model…</div></section>
 <div class="controls" aria-label="Pohled na hráče">
  <button data-view="full" aria-pressed="true" type="button">Celá postava</button><button data-view="front" aria-pressed="false" type="button">Zepředu</button><button data-view="back" aria-pressed="false" type="button">Zezadu</button><button data-view="face" aria-pressed="false" type="button" disabled>Detail obličeje</button>
 </div>
@@ -46,7 +46,7 @@ let viewer=null,currentView='full';
 function setView(view){
  currentView=view;viewBtns.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===view)));
  if(viewer){viewer.fit(view);return;}
- poster.src=view==='back'?'./cement-back.jpg':'./cement-front.jpg';
+ poster.src=view==='back'?'./cement-back.jpg?v=2':'./cement-front.jpg?v=2';
  poster.alt=view==='back'?'Skutečný zadní render 3D dresu HRANICE s číslem 2':'Skutečný přední render 3D házenkáře v klubovém dresu';
 }
 viewBtns.forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));
@@ -93,6 +93,84 @@ if(renderer){
   b.quaternion.copy(parent.invert().multiply(new THREE.Quaternion().setFromUnitVectors(d,target.clone().normalize())).multiply(world)).normalize();
   model.updateMatrixWorld(true);
  }
+ // The new model has one bone for each hand. Derive the palm axes from the
+ // actual skinned vertices of the right hand, so a change of the mesh cannot
+ // turn an arbitrary rig/bone axis into an unnatural wrist angle.
+ let handAxis=null,palmAxis=null;
+ function findRightHandAxes(){
+  const hand=joints.RightHand;if(!hand)return;
+  const wrist=pos(hand),samples=[];let maxDistance=0;
+  model.traverse(o=>{
+   if(!o.isSkinnedMesh)return;
+   const jointIndex=o.skeleton.bones.indexOf(hand);
+   const inds=o.geometry.getAttribute('skinIndex'),weights=o.geometry.getAttribute('skinWeight');
+   if(jointIndex<0||!inds||!weights)return;
+   o.skeleton.update();
+   const v=new THREE.Vector3();
+   for(let i=0;i<inds.count;i++){
+    let weight=0;
+    if(inds.getX(i)===jointIndex)weight+=weights.getX(i);if(inds.getY(i)===jointIndex)weight+=weights.getY(i);if(inds.getZ(i)===jointIndex)weight+=weights.getZ(i);if(inds.getW(i)===jointIndex)weight+=weights.getW(i);
+    if(weight<=.5)continue;
+    o.getVertexPosition(i,v).applyMatrix4(o.matrixWorld);
+    const dist=v.distanceTo(wrist);
+    if(!Number.isFinite(dist)||dist<.005||dist>.35)continue;
+    maxDistance=Math.max(maxDistance,dist);
+    samples.push({v:hand.worldToLocal(v.clone()),dist,weight});
+   }
+  });
+  const center=new THREE.Vector3();let total=0;
+  for(const s of samples)if(s.dist>maxDistance*.56){center.addScaledVector(s.v,s.weight);total+=s.weight;}
+  if(total<1||center.lengthSq()<1e-8)return;
+  handAxis=center.divideScalar(total).normalize();
+  // Estimate the width direction in the plane normal to the hand, then
+  // obtain the palm's plane. Its orientation is chosen once in the rest pose.
+  const u=new THREE.Vector3(1,0,0).addScaledVector(handAxis,-handAxis.x);
+  if(u.lengthSq()<1e-4)u.set(0,1,0).addScaledVector(handAxis,-handAxis.y);u.normalize();
+  const v=handAxis.clone().cross(u).normalize();
+  let su=0,sv=0,suu=0,svv=0,suv=0,count=0;
+  for(const s of samples){const x=s.v.dot(u),y=s.v.dot(v),w=s.weight;su+=x*w;sv+=y*w;suu+=x*x*w;svv+=y*y*w;suv+=x*y*w;count+=w;}
+  if(count>0){
+   const angle=.5*Math.atan2(2*(suv-su*sv/count),suu-su*su/count-svv+sv*sv/count);
+   const width=u.multiplyScalar(Math.cos(angle)).addScaledVector(v,Math.sin(angle)).normalize();
+   palmAxis=handAxis.clone().cross(width).normalize();
+   const right=pos(joints.RightArm).sub(pos(joints.LeftArm));right.y=0;right.normalize();
+   const forward=up.clone().cross(right).normalize();
+   if(palmAxis.clone().applyQuaternion(hand.getWorldQuaternion(new THREE.Quaternion())).dot(forward.addScaledVector(right,-.35))<0)palmAxis.negate();
+  }
+ }
+ function rotateWorldBone(b,axis,angle){
+   const world=b.getWorldQuaternion(new THREE.Quaternion()),parent=b.parent.getWorldQuaternion(new THREE.Quaternion());
+   b.quaternion.copy(parent.invert().multiply(new THREE.Quaternion().setFromAxisAngle(axis,angle)).multiply(world)).normalize();
+   model.updateMatrixWorld(true);
+ }
+ function straightenRightWrist(t,forward){
+  const fore=joints.RightForeArm,hand=joints.RightHand;if(!handAxis||!fore||!hand)return;
+  const foreDir=pos(hand).sub(pos(fore)).normalize();
+  // A small natural snap just after release, never a large sideways bend.
+  const snap=Math.exp(-Math.pow((t-.97)/.115,2));
+  const wanted=foreDir.clone().lerp(up.clone().negate(),.14*snap).normalize();
+  function align(){
+   const q=hand.getWorldQuaternion(new THREE.Quaternion()),axis=handAxis.clone().applyQuaternion(q).normalize();
+   const parent=hand.parent.getWorldQuaternion(new THREE.Quaternion());
+   hand.quaternion.copy(parent.invert().multiply(new THREE.Quaternion().setFromUnitVectors(axis,wanted)).multiply(q)).normalize();
+   model.updateMatrixWorld(true);
+  }
+  align();
+  if(palmAxis){
+   const target=forward.clone().lerp(up.clone().negate(),.28+.58*snap);
+   function rollCorrection(){
+    const a=palmAxis.clone().applyQuaternion(hand.getWorldQuaternion(new THREE.Quaternion()));
+    a.addScaledVector(wanted,-a.dot(wanted));const b=target.clone().addScaledVector(wanted,-target.dot(wanted));
+    if(a.lengthSq()<1e-5||b.lengthSq()<1e-5)return 0;
+    a.normalize();b.normalize();
+    // Sine of the angle is continuous even at the wrap-around of atan2.
+    return wanted.dot(a.cross(b));
+   }
+   // Pronation is mostly produced in the forearm, not by twisting the wrist.
+   rotateWorldBone(fore,foreDir,.48*rollCorrection());align();
+   rotateWorldBone(hand,wanted,.10*rollCorrection());
+  }
+ }
  const poseKeys=[
   [0,[.50,-.82,.22],[.18,.43,.88],[-.32,-.93,.12],[-.18,-.82,.54]],
   [.24,[.63,-.43,.30],[.26,.78,.56],[-.38,-.55,.65],[-.10,.28,.96]],
@@ -127,7 +205,7 @@ if(renderer){
   }
   for(const [side,k] of [['Right',1],['Left',3]]){
    const a=joints[side+'Arm'],b=joints[side+'ForeArm'],c=joints[side+'Hand'];
-   if(a&&b&&c){aimBone(a,b,d(k));aimBone(b,c,d(k+1));}
+   if(a&&b&&c){aimBone(a,b,d(k));aimBone(b,c,d(k+1));if(side==='Right')straightenRightWrist(t,forward);}
   }
  }
  function animate(now){
@@ -135,13 +213,13 @@ if(renderer){
   if(t<1.82)animationId=requestAnimationFrame(animate);else{playing=false;motionBtn.textContent='▶ Zkus pohyb';}
  }
  try{
-  resize();const gltf=await new GLTFLoader().loadAsync('./cement-player.glb');
+  resize();const gltf=await new GLTFLoader().loadAsync('./cement-player.glb?v=2');
   const inner=gltf.scene;inner.updateMatrixWorld(true);
   inner.traverse(o=>{if(o.isSkinnedMesh){o.skeleton.update();o.computeBoundingBox();o.computeBoundingSphere();}if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}if(o.isBone){joints[o.name]=o;rest.set(o,o.quaternion.clone());}});
   const box=new THREE.Box3().setFromObject(inner),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());
   if(!Number.isFinite(size.y)||size.y<.03||size.y>10)throw Error('Neplatný rozměr postavy');
   const group=new THREE.Group(),scale=1.82/size.y;group.add(inner);group.scale.setScalar(scale);group.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);model=group;scene.add(group);model.updateMatrixWorld(true);
-  poseAt(0);viewer={fit};poster.hidden=true;loading.hidden=true;statusText.textContent='Interaktivní 3D model · otáčení, přiblížení a ukázka pohybu.';delete statusText.dataset.fallback;
+  findRightHandAxes();poseAt(0);viewer={fit};poster.hidden=true;loading.hidden=true;statusText.textContent='Interaktivní 3D model · otáčení, přiblížení a ukázka pohybu.';delete statusText.dataset.fallback;
   viewBtns.forEach(b=>b.disabled=false);motionBtn.disabled=!['RightArm','RightForeArm','RightHand','LeftArm','LeftForeArm','LeftHand'].every(n=>joints[n]);fit(currentView);
   motionBtn.addEventListener('click',()=>{
    if(playing){playing=false;cancelAnimationFrame(animationId);poseAt(0);render();motionBtn.textContent='▶ Zkus pohyb';return;}
