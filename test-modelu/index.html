@@ -1379,9 +1379,9 @@ const seriesLength=5;let roundResults=[],resultShownAt=0,gesture=null,shotDestin
  const kitPrintRefresh=[];
  const difficultyNames={easy:'LEHKÁ',medium:'STŘEDNÍ',hard:'TĚŽKÁ'};
  const difficultyProfiles={
-   easy:{delay:.155,sideDelay:.055,drive:.34,reach:.76,errorX:.34,errorY:.22,lowPower:30,highPower:44,spin:0,lob:0,bounce:.08,miss:.17,weights:[1,3,1,2,6,2,1,3,1]},
-   medium:{delay:.080,sideDelay:.025,drive:.225,reach:1,errorX:0,errorY:0,lowPower:43,highPower:63,spin:.12,lob:.05,bounce:.14,miss:.12,weights:[1,1,1,1,1,1,1,1,1]},
-   hard:{delay:.025,sideDelay:.012,drive:.135,reach:1.08,errorX:0,errorY:0,lowPower:74,highPower:96,spin:.23,lob:.09,bounce:.20,miss:.025,weights:[4,1,4,2,1,2,4,1,4]}
+   easy:{readyX:.20,readyForward:.17,readyBack:.10,readySpeed:.56,readyLift:.033,delay:.155,sideDelay:.055,drive:.34,reach:.76,errorX:.34,errorY:.22,lowPower:30,highPower:44,spin:0,lob:0,bounce:.08,miss:.17,weights:[1,3,1,2,6,2,1,3,1]},
+   medium:{readyX:.37,readyForward:.32,readyBack:.14,readySpeed:.83,readyLift:.046,delay:.080,sideDelay:.025,drive:.225,reach:1,errorX:0,errorY:0,lowPower:43,highPower:63,spin:.12,lob:.05,bounce:.14,miss:.12,weights:[1,1,1,1,1,1,1,1,1]},
+   hard:{readyX:.57,readyForward:.50,readyBack:.19,readySpeed:1.10,readyLift:.057,delay:.025,sideDelay:.012,drive:.135,reach:1.08,errorX:0,errorY:0,lowPower:74,highPower:96,spin:.23,lob:.09,bounce:.20,miss:.025,weights:[4,1,4,2,1,2,4,1,4]}
  };
  const roleDifficulty={shooter:'medium',keeper:'medium',free:'medium'};
  try{const saved=JSON.parse(localStorage.getItem('handball-difficulty-v1')||'{}');
@@ -2150,7 +2150,7 @@ function startSwipeShot(rawPoint,power,cpu=false,aimPad=false,cpuType="normal"){
    difficultyToggle.setAttribute('aria-label','Obtížnost: '+difficultyNames[selected].toLocaleLowerCase('cs'));
    difficultyToggle.title='Změnit obtížnost';
    difficultyNotice.textContent=available?'Obtížnost pro režim '+modeNames[gameRole].toLocaleLowerCase('cs')+'. Volba se uloží.':'Dokonči sérii nebo stiskni NOVÁ SÉRIE, potom můžeš obtížnost změnit.';
-   const descriptions=gameRole==='keeper'?{easy:'Pomalejší, častěji středové střely.',medium:'Různé směry a typy střel.',hard:'Rychlé střely do rohů, točené hody a přehozy.'}:{easy:'Brankář reaguje pomaleji a méně přesně.',medium:'Vyvážená rychlost a přesnost brankáře.',hard:'Velmi rychlé a přesné zákroky brankáře.'};
+   const descriptions=gameRole==='keeper'?{easy:'Pomalejší, častěji středové střely.',medium:'Různé směry a typy střel.',hard:'Rychlé střely do rohů, točené hody a přehozy.'}:{easy:'Klidnější pohyb, kratší úkroky a pomalejší reakce.',medium:'Aktivní pohyb do stran, vpřed i vzad a vyvážené reakce.',hard:'Rychlé přesuny po brankovišti, zmenšování úhlu a přesné zákroky.'};
    difficultyCards.forEach(card=>{
      card.disabled=!available;card.setAttribute('aria-pressed',String(card.dataset.level===selected));
      card.querySelector('small').textContent=descriptions[card.dataset.level];
@@ -3563,20 +3563,32 @@ function createGoalkeeper(source,sourceCenter,detailed=false){
      return Math.max(central*nearFloor,aimedBetween);
    }
    let latestReach=0,catchPose=null,returnFromCatch=null;
-   let readyBlend=1,readyLastTime=null;
-   // Krátké brankářské přísuny: nejprve vykročí noha ve směru
-   // pohybu, potom se přidá druhá. Vždy zůstává jedna noha opěrná.
-   function readyShuffle(time){
-     const half=1.65,span=.145,cycle=Math.floor(time/half);
-     const dir=cycle%2===0?1:-1,t=time-cycle*half;
+   let readyBlend=1,readyLastTime=null,readyPhase=0,readyMotion=null;
+   // Nepravidelná dráha: boční přísuny, vystoupení proti střelci,
+   // diagonální přesuny a návrat blíže k brankové čáře.
+   const readyRoute=[[0,0],[.68,0],[1,.44],[1,1],[.40,1],[-.25,.78],[-.90,.78],[-1,.10],[-1,-1],[-.36,-1],[.28,-.48],[.75,-.48],[.75,.05]];
+   const readyKeys=['readyX','readyForward','readyBack','readySpeed','readyLift'];
+   function readyShuffle(phase,motion){
+     const cycle=Math.floor(phase),t=phase-cycle;
+     const a=readyRoute[cycle%readyRoute.length],b=readyRoute[(cycle+1)%readyRoute.length];
+     const depth=z=>z*(z>=0?motion.readyForward:motion.readyBack);
+     const ax=a[0]*motion.readyX,az=depth(a[1]),bx=b[0]*motion.readyX,bz=depth(b[1]);
+     const dx=bx-ax,dz=bz-az,len=Math.hypot(dx,dz)||1;
+     const dirX=dx/len,dirZ=dz/len;
+     // Při bočním kroku vede noha na straně pohybu; při přímém
+     // pohybu vpřed či vzad se vedoucí noha střídá.
+     const rightLeads=Math.abs(dx)>.01?dx>0:cycle%2===0;
      function step(start,end){
        const p=THREE.MathUtils.clamp((t-start)/(end-start),0,1);
-       return {x:dir*span*(2*THREE.MathUtils.smoothstep(p,0,1)-1),lift:.048*Math.sin(Math.PI*p)};
+       const u=THREE.MathUtils.smoothstep(p,0,1);
+       return {x:THREE.MathUtils.lerp(ax,bx,u),z:THREE.MathUtils.lerp(az,bz,u),lift:motion.readyLift*Math.sin(Math.PI*p)};
      }
-     const lead=step(.16,.55),trail=step(.63,1.04);
-     return {right:dir>0?lead:trail,left:dir>0?trail:lead,
-       center:(lead.x+trail.x)*.5+dir*(trail.lift-lead.lift)*.65,
-       lean:dir*(trail.lift-lead.lift)*1.25};
+     const lead=step(.055,.43),trail=step(.49,.86);
+     const transfer=(trail.lift-lead.lift);
+     return {right:rightLeads?lead:trail,left:rightLeads?trail:lead,
+       centerX:(lead.x+trail.x)*.5+dirX*transfer*.55,
+       centerZ:(lead.z+trail.z)*.5+dirZ*transfer*.55,
+       leanX:dirX*transfer*1.25,leanZ:dirZ*transfer*1.25};
    }
    function update(time,flightElapsed){
      prepareFacing();
@@ -3615,15 +3627,21 @@ function createGoalkeeper(source,sourceCenter,detailed=false){
      // se přípravný postoj plynule spojí se stávajícím zákrokem.
      const dt=readyLastTime==null?0:THREE.MathUtils.clamp(time-readyLastTime,0,.1);
      readyLastTime=time;
-     const readyTarget=flightElapsed==null&&!manualSave&&!catching&&!portraitMode?1:0;
-     readyBlend=THREE.MathUtils.lerp(readyBlend,readyTarget,1-Math.exp(-dt*(readyTarget?5:19)));
+     const beforeReaction=flightElapsed==null||flightElapsed<delay;
+     const readyTarget=beforeReaction&&!manualSave&&!catching&&!portraitMode?1:0;
+     readyBlend=THREE.MathUtils.lerp(readyBlend,readyTarget,1-Math.exp(-dt*(readyTarget?5:8)));
+     if(!readyMotion)readyMotion=Object.fromEntries(readyKeys.map(k=>[k,profile[k]]));
+     for(const k of readyKeys)readyMotion[k]=THREE.MathUtils.lerp(readyMotion[k],profile[k],1-Math.exp(-dt*5));
+     if(!manual&&!portraitMode&&flightElapsed==null&&!catching){
+       readyPhase=(readyPhase+dt*readyMotion.readySpeed)%(readyRoute.length*2);
+     }
      const idle=readyBlend*calm,shuffleWeight=manual?0:idle;
-     const shuffle=readyShuffle(time);
-     const pulse=.5+.5*Math.sin(time*5.2+.22*Math.sin(time*1.7));
+     const shuffle=readyShuffle(readyPhase,readyMotion);
+     const pulse=.5+.5*Math.sin(time*(4.2+readyMotion.readySpeed)+.22*Math.sin(time*1.7));
      const sway=(Math.sin(time*2.7)*.025+Math.sin(time*4.1+.8)*.009)*idle;
      const shift=THREE.MathUtils.clamp(px,manual?-.60:-.49*profile.reach,manual?.60:.49*profile.reach)*bodyReach-shotSide*.045*lateral*push;
-     rig.position.copy(base).addScaledVector(right,sway);rig.position.x+=shift+shuffle.center*shuffleWeight;
-     rig.position.z+=.018*Math.sin(time*2.6)*idle;
+     rig.position.copy(base).addScaledVector(right,sway);rig.position.x+=shift+shuffle.centerX*shuffleWeight;
+     rig.position.z+=shuffle.centerZ*shuffleWeight+.018*Math.sin(time*2.6)*idle;
      rig.position.y-=.13+.008*(1+Math.sin(time*2.1))*calm+.044*preload+.027*push+.033*pulse*idle;
      // Nízký výpad výrazně pokrčí opěrnou nohu. Vysoký má naopak
      // malé odlehčení odrazem, nikoli stejný dřep jako nízký.
@@ -3631,8 +3649,8 @@ function createGoalkeeper(source,sourceCenter,detailed=false){
      rig.updateMatrixWorld(true);
      const spine=joints.Spine1||joints.Spine2||joints.Spine;
      if(spine){
-       const forwardLean=new THREE.Quaternion().setFromAxisAngle(right,-(.075+.13*low*bodyReach+.045*middle*bodyReach+.035*preload+.035*pulse*idle));
-       const sideLean=new THREE.Quaternion().setFromAxisAngle(front,-shotSide*lateral*bodyReach*(.12+.25*low+.08*middle)-shuffle.lean*shuffleWeight);
+       const forwardLean=new THREE.Quaternion().setFromAxisAngle(right,-(.075+.13*low*bodyReach+.045*middle*bodyReach+.035*preload+.035*pulse*idle+shuffle.leanZ*shuffleWeight));
+       const sideLean=new THREE.Quaternion().setFromAxisAngle(front,-shotSide*lateral*bodyReach*(.12+.25*low+.08*middle)-shuffle.leanX*shuffleWeight);
        setWorld(spine,sideLean.multiply(forwardLean).multiply(spine.getWorldQuaternion(new THREE.Quaternion())));
      }
      for(const side of sides){
@@ -3642,7 +3660,9 @@ function createGoalkeeper(source,sourceCenter,detailed=false){
        const footTarget=feet[side].position.clone();
        const readyFoot=worldSide>0?shuffle.right:shuffle.left;
        footTarget.x+=readyFoot.x*shuffleWeight;
-       footTarget.y+=readyFoot.lift*shuffleWeight;
+       footTarget.z+=readyFoot.z*shuffleWeight;
+       const stepGround=flightElapsed==null?1:1-THREE.MathUtils.smoothstep(flightElapsed,0,.12);
+       footTarget.y+=readyFoot.lift*shuffleWeight*stepGround;
        // V dolním rohu noha klouže po nízké dráze a zatíží se.
        // U střely k boku se vedoucí noha zvedá, druhá zůstává oporou.
        const step=THREE.MathUtils.clamp(px,manual?-.80:-.69*profile.reach,manual?.80:.69*profile.reach)*bodyReach;
