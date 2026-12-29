@@ -355,7 +355,7 @@ export function attachCementKit(rig,textures,getJersey,refresh,{keeperPrints=nul
  const rootInv=rig.matrixWorld.clone().invert();
  const count=mesh.geometry.attributes.position.count,coords=new Float32Array(count*3),v=new THREE.Vector3();
  const bodyGeometry=mesh.geometry.clone();mesh.geometry=bodyGeometry;
- const positions=bodyGeometry.getAttribute('position'),delta=new THREE.Vector3();
+ const positions=bodyGeometry.getAttribute('position'),normals=bodyGeometry.getAttribute('normal'),delta=new THREE.Vector3();
  const keeperMasks=keeper?new Float32Array(count*3):null;
  const jointLocal=name=>rig.getObjectByName(name).getWorldPosition(new THREE.Vector3()).applyMatrix4(rootInv);
  const armFrames=keeper?['Right','Left'].map(side=>{
@@ -376,9 +376,31 @@ export function attachCementKit(rig,textures,getJersey,refresh,{keeperPrints=nul
    const a=y>leg.knee.y?leg.knee:leg.ankle,b=y>leg.knee.y?leg.hip:leg.knee;
    return a.clone().lerp(b,THREE.MathUtils.clamp((y-a.y)/Math.max(.001,b.y-a.y),0,1));
  };
+ // Measure the actual upper-leg silhouette before changing any vertices.
+ // This replaces the scanned shorts' abrupt hem with a continuous fabric
+ // profile; the original bone weights remain intact.
+ const pantRadii=keeper?[[],[]]:null;
+ const nearestPantLeg=p=>{
+   const centers=pantLegs.map(leg=>pantCenter(leg,p.y));
+   const distances=centers.map(c=>Math.hypot(p.x-c.x,p.z-c.z));
+   const side=distances[0]<=distances[1]?0:1;
+   return {side,center:centers[side],other:centers[1-side],radius:distances[side]};
+ };
  for(let i=0;i<count;i++){
-  mesh.getVertexPosition(i,v).applyMatrix4(mesh.matrixWorld).applyMatrix4(rootInv);
-  coords.set([v.x,v.y,v.z],i*3);
+   mesh.getVertexPosition(i,v).applyMatrix4(mesh.matrixWorld).applyMatrix4(rootInv);
+   coords.set([v.x,v.y,v.z],i*3);
+   if(keeper){
+     const f=nearestPantLeg(v),leg=pantLegs[f.side];
+     const t=(v.y-leg.knee.y)/Math.max(.001,leg.hip.y-leg.knee.y);
+     if(t>.36&&t<.70&&f.radius>.035&&f.radius<.21)pantRadii[f.side].push(f.radius);
+   }
+ }
+ const thighRadii=keeper?pantRadii.map(list=>{
+   list.sort((a,b)=>a-b);
+   return THREE.MathUtils.clamp(list.length?list[Math.floor((list.length-1)*.70)]:.115,.10,.145);
+ }):null;
+ for(let i=0;i<count;i++){
+  v.fromArray(coords,i*3);
   if(keeper){
    const x=Math.abs(v.x),y=v.y;
    // Rest-space garment masks travel with the skin instead of sliding when
@@ -390,21 +412,28 @@ export function attachCementKit(rig,textures,getJersey,refresh,{keeperPrints=nul
    const neckline=1.435+.12*Math.min(x,.22);
    const torso=smooth(y,.91,.945)*(1-smooth(y,neckline,neckline+.025))*(1-smooth(x,.20,.27));
    const shirt=Math.max(torso,sleeve);
-   const pant=smooth(y,.105,.122)*(1-smooth(y,.925,.96))*(1-smooth(x,.26,.30));
-   if(pant>.01&&y<.83){
-     const centers=pantLegs.map(leg=>pantCenter(leg,y));
-     const d=centers.map(c=>Math.hypot(v.x-c.x,v.z-c.z));
-     const center=centers[d[0]<=d[1]?0:1];
-     delta.set(v.x-center.x,0,v.z-center.z);
-     const radius=delta.length();
-     // Relaxed fit through the shin and knee, tapered at the ankle.
-     const taper=smooth(y,.108,.205)*(1-smooth(y,.65,.83));
-     const inner=delta.x*center.x<0?1-smooth(y,.50,.70)*.85:1;
-     const folds=.002*Math.sin(y*63+v.z*16)+.0015*Math.sin(y*109-v.x*25);
-     const ease=(.010+.018*taper+folds)*pant*(1-smooth(y,.69,.83))*inner;
-     if(radius>.006){
-       delta.multiplyScalar(ease/radius);
-       positions.setXYZ(i,positions.getX(i)+delta.x,positions.getY(i),positions.getZ(i)+delta.z);
+   const pant=smooth(y,.105,.122)*(1-smooth(y,.925,.96));
+   if(pant>.01){
+     const f=nearestPantLeg(v),leg=pantLegs[f.side],r=f.radius;
+     if(r>.006){
+       const along=THREE.MathUtils.clamp((y-leg.ankle.y)/Math.max(.001,leg.knee.y-leg.ankle.y),0,1);
+       const upper=THREE.MathUtils.clamp((y-leg.knee.y)/Math.max(.001,leg.hip.y-leg.knee.y),0,1);
+       const thigh=thighRadii[f.side];
+       // One uninterrupted taper, with no change of width at the old shorts hem.
+       let target=thigh*(.57+.20*smooth(along,0,.62)+.04*smooth(along,.62,1)+.19*upper);
+       const nx=(v.x-f.center.x)/r,nz=(v.z-f.center.z)/r;
+       target*=1+.06*nz*nz;
+       const towards=(f.other.x-f.center.x)*nx+(f.other.z-f.center.z)*nz;
+       if(towards>0)target=Math.min(target,Math.max(.045,Math.hypot(f.other.x-f.center.x,f.other.z-f.center.z)*.49));
+       const blend=pant*smooth(y,.108,.18)*(1-smooth(y,leg.hip.y-.12,leg.hip.y-.015));
+       const change=(target-r)*blend;
+       positions.setXYZ(i,positions.getX(i)+nx*change,positions.getY(i),positions.getZ(i)+nz*change);
+       if(normals&&blend>.001){
+         const n=new THREE.Vector3().fromBufferAttribute(normals,i);
+         const radial=new THREE.Vector3(nx,-.10,nz).normalize();
+         // Smooth the old sewn hem while keeping the original hip and shoe normals.
+         n.lerp(radial,.86*blend).normalize();normals.setXYZ(i,n.x,n.y,n.z);
+       }
      }
    }
    const cuff=sleeve*smooth(cuffPlane,-.053,-.038);
@@ -424,7 +453,7 @@ export function attachCementKit(rig,textures,getJersey,refresh,{keeperPrints=nul
    positions.setXYZ(i,positions.getX(i)+delta.x,positions.getY(i)+delta.y,positions.getZ(i)+delta.z);
   }
  }
- positions.needsUpdate=true;
+ positions.needsUpdate=true;if(keeper&&normals)normals.needsUpdate=true;
  bodyGeometry.computeBoundingBox();bodyGeometry.computeBoundingSphere();
  mesh.geometry.setAttribute('cementKitPos',new THREE.BufferAttribute(coords,3));
  if(keeper)mesh.geometry.setAttribute('cementKeeperMask',new THREE.BufferAttribute(keeperMasks,3));
@@ -459,14 +488,19 @@ export function attachCementKit(rig,textures,getJersey,refresh,{keeperPrints=nul
     float ankleCuff=1.-smoothstep(.128,.178,kp.y);
     float cuffRib=sin(kp.x*395.+kp.z*260.)*.028*ankleCuff;
     vec3 trousers=cementKeeperAccent*(.91+pantFold-.11*ankleCuff+cuffRib);
-    float seam=(1.-smoothstep(.004,.008,abs(abs(kp.x)-.18)))*.16;
-    trousers=mix(trousers,cementKeeperTrim,seam);
+    // Uniform textile from waistband to ankle; no old shorts contrast stripe.
     // Keep the socks under the trousers instead of painting over the cuffs.
     float sockLower=1.-smoothstep(.133,.158,kp.y);
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.77,.81,.85),sockLower);
     diffuseColor.rgb=mix(diffuseColor.rgb,trousers*knit,vCementKeeperMask.y);
     diffuseColor.rgb=mix(diffuseColor.rgb,shirt*knit*clothShade,vCementKeeperMask.x);
    `);
+   // Hide the scanned short-leg cloth relief and material boundary only on
+   // the new trousers. Preserve the face, jersey, arms and shoes.
+   shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',
+     'vec3 pantBaseNormal=normal;\n#include <normal_fragment_maps>\nnormal=normalize(mix(normal,pantBaseNormal,vCementKeeperMask.y));');
+   shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',
+     '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.88,vCementKeeperMask.y);');
   }else shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
   vec2 cuv=vec2((vCementKitPos.x+.37)/.74,(vCementKitPos.y-.87)/.66);
   vec4 cfront=texture2D(cementFront,clamp(cuv,vec2(0.),vec2(1.)));
@@ -483,7 +517,7 @@ export function attachCementKit(rig,textures,getJersey,refresh,{keeperPrints=nul
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.77,.81,.85),sockLower);
   `);
  };
- mat.customProgramCacheKey=()=> keeper?'cement-detail-keeper-v2':'cement-jersey-v2';
+ mat.customProgramCacheKey=()=> keeper?'cement-detail-keeper-v3':'cement-jersey-v2';
  function label(ctx,value,x,y,height,width){
    if(!value)return;let font=Math.round(size*height/.66);
    ctx.font='900 '+font+'px Arial, sans-serif';

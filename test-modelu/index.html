@@ -643,6 +643,11 @@ function paintedLine(points,width,material,dashed=false){
  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(v,3));geo.computeVertexNormals();
  const m=new THREE.Mesh(geo,material);m.receiveShadow=true;scene.add(m);
 }
+// IHF rule 1:2 – the clear goal opening is 3.00 x 2.00 m and the
+// posts and crossbar are square 0.08 x 0.08 m. Shared by visual/physics.
+const GOAL_HALF=1.5, GOAL_HEIGHT=2, GOAL_POST=.08, GOAL_Z=-6.2;
+const GOAL_OUTER=GOAL_HALF+GOAL_POST, GOAL_TOP=GOAL_HEIGHT+GOAL_POST;
+const GOAL_FRONT=GOAL_Z+GOAL_POST/2, GOAL_BACK=GOAL_Z-GOAL_POST/2;
 function goalArc(radius){
  const points=[];
  for(let i=0;i<=56;i++){const t=i*Math.PI/112;points.push([-1.5-radius*Math.cos(t),-6.2+radius*Math.sin(t)]);}
@@ -668,9 +673,13 @@ function goalArc(radius){
  courtBlueStrip(20,3.32,0,-7.86);courtBlueStrip(20,2.77,0,35.185);
  for(const x of [-10.80,10.80])courtBlueStrip(1.60,45.9,x,13.43);
  // Značky jsou přizpůsobené rozměrům existující testovací scény.
-paintedLine([[-10,-6.2],[10,-6.2]],.055,courtWhite);
+for(const z of [-6.2,33.8]){
+  paintedLine([[-10,z],[-GOAL_HALF,z]],.055,courtWhite);
+  paintedLine([[-GOAL_HALF,z],[GOAL_HALF,z]],GOAL_POST,courtWhite);
+  paintedLine([[GOAL_HALF,z],[10,z]],.055,courtWhite);
+}
 paintedLine([[-10,-6.2],[-10,33.8]],.055,courtWhite);paintedLine([[10,-6.2],[10,33.8]],.055,courtWhite);
-paintedLine([[-10,33.8],[10,33.8]],.055,courtWhite);paintedLine([[-10,13.8],[10,13.8]],.055,courtWhite);
+paintedLine([[-10,13.8],[10,13.8]],.055,courtWhite);
 paintedLine(goalArc(5.12),.055,courtWhite);paintedLine(goalArc(7.7),.045,courtBlue,true);
 paintedLine([[-.50,-.27],[.50,-.27]],.06,courtWhite);
 paintedLine([[-.22,-2.65],[.22,-2.65]],.055,courtWhite);
@@ -690,15 +699,15 @@ paintedLine([[-.22,-2.65],[.22,-2.65]],.055,courtWhite);
 const frameBlue=new THREE.MeshStandardMaterial({color:0x145da4,roughness:.29,metalness:.16,envMapIntensity:.75});
 const frameWhite=new THREE.MeshStandardMaterial({color:0xf2f2eb,roughness:.31,metalness:.08,envMapIntensity:.7});
 const parts=[[],[]];
-// Sloupky končí přesně na spodní hraně břevna (y=1.94),
-// žádné překrývání povrchů. Oba horní rohy mají shodnou bílou barvu.
-for(const x of [-1.5,1.5]){
- const h=1.94/8;
- for(let i=0;i<8;i++)parts[i%2].push({x,y:(i+.5)*h,z:-6.2,w:.12,h,d:.12});
+// Ten 20 cm vertical bands; the uppermost is white and joins the
+// 8 cm crossbar, giving the regulation 28 cm corner on both sides.
+for(const x of [-GOAL_HALF-GOAL_POST/2,GOAL_HALF+GOAL_POST/2]){
+ const h=GOAL_HEIGHT/10;
+ for(let i=0;i<10;i++)parts[i%2].push({x,y:(i+.5)*h,z:GOAL_Z,w:GOAL_POST,h,d:GOAL_POST});
 }
-for(let i=0;i<13;i++){
- const w=3.12/13;parts[(i+1)%2].push({x:-1.56+(i+.5)*w,y:2,z:-6.2,w,h:.12,d:.12});
-}
+const corner=.28,band=.20;
+for(const sign of [-1,1])parts[1].push({x:sign*(GOAL_OUTER-corner/2),y:GOAL_HEIGHT+GOAL_POST/2,z:GOAL_Z,w:corner,h:GOAL_POST,d:GOAL_POST});
+for(let i=0;i<13;i++)parts[i%2].push({x:-GOAL_OUTER+corner+(i+.5)*band,y:GOAL_HEIGHT+GOAL_POST/2,z:GOAL_Z,w:band,h:GOAL_POST,d:GOAL_POST});
 parts.forEach((list,i)=>{
  const inst=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),i?frameWhite:frameBlue,list.length);
  const temp=new THREE.Object3D();
@@ -744,7 +753,7 @@ const netGeo=new THREE.BufferGeometry();netGeo.setAttribute('position',new THREE
  }
  syncNet();
  // Hala SH Žáčkova – rekonstrukce podle čtyř fotografií interiéru od uživatele (28. 12. 2026).
- // Rozměry herní brány a stávající kolizní geometrie zůstávají stejné.
+ // Rozměry brány i kolize odpovídají výše uvedeným hodnotám IHF.
  function hallTexture(){
    const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
    g.fillStyle='#ded9d8';g.fillRect(0,0,256,256);
@@ -1258,7 +1267,7 @@ const seriesLength=5;let roundResults=[],resultShownAt=0,gesture=null,shotDestin
    let x=col*(1.12+rng()*.13)+(rng()-.5)*.12,y=keeperHeights[row]+(rng()-.5)*.10;
    const rare=rng();
    if(rare<profile.miss*.625)x=(rng()<.5?-1:1)*(1.60+rng()*.27);
-   else if(rare<profile.miss)y=1.94+rng()*.13;
+   else if(rare<profile.miss)y=GOAL_HEIGHT+rng()*.13;
    const style=rng(),type=style<profile.spin?(rng()<.5?'spinLeft':'spinRight'):style<profile.spin+profile.lob?'lob':style<profile.spin+profile.lob+profile.bounce?'bounce':'normal';
    return {zone,x,y,type,power:profile.lowPower+rng()*(profile.highPower-profile.lowPower)};
  }
@@ -1872,9 +1881,10 @@ function syncKeeperControls(){
  function canStartShot(){return portraitMode===0&&!helpDialog.open&&!shotPicker.open&&!difficultyPicker.open&&!jerseyPicker.open&&canThrow()&&!activeShot&&roundResults.length<seriesLength;}
 function classifyAim(p){
  const x=Math.abs(p.x),y=p.y;
- if(x<=1.44-ballRadius&&y>=ballRadius&&y<=1.94-ballRadius)return 'goal';
- if((Math.abs(x-1.5)<=.06+ballRadius&&y>=0&&y<=2.06+ballRadius)||
-    (Math.abs(y-2)<=.06+ballRadius&&x<=1.56+ballRadius))return 'post';
+ if(x<=GOAL_HALF-ballRadius&&y>=ballRadius&&y<=GOAL_HEIGHT-ballRadius)return 'goal';
+ const boxDistance=(lo,hi,bottom,top)=>Math.hypot(x-THREE.MathUtils.clamp(x,lo,hi),y-THREE.MathUtils.clamp(y,bottom,top));
+ if(boxDistance(GOAL_HALF,GOAL_OUTER,0,GOAL_HEIGHT)<=ballRadius||
+    boxDistance(0,GOAL_OUTER,GOAL_HEIGHT,GOAL_TOP)<=ballRadius)return 'post';
  return 'miss';
 }
 function startSwipeShot(rawPoint,power,cpu=false,aimPad=false,cpuType="normal"){
@@ -3887,7 +3897,7 @@ function pointOnFlightAtZ(z){
  return flightPoint(p);
 }
 // Míč je gól až za zadní hranou brankové čáry, včetně celého poloměru.
- const goalCrossZ=-6.26-ballRadius;
+ const goalCrossZ=GOAL_BACK-ballRadius;
  function flightVelocity(p){
    const v=ballTarget.clone().sub(ballStart).divideScalar(flightDuration);
    if(isSpin())v.x+=spinAmplitude(ballStart,ballTarget)*spinPathSlope(p)/flightDuration;
@@ -3928,7 +3938,7 @@ function pointOnFlightAtZ(z){
    const normal=n.clone().multiplyScalar(dot);v.sub(normal).multiplyScalar(tangent).addScaledVector(normal,-restitution);
    return v;
  }
- function insideGoal(p){return Math.abs(p.x)<=1.44-ballRadius&&p.y<=1.94-ballRadius&&p.y>=ballRadius-.002;}
+ function insideGoal(p){return Math.abs(p.x)<=GOAL_HALF-ballRadius&&p.y<=GOAL_HEIGHT-ballRadius&&p.y>=ballRadius-.002;}
  // Po odhodu se rychlost rozloží na normálovou a tečnou složku.
  function advanceFree(){
    const f=freeMotion,v=f.velocity,p=ball.position;
@@ -3988,13 +3998,13 @@ function pointOnFlightAtZ(z){
  }
  // Kontrola kontaktu koule s hranoly sloupků/břevna v celé úsečce.
  function hitFrame(from,to){
-   const boxes=[[-1.56,-1.44,0,2.06],[1.44,1.56,0,2.06],[-1.56,1.56,1.94,2.06]];
-   if(Math.min(from.z,to.z)>-6.14+ballRadius||Math.max(from.z,to.z)<-6.26-ballRadius)return null;
+   const boxes=[[-GOAL_OUTER,-GOAL_HALF,0,GOAL_HEIGHT],[GOAL_HALF,GOAL_OUTER,0,GOAL_HEIGHT],[-GOAL_OUTER,GOAL_OUTER,GOAL_HEIGHT,GOAL_TOP]];
+   if(Math.min(from.z,to.z)>GOAL_FRONT+ballRadius||Math.max(from.z,to.z)<GOAL_BACK-ballRadius)return null;
    const n=Math.max(1,Math.ceil(from.distanceTo(to)/.018));
    for(let i=0;i<=n;i++){
      const p=from.clone().lerp(to,i/n);
      for(const [lo,hi,bottom,top] of boxes){
-       const q=new THREE.Vector3(THREE.MathUtils.clamp(p.x,lo,hi),THREE.MathUtils.clamp(p.y,bottom,top),THREE.MathUtils.clamp(p.z,-6.26,-6.14));
+       const q=new THREE.Vector3(THREE.MathUtils.clamp(p.x,lo,hi),THREE.MathUtils.clamp(p.y,bottom,top),THREE.MathUtils.clamp(p.z,GOAL_BACK,GOAL_FRONT));
        const normal=p.clone().sub(q),d=normal.length();
        if(d<ballRadius){
          if(d<1e-6)normal.set(0,0,1);else normal.divideScalar(d);
@@ -4010,8 +4020,8 @@ function pointOnFlightAtZ(z){
  function freeGoalTarget(start,desired,assist){
    const target=desired.clone();target.z=goalCrossZ;
    if(!assist||start.z<=goalCrossZ+.02)return target;
-   const edge=1.44-ballRadius-.012;
-   const entrance=-6.14+ballRadius;
+   const edge=GOAL_HALF-ballRadius-.012;
+   const entrance=GOAL_FRONT+ballRadius;
    const f=Math.max(.001,Math.min(1,(entrance-start.z)/(goalCrossZ-start.z)));
    const curve=isSpin()?spinAmplitude(start,target)*spinPathShape(f):0;
    const lo=Math.max(-edge,(-edge-(1-f)*start.x-curve)/f);
@@ -4024,10 +4034,10 @@ function pointOnFlightAtZ(z){
      const bounceFraction=floorBounceFraction(start,target,duration);
      if(hasFloorBounce()&&f>bounceFraction){
        const q=(f-bounceFraction)/(1-bounceFraction),t=duration*(1-bounceFraction);
-       top=(1.94-ballRadius-.012-(1-q)*ballRadius-4.905*t*t*q*(1-q))/q;
+       top=(GOAL_HEIGHT-ballRadius-.012-(1-q)*ballRadius-4.905*t*t*q*(1-q))/q;
      }else if(!hasFloorBounce()){
        const gravityBend=4.905*duration*duration*f*(1-f);
-       top=(1.94-ballRadius-.012-(1-f)*start.y-gravityBend)/f;
+       top=(GOAL_HEIGHT-ballRadius-.012-(1-f)*start.y-gravityBend)/f;
      }
      if(top>=ballRadius+.01)target.y=Math.min(target.y,top);
    }
@@ -4210,11 +4220,11 @@ function frameKeeperCamera(){
   camera.position.set(.19,1.79,-9.27);
   const points=[];
   // Celá vnější šířka a výška skutečné brány včetně přední a zadní plochy rámu.
-  for(const x of [-1.56,1.56])for(const y of [0,2.06])for(const z of [-6.26,-6.14])points.push(new THREE.Vector3(x,y,z));
+  for(const x of [-GOAL_OUTER,GOAL_OUTER])for(const y of [0,GOAL_TOP])for(const z of [GOAL_BACK,GOAL_FRONT])points.push(new THREE.Vector3(x,y,z));
   // Rozsah brankářova výpadu a střelec na sedmimetrové čáře.
   for(const x of [-1.25,1.25])for(const y of [.05,2.03])for(const z of [-5.62,-5.18])points.push(new THREE.Vector3(x,y,z));
   for(const x of [-.65,.65])for(const y of [.25,2.14])points.push(new THREE.Vector3(x,y,-.15));
-  const goalMid=new THREE.Vector3(0,1.03,-6.2),desiredCenter=(hi-lo)*.5;
+  const goalMid=new THREE.Vector3(0,GOAL_TOP/2,GOAL_Z),desiredCenter=(hi-lo)*.5;
   let best={cost:Infinity,k:1,y:1};
   for(let i=0;i<=52;i++){
     const y=-.35+i*.05;
@@ -4237,14 +4247,14 @@ function frameKeeperCamera(){
    const panel=document.querySelector('#panel'),score=document.querySelector('#scoreboard');
    const top=Math.max(44,score.getBoundingClientRect().bottom+10,panel.getBoundingClientRect().bottom+10);
    const hi=THREE.MathUtils.clamp(1-2*top/H,.26,.88),lo=THREE.MathUtils.clamp(1-2*28/H,.40,.94);
-   const goal=new THREE.Vector3(0,1.03,-6.2),player=new THREE.Vector3(c.x,1.08,c.z);
+   const goal=new THREE.Vector3(0,GOAL_TOP/2,GOAL_Z),player=new THREE.Vector3(c.x,1.08,c.z);
    const back=new THREE.Vector3(c.x,0,c.z+6.2).normalize(),side=new THREE.Vector3(back.z,0,-back.x);
    const points=[];
    const jumpView=jumpArmed||jumpShot,offset=jumpView?(jumpShot?jumpOffset:legalJumpOffset(c.x,c.z)):new THREE.Vector2();
    const minX=c.x-.82+Math.min(0,offset.x),maxX=c.x+.82+Math.max(0,offset.x);
    const minZ=c.z-.62+Math.min(0,offset.y),maxZ=c.z+.62+Math.max(0,offset.y);
    for(const x of [minX,maxX])for(const y of [0,jumpView?2.75:2.14])for(const z of [minZ,maxZ])points.push(new THREE.Vector3(x,y,z));
-   for(const x of [-1.56,1.56])for(const y of [0,2.06])points.push(new THREE.Vector3(x,y,-6.2));
+   for(const x of [-GOAL_OUTER,GOAL_OUTER])for(const y of [0,GOAL_TOP])points.push(new THREE.Vector3(x,y,-6.2));
    if(selectedShotType==='lob'){
      const start=new THREE.Vector3(c.x,jumpView?2.75:2.16,c.z),target=new THREE.Vector3(0,1.72,-6.2),duration=flightTimeFor(start,target,'lob',selectedShotPower);
      for(const p of [.4,.65]){const v=start.clone().lerp(target,p);v.y=Math.min(6.7,v.y+4.905*duration*duration*p*(1-p));points.push(v);}
@@ -4284,7 +4294,7 @@ function frameKeeperCamera(){
        }
        if(!valid)continue;
        const pp=player.clone().applyMatrix4(camera.matrixWorldInverse),gp=goal.clone().applyMatrix4(camera.matrixWorldInverse);
-       const playerHeight=2.14/(-pp.z*k),goalHeight=2.06/(-gp.z*k);
+       const playerHeight=2.14/(-pp.z*k),goalHeight=GOAL_TOP/(-gp.z*k);
        // Nejen aby se vešly, ale i aby střelec nezmizel v dálce a
        // brána měla použitelnou plochu k míření.
        const [pbox,gbox]=bounds;
@@ -4376,12 +4386,12 @@ function frameKeeperCamera(){
  for(const x of [c.x-.82,c.x+.82])
    for(const y of [0,2.14])
      for(const z of [c.z-.5,c.z+.5])points.push(new THREE.Vector3(x,y,z));
- for(const x of [-1.56,1.56])
-   for(const y of [0,2.06])points.push(new THREE.Vector3(x,y,-6.2));
+ for(const x of [-GOAL_OUTER,GOAL_OUTER])
+   for(const y of [0,GOAL_TOP])points.push(new THREE.Vector3(x,y,-6.2));
  // Střed bílé plachty zůstane čitelný nad bránou pod horní lištou.
  for(const x of [-2.7,2.7])points.push(new THREE.Vector3(x,4.55,-8.645));
  let best={cost:Infinity,y:.1,halfTan:1};
- const goalMid=new THREE.Vector3(0,1.03,-6.2);
+ const goalMid=new THREE.Vector3(0,GOAL_TOP/2,GOAL_Z);
  for(let i=-12;i<=72;i++){
    const y=i*.05;
    camera.lookAt(0,y,-6.2);camera.updateMatrixWorld(true);
