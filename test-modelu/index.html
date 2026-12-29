@@ -135,6 +135,15 @@ body[data-mode] #panel .actions select:disabled{opacity:.45}
 #positionPicker h2{font-size:17px;margin:0 0 4px}#positionPicker p{font-size:12px;color:#bedce9;margin:0 0 10px}
 #positionCourt{display:block;width:min(100%,33dvh,280px);height:auto;margin:0 auto 10px;touch-action:manipulation;cursor:crosshair;border-radius:8px}
 #positionHelp{min-height:2.7em;line-height:1.35}
+#breakSetupFields{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:8px 0}
+#breakSetupFields[hidden]{display:none}
+#breakSetupFields label{display:grid;gap:4px;font-size:11px;color:#bedce9}
+#breakSetupFields select{width:100%;min-width:0;background:#18384f;color:#f1f8ff;border:1px solid #6b9cbb;border-radius:8px;padding:8px 4px;font:inherit;font-size:13px}
+#breakSetupFields label:last-of-type{grid-column:1/-1}
+#breakApply{grid-column:1/-1;background:#24699a;border:1px solid #83c4e7;border-radius:9px;color:#fff;padding:9px;font-weight:800;min-height:38px}
+#positionPicker[data-break="true"] #positionCourt{width:min(100%,30dvh,250px)}
+@media(orientation:landscape){#positionPicker[data-break="true"] #positionCourt{width:min(100%,calc((100dvh - 60px)*1.9444),700px)}}
+
 #positionHelp[data-invalid="true"]{color:#ffd099;font-weight:750}
 #positionLegend{display:flex;flex-wrap:wrap;gap:6px 12px;margin:0 0 8px;font-size:11px;color:#daedf5}
 #positionLegend span{display:inline-flex;align-items:center;gap:4px}#positionLegend i{width:12px;height:12px;display:inline-block;border:1px solid #d5e5ee;border-radius:3px}
@@ -523,7 +532,8 @@ body[data-crowd-cut] #panel,body[data-crowd-cut] #powerSetting,body[data-crowd-c
  <button class="modeCard" type="button" data-shot="spinRight" aria-pressed="false"><span class="modeCourt shotGraphic spinRight" aria-hidden="true"><i class="shotTrail"></i><i class="shotBounce"></i><i class="modeDot"></i></span><span><strong>Točená vpravo</strong><small>Rotace a odraz vpravo.</small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
  <button class="modeCard" type="button" data-shot="lob" aria-pressed="false"><span class="modeCourt shotGraphic lob" aria-hidden="true"><i class="shotTrail"></i><i class="shotBounce"></i><i class="modeDot"></i></span><span><strong>Dloubáček</strong><small>Oblouk přes brankáře.</small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
  </div><button id="shotCancel" type="button">ZPĚT DO HRY</button></dialog>
-<dialog id="positionPicker" aria-labelledby="positionTitle"><form method="dialog"><div><h2 id="positionTitle">Umístění hráče</h2><p id="positionHelp" role="status" aria-live="polite">Klepni do šedého hracího pole.</p><div id="positionLegend"><span><i class="allowed"></i> Hrací pole</span><span><i class="forbidden"></i> Zakázaný prostor</span><span><i class="selected"></i> Hráč</span></div></div><canvas id="positionCourt" width="360" height="700" aria-label="Plánek házenkářského hřiště"></canvas><button id="cancelPosition" value="cancel">ZPĚT DO HRY</button></form></dialog>
+<dialog id="positionPicker" aria-labelledby="positionTitle"><form method="dialog"><div><h2 id="positionTitle">Umístění hráče</h2><p id="positionHelp" role="status" aria-live="polite">Klepni do šedého hracího pole.</p><div id="positionLegend"><span><i class="allowed"></i> Hrací pole</span><span><i class="forbidden"></i> Zakázaný prostor</span><span><i class="selected"></i> Hráč</span></div>
+ <div id="breakSetupFields" hidden><label>Počet obránců<select id="defCount"><option value="0">Bez obránců</option><option value="1">1 obránce</option><option value="2">2 obránci</option><option value="3">3 obránci</option></select></label><label>Obtížnost obrany<select id="defLevel"><option value="easy">Lehká</option><option value="medium">Střední</option><option value="hard">Těžká</option></select></label><label>Přemístit na plánku<select id="defSelected"><option value="attacker">Střelec</option></select></label><button id="breakApply" type="button">POTVRDIT ROZESTAVENÍ</button></div></div><canvas id="positionCourt" width="360" height="700" aria-label="Plánek házenkářského hřiště"></canvas><button id="cancelPosition" value="cancel">ZPĚT DO HRY</button></form></dialog>
 <dialog id="helpDialog" aria-labelledby="helpTitle">
  <div class="helpHeader"><h2 id="helpTitle">Jak hrát házenou 3D</h2><button id="helpClose" type="button" aria-label="Zavřít návod">✕ ZAVŘÍT</button></div>
  <div id="helpScroll">
@@ -550,7 +560,7 @@ body[data-crowd-cut] #panel,body[data-crowd-cut] #powerSetting,body[data-crowd-c
     <li>Nastav sílu vlevo dole a švihni prstem od míče směrem k bráně.</li>
     <li>Z ostrých úhlů použij také malou bránu vpravo dole.</li>
    </ol><div class="helpAimRow"><span class="helpAimExample" aria-hidden="true"></span><p><strong>Klepnutí do malé brány rovnou vystřelí.</strong> Vyber roh, střed nebo nízkou střelu. Zásah není zaručený, brankář a konstrukce zůstávají ve hře.</p></div></section>
-   <section class="helpCard helpWide"><h3>Rychlý protiútok</h3><ol><li>Stiskni <strong>ROZBĚH</strong> a hráč vyrazí s míčem.</li><li>Jakmile se aktivuje malá brána, vyber čas a místo zakončení klepnutím do ní nebo švihem od míče.</li><li>Hráč se připraví na výskok a vystřelí. Před brankovištěm se zastaví, pokud ještě nestřílel.</li></ol></section>
+   <section class="helpCard helpWide"><h3>Rychlý protiútok</h3><ol><li>V nabídce <strong>ROZESTAVENÍ</strong> zvol výchozí pozice a až tři obránce s vlastní obtížností.</li><li>Stiskni <strong>ROZBĚH</strong> a hráč vyrazí s míčem.</li><li>Jakmile se aktivuje malá brána, vyber čas a místo zakončení klepnutím do ní nebo švihem od míče.</li><li>Hráč se připraví na výskok a vystřelí. Před brankovištěm se zastaví, pokud ještě nestřílel.</li></ol></section>
    <section class="helpCard helpWide"><h3>Kamera 360° (7m a volná střelba)</h3><ul>
     <li>Stiskni <strong>KAMERA 360°</strong> vlevo dole. Tažením po hřišti do stran otáčíš kamerou kolem střelce, nahoru a dolů měníš výšku pohledu.</li>
     <li>Výchozí pohled je za střelcem. Roztáhni dva prsty pro přechod k jeho očím a optické přiblížení brány; přibliž je k sobě pro návrat k pohledu kolem střelce. V pohledu z očí měníš tažením směr pohledu. Na počítači funguje i kolečko myši.</li>
@@ -2032,7 +2042,7 @@ const seriesLength=5;let roundResults=[],resultShownAt=0,gesture=null,shotDestin
  const keeperHistory={shooter:[],free:[],breakaway:[]};
  function learnKeeperShot(outcome){
    const history=keeperHistory[gameRole];
-   if(!history||!ballTarget||!ballStart||outcome==='miss')return;
+   if(!history||!ballTarget||!ballStart||outcome==='miss'||outcome==='block')return;
    if(Math.abs(ballTarget.x)>GOAL_HALF+.15||ballTarget.y>GOAL_HEIGHT+.15)return;
    history.push({x:ballTarget.x,y:ballTarget.y,type:activeShotType,goal:outcome==='goal',sx:attackPosition().x,sz:attackPosition().y});
    if(history.length>12)history.shift();
@@ -2076,16 +2086,30 @@ const seriesLength=5;let roundResults=[],resultShownAt=0,gesture=null,shotDestin
  const freePosition=new THREE.Vector2(0,2.8);
  const breakPosition=new THREE.Vector2(0,13.8);
  const BREAK_START=13.8,BREAK_END=1.5,BREAK_WINDOW=6.0,BREAK_CYCLE=.66;
- const breakRun={phase:'ready',elapsed:0,speed:0,startX:0,endX:0,pending:null,zone:false,lastBounce:-1,lastStep:-1};
+ const breakRun={phase:'ready',elapsed:0,speed:0,startX:0,startZ:BREAK_START,endX:0,pending:null,zone:false,lastBounce:-1,lastStep:-1};
+ const defenderDefaults=[{x:0,z:3.6},{x:-2.7,z:4.7},{x:2.7,z:4.7}];
+ const breakSetup={start:null,count:0,level:'medium',positions:defenderDefaults.map(p=>({...p}))};
+ let breakDraft=null,defenderSource=null,defenderTextures=null,defenderPool=[],defenderActive=[],defenderTemplateReady=false;
+ const defenseLevels={easy:{speed:1.2,delay:.55,range:2.7,reach:.67},medium:{speed:2.0,delay:.24,range:4.0,reach:.82},hard:{speed:3.05,delay:.07,range:5.7,reach:1.0}};
+ function readBreakSetup(){
+   try{
+     const raw=JSON.parse(localStorage.getItem('handball-break-setup-v1')||'null');if(!raw)return;
+     if(raw.start&&!freePositionError(raw.start.x,raw.start.z)&&raw.start.z>=BREAK_END+.6)breakSetup.start={x:raw.start.x,z:raw.start.z};
+     if(Number.isInteger(raw.count)&&raw.count>=0&&raw.count<=3)breakSetup.count=raw.count;
+     if(Object.hasOwn(defenseLevels,raw.level))breakSetup.level=raw.level;
+     if(Array.isArray(raw.positions))for(let i=0;i<3;i++){const p=raw.positions[i];if(p&&!freePositionError(p.x,p.z))breakSetup.positions[i]={x:p.x,z:p.z};}
+   }catch(e){}
+ }
  const isOpenAttack=()=>gameRole==='free'||gameRole==='breakaway';
  const attackPosition=()=>gameRole==='breakaway'?breakPosition:freePosition;
  function prepareBreakAttempt(){
-   const x=[0,-1.7,1.7,-2.4,2.4][roundResults.length%5];
-   Object.assign(breakRun,{phase:'ready',elapsed:0,speed:0,startX:x,endX:x*.30,pending:null,zone:false,lastBounce:-1,lastStep:-1});
-   breakPosition.set(x,BREAK_START);
+   const x=breakSetup.start?.x??[0,-1.7,1.7,-2.4,2.4][roundResults.length%5],z=breakSetup.start?.z??BREAK_START;
+   Object.assign(breakRun,{phase:'ready',elapsed:0,speed:0,startX:x,startZ:z,endX:x*.30,pending:null,zone:false,lastBounce:-1,lastStep:-1});
+   breakPosition.set(x,z);
+   if(ready)resetBreakDefenders();
  }
- if(gameRole==='breakaway')prepareBreakAttempt();
  const freeCourtPad=.65,freeAreaRadius=5.12,freeNearGoal=-6.2,freeFarGoal=33.8;
+ readBreakSetup();if(gameRole==='breakaway')prepareBreakAttempt();
  let penaltyCenter=null,penaltyRoot=null,penaltyFacing=null,penaltyTurned=false,shooterFacingReference=null,shooterForwardReference=null,shooterFacingTarget=null,shooterFacingX=NaN,shooterFacingZ=NaN;
  let manualSave=null,cpuLastZone=-1;
  const keeperHeights=[.23,1.06,1.79],keeperReachHeights=[.43,1.28,1.92];
@@ -2112,8 +2136,8 @@ const newSeriesButton=document.querySelector('#newSeries'),turnButton=document.q
 // Statistiky pouze pro aktuální sérii, bez účtu a ukládání profilů.
  const statsOpen=document.querySelector('#statsOpen'),statsDialog=document.querySelector('#statsDialog');
  const seriesStats={shooter:[],keeper:[],free:[],breakaway:[]};let statPending=null;
- const statsOutcomes={goal:'Gól',save:'Zákrok',caught:'Chyceno',miss:'Mimo',post:'Tyč / břevno'};
- const statsColors={goal:'#6bdf8e',save:'#ffc76c',caught:'#ffc76c',miss:'#ed8282',post:'#70b9fa'};
+ const statsOutcomes={goal:'Gól',save:'Zákrok',caught:'Chyceno',block:'Blok obránce',miss:'Mimo',post:'Tyč / břevno'};
+ const statsColors={goal:'#6bdf8e',save:'#ffc76c',caught:'#ffc76c',block:'#ffc76c',miss:'#ed8282',post:'#70b9fa'};
  function cleanStatsRecord(r){
    if(!r||!Object.hasOwn(statsOutcomes,r.outcome))return null;
    return {outcome:r.outcome,type:Object.hasOwn(shotTypeNames,r.type)?r.type:'normal',speed:Number.isFinite(r.speed)&&r.speed>0&&r.speed<1000?r.speed:null,
@@ -2122,7 +2146,7 @@ const newSeriesButton=document.querySelector('#newSeries'),turnButton=document.q
  function summarizeSeries(records){
    const b={total:records.length,goals:0,saves:0,misses:0,posts:0,speedCount:0,speedSum:0,maxSpeed:0,recent:records};
    for(const r of records){
-     if(r.outcome==='goal')b.goals++;else if(r.outcome==='save'||r.outcome==='caught')b.saves++;else if(r.outcome==='post')b.posts++;else b.misses++;
+     if(r.outcome==='goal')b.goals++;else if(r.outcome==='save'||r.outcome==='caught'||r.outcome==='block')b.saves++;else if(r.outcome==='post')b.posts++;else b.misses++;
      if(r.speed!==null){b.speedSum+=r.speed;b.speedCount++;b.maxSpeed=Math.max(b.maxSpeed,r.speed);}
    }
    return b;
@@ -2170,13 +2194,13 @@ const newSeriesButton=document.querySelector('#newSeries'),turnButton=document.q
    const text=(id,value)=>{document.getElementById(id).textContent=String(value);};
    text('statsTitle',b.total===seriesLength?'Výsledky série':'Průběžné výsledky');
    text('statsPlayer',jerseys[keeper?'keeper':'shooter'].name);
-   text('statsContext',modeNames[role]+' · '+difficultyNames[roleDifficulty[role]]+' · '+b.total+'/'+seriesLength+' pokusů');
+   text('statsContext',modeNames[role]+' · '+difficultyNames[roleDifficulty[role]]+' · '+b.total+'/'+seriesLength+' pokusů'+(role==='breakaway'?' · Aktuální obrana: '+breakSetup.count+' / '+difficultyNames[breakSetup.level]:''));
    text('statsSuccess',denominator?Math.round((keeper?b.saves:b.goals)/denominator*100)+' %':'—');text('statsSuccessLabel',keeper?'Úspěšnost zákroků na bránu':'Úspěšnost střelby');
    text('statsTotal',b.total);text('statsLastSpeed',statsSpeedText(b.recent.at(-1)?.speed));
    text('statsAvgSpeed',statsSpeedText(b.speedCount?b.speedSum/b.speedCount:null));
    text('statsBestSpeed',statsSpeedText(b.speedCount?b.maxSpeed:null));text('statsSpeedLabel',keeper?'Nejrychlejší střela soupeře':'Nejrychlejší hod');
    text('statsBestSeries',b.total?(keeper?b.saves:b.goals)+'/'+b.total:'—');text('statsSeriesLabel',keeper?'Zákroky v sérii':'Góly v sérii');
-   text('statsBreakdown',b.goals+(keeper?' inkasováno':' gólů')+' · '+b.saves+' zákroků · '+b.misses+' mimo · '+b.posts+' konstrukce'+(keeper?' · Úspěšnost = zákroky / střely na bránu.':''));
+   text('statsBreakdown',b.goals+(keeper?' inkasováno':' gólů')+' · '+b.saves+(role==='breakaway'?' zákroků / bloků · ':' zákroků · ')+b.misses+' mimo · '+b.posts+' konstrukce'+(keeper?' · Úspěšnost = zákroky / střely na bránu.':''));
    drawStatsMap(b.recent);
    const tbody=document.querySelector('#statsRecent tbody');tbody.replaceChildren();
    for(const r of b.recent){
@@ -2211,6 +2235,7 @@ try{
      // Clone the pristine skin before attaching the shooter elbow helpers.
      cementKeeperSource=clonePlayerRig(body.scene);
       try{realFanSource=clonePlayerRig(body.scene);}catch(e){console.warn('Detailní publikum:',e);}
+      try{defenderSource=clonePlayerRig(body.scene);defenderTextures=textures;}catch(e){console.warn('Model obránce:',e);}
      attachCementKit(body.scene,textures,()=>jerseys.shooter,kitPrintRefresh);
      // The approved model already has meter-scale geometry. Normalize before baking.
      normalizeCementSource(body.scene);
@@ -2568,7 +2593,8 @@ try{
  penaltyFacing=model.quaternion.clone();penaltyTurned=false;turned=false;
  if(gameRole==='keeper'&&!goalkeeper)gameRole='shooter';
  applyShooterLocation();refreshShotControl();
- if(gameRole==='free')openPositionPicker();
+ if(gameRole==='breakaway')resetBreakDefenders();
+ if(isOpenAttack())openPositionPicker();
 }catch(e){ready=false;console.error(e);error.style.display='block';error.textContent='Technický problém při načítání postavy: '+(e.message||'neznámá chyba');status.textContent='Hru se nepodařilo připravit. Zkus ji znovu načíst.';window.dispatchEvent(new Event('handball-boot-error'));}
 // Nová poloha je základ celé kostry i opěrných chodidel, ne jen posun viditelného modelu.
 // Vzdálenost od úsečky mezi tyčemi: rovná část a dva čtvrtoblouky
@@ -2640,6 +2666,147 @@ function shooterYawDelta(forwardX,forwardZ,x,z){
  model.updateMatrixWorld(true);if(applyReadyPose)applyReadyPose();updateBall();
 }
 // Protiútok používá stejnou kostru, dráhu míče a fyziku zakončení.
+ function makeBreakDefender(index){
+   const anchor=new THREE.Group(),joints={},rest=new Map();
+   let rig=null;
+   try{
+     if(!defenderTemplateReady){
+       if(!defenderSource)defenderSource=clonePlayerRig(model);
+       if(defenderTextures)attachCementKit(defenderSource,defenderTextures,()=>({name:'HOSTÉ',number:5,kit:jerseys.shooter.kit==='original'?'alternate':'original'}),kitPrintRefresh);
+       normalizeCementSource(defenderSource);
+       const v=n=>defenderSource.getObjectByName(n)?.getWorldPosition(new THREE.Vector3());
+       const right=v('RightArm').sub(v('LeftArm'));right.y=0;right.normalize();
+       const f=new THREE.Vector3(0,1,0).cross(right).normalize();
+       defenderSource.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),-Math.atan2(f.x,f.z)));
+       defenderSource.updateMatrixWorld(true);
+       const feet=v('RightFoot').add(v('LeftFoot')).multiplyScalar(.5);
+       defenderSource.position.x-=feet.x;defenderSource.position.z-=feet.z;defenderSource.updateMatrixWorld(true);
+       defenderTemplateReady=true;
+     }
+     rig=clonePlayerRig(defenderSource);
+     rig.traverse(o=>{if(o.isBone){joints[o.name]=o;rest.set(o,o.quaternion.clone());}if(o.isMesh){o.castShadow=false;o.receiveShadow=false;}});
+     if(!['RightArm','LeftArm','RightForeArm','LeftForeArm','RightHand','LeftHand','RightUpLeg','LeftUpLeg','RightLeg','LeftLeg','RightFoot','LeftFoot'].every(n=>joints[n]))throw new Error('Kostra obránce není dostupná');
+   }catch(e){
+     console.warn('Zjednodušený obránce:',e);rig=null;
+   }
+   if(rig)anchor.add(rig);
+   else{
+     // Náhradní lehký model pouze pokud se detailní kostra nepodaří připravit.
+     const red=new THREE.MeshStandardMaterial({color:0xaa263c,roughness:.88}),dark=new THREE.MeshStandardMaterial({color:0x202c3b}),skin=new THREE.MeshStandardMaterial({color:0xc38d66});
+     const part=(geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);anchor.add(m);return m;};
+     part(new THREE.CapsuleGeometry(.25,.36,4,8),red,0,1.19,0);
+     part(new THREE.SphereGeometry(.12,12,8),skin,0,1.73,0);
+     for(const side of [-1,1]){
+       part(new THREE.CapsuleGeometry(.105,.66,4,8),dark,side*.13,.47,0);
+       const arm=part(new THREE.CapsuleGeometry(.075,.46,4,8),skin,side*.32,1.40,0);arm.rotation.z=-side*.65;
+       part(new THREE.BoxGeometry(.18,.12,.27),dark,side*.13,.08,.05);
+     }
+   }
+   scene.add(anchor);anchor.visible=false;
+   const d={anchor,rig,joints,rest,index,x:0,z:0,home:null,speed:0,phase:0,lastPose:-100,baseY:rig?.position.y??0,footY:0};
+   anchor.updateMatrixWorld(true);
+   if(rig)d.footY=Math.min(joints.RightFoot.getWorldPosition(new THREE.Vector3()).y,joints.LeftFoot.getWorldPosition(new THREE.Vector3()).y);
+   return d;
+ }
+ function hideBreakDefenders(){for(const d of defenderPool)d.anchor.visible=false;defenderActive=[];}
+ function resetBreakDefenders(){
+   hideBreakDefenders();
+   if(gameRole!=='breakaway'||!ready)return;
+   for(let i=0;i<breakSetup.count;i++){
+     if(!defenderPool[i])defenderPool[i]=makeBreakDefender(i);
+     const d=defenderPool[i],home=breakSetup.positions[i];
+     Object.assign(d,{home:{...home},x:home.x,z:home.z,speed:0,phase:0,lastPose:-100});
+     d.anchor.visible=true;defenderActive.push(d);poseBreakDefender(d,true);
+   }
+ }
+ function poseBreakDefender(d,force=false){
+   const pos=n=>d.joints[n]?.getWorldPosition(new THREE.Vector3());
+   d.anchor.position.set(d.x,0,d.z);
+   d.anchor.rotation.y=Math.atan2(breakPosition.x-d.x,breakPosition.y-d.z);
+   d.anchor.updateMatrixWorld(true);
+   if(!d.rig||(!force&&keeperTime-d.lastPose<1/24))return;
+   d.lastPose=keeperTime;const rig=d.rig,j=d.joints;
+   rig.position.y=d.baseY;d.rest.forEach((q,b)=>b.quaternion.copy(q));d.anchor.updateMatrixWorld(true);
+   const up=new THREE.Vector3(0,1,0),right=pos('RightArm').sub(pos('LeftArm'));right.y=0;right.normalize();
+   const front=up.clone().cross(right).normalize(),dir=(x,y,z)=>right.clone().multiplyScalar(x).addScaledVector(up,y).addScaledVector(front,z).normalize();
+   function aim(n,c,wanted){
+     const b=j[n],child=j[c];if(!b||!child)return;
+     const old=pos(c).sub(pos(n)).normalize();if(old.lengthSq()<1e-8)return;
+     const q=b.getWorldQuaternion(new THREE.Quaternion()),p=b.parent.getWorldQuaternion(new THREE.Quaternion());
+     b.quaternion.copy(p.invert().multiply(new THREE.Quaternion().setFromUnitVectors(old,wanted)).multiply(q)).normalize();b.updateWorldMatrix(true,true);
+   }
+   const level=defenseLevels[breakSetup.level],raise=THREE.MathUtils.clamp(1-Math.hypot(d.x-breakPosition.x,d.z-breakPosition.y)/6,.15,1)*level.reach;
+   for(const side of ['Right','Left']){
+     const sign=side==='Right'?1:-1,wave=Math.sin(d.phase+sign*Math.PI*.5)*Math.min(1,d.speed/1.5);
+     aim(side+'UpLeg',side+'Leg',dir(sign*.18,-1,.30*wave));
+     aim(side+'Leg',side+'Foot',dir(sign*.05,-1,-.28*Math.max(0,-wave)));
+     aim(side+'Arm',side+'ForeArm',dir(sign*(.78-.24*raise),-.37+.99*raise,.25));
+     aim(side+'ForeArm',side+'Hand',dir(sign*.22,.44+.80*raise,.45));
+   }
+   const low=Math.min(pos('RightFoot').y,pos('LeftFoot').y);
+   rig.position.y+=d.footY-low;d.anchor.updateMatrixWorld(true);
+ }
+ function updateBreakDefenders(dt){
+   if(gameRole!=='breakaway'||!defenderActive.length||breakRun.phase==='ready'||shotOutcome||document.querySelector('dialog[open]'))return;
+   const cfg=defenseLevels[breakSetup.level];
+   for(const d of defenderActive){
+     const gap=Math.hypot(d.x-breakPosition.x,d.z-breakPosition.y);
+     d.speed=0;
+     if(breakRun.elapsed>=cfg.delay&&gap<cfg.range+1){
+       const left=d.z<breakPosition.y,spacing=defenderActive.length>1?(d.index-(defenderActive.length-1)/2)*.7:0;
+       const tx=THREE.MathUtils.clamp(breakPosition.x+spacing,d.home.x-2.8,d.home.x+2.8);
+       const tz=THREE.MathUtils.clamp(breakPosition.y+(left?-1.35:1.15),d.home.z-1.6,d.home.z+.9);
+       const dx=tx-d.x,dz=tz-d.z,len=Math.hypot(dx,dz),step=Math.min(len,cfg.speed*dt);
+       if(len>.001){
+         const x=d.x+dx/len*step,z=d.z+dz/len*step;
+         if(!freePositionError(x,z)&&Math.hypot(x-breakPosition.x,z-breakPosition.y)>.94&&!defenderActive.some(o=>o!==d&&Math.hypot(o.x-x,o.z-z)<.88)){
+           d.x=x;d.z=z;d.speed=step/Math.max(dt,.001);d.phase+=d.speed*dt*4.8;
+         }
+       }
+     }
+     poseBreakDefender(d);
+   }
+ }
+ function defendRunLane(baseX,z,dt){
+   let offset=0;
+   for(const d of defenderActive){
+     const dz=breakPosition.y-d.z,dx=breakPosition.x-d.x;
+     if(dz>-.15&&dz<3.1&&Math.abs(dx)<1.65){
+       const side=Math.abs(dx)>.10?Math.sign(dx):(d.index%2?1:-1);
+       offset+=side*(1-Math.abs(dx)/1.65)*(1-Math.max(0,dz)/3.1)*2.1;
+     }
+   }
+   const target=THREE.MathUtils.clamp(baseX+offset,-9.2,9.2),x=breakPosition.x+THREE.MathUtils.clamp(target-breakPosition.x,-3.3*dt,3.3*dt);
+   const blocked=defenderActive.some(d=>Math.hypot(d.x-x,d.z-z)<.86);
+   return {x,z,blocked};
+ }
+ function segmentDefenseSphere(from,to,center,radius){
+   const d=to.clone().sub(from),r=from.clone().sub(center),a=d.lengthSq();
+   if(a<1e-10)return null;
+   const b=r.dot(d),c=r.lengthSq()-radius*radius,disc=b*b-a*c;
+   if(c<=0)return 0;if(disc<0)return null;
+   const t=(-b-Math.sqrt(disc))/a;return t>=0&&t<=1?t:null;
+ }
+ function intersectBreakDefenders(from,to){
+   if(gameRole!=='breakaway'||!defenderActive.length)return null;
+   let best=null;const cfg=defenseLevels[breakSetup.level];
+   const consider=(center,radius)=>{
+     const fraction=segmentDefenseSphere(from,to,center,radius+ballRadius);
+     if(fraction===null||best&&fraction>=best.fraction)return;
+     const point=from.clone().lerp(to,fraction),normal=point.clone().sub(center).normalize();
+     if(normal.lengthSq()<.5)normal.set(0,0,1);
+     best={fraction,point,normal};
+   };
+   for(const d of defenderActive){
+     if(Math.min(from.z,to.z)>d.z+1.1||Math.max(from.z,to.z)<d.z-1.1)continue;
+     for(const [y,r] of [[.66,.25],[.98,.28],[1.28,.27],[1.63,.13]])consider(new THREE.Vector3(d.x,y,d.z),r);
+     if(d.rig)for(const side of ['Right','Left']){
+       const a=d.joints[side+'Arm'].getWorldPosition(new THREE.Vector3()),b=d.joints[side+'ForeArm'].getWorldPosition(new THREE.Vector3()),h=d.joints[side+'Hand'].getWorldPosition(new THREE.Vector3());
+       for(const t of [0,.5,1]){consider(a.clone().lerp(b,t),.105);consider(b.clone().lerp(h,t),.09+.025*cfg.reach);}
+     }else for(const sign of [-1,1])consider(new THREE.Vector3(d.x+sign*.40,1.55,d.z),.14);
+   }
+   return best;
+ }
  function startBreakRun(){
    if(gameRole!=='breakaway'||!ready||activeShot||replayView||portraitMode||roundResults.length>=seriesLength||breakRun.phase!=='ready'||document.querySelector('dialog[open]'))return;
    unlockSportAudio();breakRun.phase='running';breakRun.elapsed=0;breakRun.speed=0;
@@ -2663,8 +2830,10 @@ function shooterYawDelta(forwardX,forwardZ,x,z){
    const prevPhase=(breakRun.elapsed/BREAK_CYCLE)%1;
    breakRun.elapsed+=dt;
    const step=breakRunStep(breakPosition.y,breakRun.speed,dt);breakRun.speed=step.speed;
-   const progress=(BREAK_START-step.z)/(BREAK_START-BREAK_END);
-   breakPosition.set(THREE.MathUtils.lerp(breakRun.startX,breakRun.endX,progress),step.z);
+   const progress=(breakRun.startZ-step.z)/Math.max(.1,breakRun.startZ-BREAK_END);
+   const lane=defendRunLane(THREE.MathUtils.lerp(breakRun.startX,breakRun.endX,progress),step.z,dt);
+   if(freePositionError(lane.x,lane.z)){lane.x=breakPosition.x;lane.blocked=defenderActive.some(d=>Math.hypot(d.x-lane.x,d.z-lane.z)<.86);}
+   if(!lane.blocked&&!freePositionError(lane.x,lane.z)){breakPosition.set(lane.x,lane.z);}
    positionBreakRunner();frameBreakCamera();
    const zone=step.z<=BREAK_WINDOW,phase=(breakRun.elapsed/BREAK_CYCLE)%1;
    const bounce=Math.floor(breakRun.elapsed/BREAK_CYCLE);
@@ -2673,15 +2842,15 @@ function shooterYawDelta(forwardX,forwardZ,x,z){
    if(foot!==breakRun.lastStep){breakRun.lastStep=foot;if(breakRun.speed>1)sportSound('squeak',.12,breakPosition.x);}
    if(zone&&!breakRun.zone){breakRun.zone=true;refreshShotControl();}
    // Zakončení odlož nejvýše do návratu posledního driblinku do ruky.
-   if((breakRun.pending&&(phase>=.90||phase<prevPhase))||step.z<=BREAK_END+.012){
+   if(lane.blocked||(breakRun.pending&&(phase>=.90||phase<prevPhase))||step.z<=BREAK_END+.012){
      const pending=breakRun.pending;breakRun.pending=null;breakRun.phase='waiting';breakRun.speed=0;
      if(applyReadyPose)applyReadyPose();updateBall();
      if(pending){startSwipeShot(pending.rawPoint,pending.power,pending.cpu,pending.aimPad,pending.cpuType);}
-     else refreshShotControl();
+     else{refreshShotControl();if(lane.blocked)status.textContent='OBRÁNCE V CESTĚ · zakonči přes blok!';}
    }
  }
  function setPositionHelp(message=''){
- positionHelp.textContent=message||'Klepni do šedého hracího pole. Cílová brána je modře označená.';
+ positionHelp.textContent=message||(gameRole==='breakaway'?'Vyber postavu a klepni do plánku. Žlutá = střelec, červená = obránci.':'Klepni do šedého hracího pole. Cílová brána je modře označená.');
  positionHelp.dataset.invalid=message?'true':'false';
 }
 function courtMapPoint(x,z,horizontal){
@@ -2730,17 +2899,49 @@ function drawPositionCourt(){
    if(horizontal){g.save();g.translate(x,y);g.rotate(-Math.PI/2);g.fillText('BRANKOVIŠTĚ',0,0);g.restore();}
    else g.fillText('BRANKOVIŠTĚ',x,y);
  }
- const [px,py]=P(attackPosition().x,attackPosition().y),target=P(0,freeNearGoal);
+ const draftStart=gameRole==='breakaway'&&breakDraft?breakDraft.start??{x:breakRun.startX,z:breakRun.startZ}:null;
+ const [px,py]=P(draftStart?.x??attackPosition().x,draftStart?.z??attackPosition().y),target=P(0,freeNearGoal);
  line([[px,py],target],'#ffe098',2,[5,6]);
  g.beginPath();g.arc(px,py,11,0,Math.PI*2);g.fillStyle='#ffd46b';g.fill();g.strokeStyle='#152a42';g.lineWidth=2.5;g.stroke();
  const angle=Math.atan2(target[1]-py,target[0]-px);
  g.beginPath();g.moveTo(px+Math.cos(angle)*9,py+Math.sin(angle)*9);
  for(const a of [angle+2.35,angle-2.35])g.lineTo(px+Math.cos(a)*7,py+Math.sin(a)*7);
  g.closePath();g.fillStyle='#152a42';g.fill();
+ if(gameRole==='breakaway'&&breakDraft){
+   const selected=document.querySelector('#defSelected').value;
+   for(let i=0;i<breakDraft.count;i++){
+     const d=breakDraft.positions[i],[dx,dy]=P(d.x,d.z);
+     g.beginPath();g.arc(dx,dy,13,0,Math.PI*2);g.fillStyle='#d65d56';g.fill();g.lineWidth=selected===String(i)?4:2;g.strokeStyle=selected===String(i)?'#fff2ad':'#472424';g.stroke();
+     g.fillStyle='white';g.font='800 16px system-ui';g.fillText(String(i+1),dx,dy);
+   }
+ }
+}
+function refreshBreakSetupFields(){
+ const count=document.querySelector('#defCount'),level=document.querySelector('#defLevel'),selected=document.querySelector('#defSelected'),old=selected.value;
+ count.value=String(breakDraft.count);level.value=breakDraft.level;level.disabled=breakDraft.count===0;
+ selected.replaceChildren();
+ const add=(value,label)=>{const o=document.createElement('option');o.value=value;o.textContent=label;selected.appendChild(o);};
+ add('attacker','Střelec');
+ for(let i=0;i<breakDraft.count;i++)add(String(i),'Obránce '+(i+1));
+ if([...selected.options].some(o=>o.value===old))selected.value=old;
+}
+function editBreakPosition(x,z){
+ const selected=document.querySelector('#defSelected').value,msg=freePositionError(x,z);
+ if(msg){setPositionHelp(msg);return;}
+ if(selected==='attacker'&&z<BREAK_END+.6){setPositionHelp('Pro rozběh vyber místo alespoň kousek za oblastí zakončení.');return;}
+ const start=breakDraft.start??{x:breakRun.startX,z:breakRun.startZ};
+ const occupied=selected==='attacker'?breakDraft.positions.slice(0,breakDraft.count):[start,...breakDraft.positions.slice(0,breakDraft.count).filter((_,i)=>String(i)!==selected)];
+ if(occupied.some(p=>Math.hypot(p.x-x,p.z-z)<1.05)){setPositionHelp('Postavy musí být alespoň metr od sebe.');return;}
+ if(selected==='attacker')breakDraft.start={x,z};else breakDraft.positions[Number(selected)]={x,z};
+ setPositionHelp(selected==='attacker'?'Start střelce nastaven.':'Obránce '+(Number(selected)+1)+' umístěn.');positionHelp.dataset.invalid='false';drawPositionCourt();
 }
 function openPositionPicker(){
- if(gameRole!=='free'||activeShot||!ready||portraitMode)return;
+ if(!isOpenAttack()||activeShot||!ready||portraitMode||replayView)return;
  if(helpDialog.open){resumePositionPicker=true;return;}
+ const isBreak=gameRole==='breakaway';
+ document.querySelector('#positionTitle').textContent=isBreak?'Rozestavení protiútoku':'Umístění hráče';
+ document.querySelector('#breakSetupFields').hidden=!isBreak;positionPicker.dataset.break=String(isBreak);
+ if(isBreak){breakDraft={start:breakSetup.start?{...breakSetup.start}:null,count:breakSetup.count,level:breakSetup.level,positions:breakSetup.positions.map(p=>({...p}))};refreshBreakSetupFields();}
  gesture=null;hideTrace();setPositionHelp();drawPositionCourt();if(!positionPicker.open)positionPicker.showModal();
 }
 function selectFreePosition(x,z){
@@ -2755,8 +2956,21 @@ function selectFreePosition(x,z){
 positionButton.addEventListener('click',openPositionPicker);
 positionCourt.addEventListener('click',event=>{
  const rect=positionCourt.getBoundingClientRect(),px=(event.clientX-rect.left)*positionCourt.width/rect.width,py=(event.clientY-rect.top)*positionCourt.height/rect.height;
- selectFreePosition(...courtWorldPoint(px,py,positionCourt.width>positionCourt.height));
+ const point=courtWorldPoint(px,py,positionCourt.width>positionCourt.height);
+ if(gameRole==='breakaway'&&breakDraft)editBreakPosition(...point);else selectFreePosition(...point);
 });
+document.querySelector('#defCount').addEventListener('change',e=>{if(!breakDraft)return;breakDraft.count=Number(e.target.value);refreshBreakSetupFields();drawPositionCourt();});
+document.querySelector('#defLevel').addEventListener('change',e=>{if(breakDraft&&Object.hasOwn(defenseLevels,e.target.value))breakDraft.level=e.target.value;});
+document.querySelector('#defSelected').addEventListener('change',()=>{if(breakDraft)drawPositionCourt();});
+document.querySelector('#breakApply').addEventListener('click',()=>{
+ if(!breakDraft||gameRole!=='breakaway'||activeShot)return;
+ const start=breakDraft.start??{x:breakRun.startX,z:breakRun.startZ},people=[start,...breakDraft.positions.slice(0,breakDraft.count)];
+ if(people.some((p,i)=>people.slice(i+1).some(q=>Math.hypot(p.x-q.x,p.z-q.z)<1.05))){setPositionHelp('Rozmísti hráče tak, aby stáli alespoň metr od sebe.');return;}
+ Object.assign(breakSetup,{start:{...start},count:breakDraft.count,level:breakDraft.level,positions:breakDraft.positions.map(p=>({...p}))});
+ try{localStorage.setItem('handball-break-setup-v1',JSON.stringify(breakSetup));}catch(e){}
+ positionPicker.close();lastReplay=null;prepareBreakAttempt();applyShooterLocation();resetThrow();refreshShotControl();
+});
+positionPicker.addEventListener('close',()=>{breakDraft=null;});
 addEventListener('resize',()=>{if(positionPicker.open)drawPositionCourt();});
 // Hod je povolen jen tehdy, když skutečný předek hráče míří na bránu.
 function canThrow(){
@@ -2782,13 +2996,13 @@ function resetThrow(){
 }
 function renderRound(){
  const goals=roundResults.filter(r=>r==='goal').length;
- const saves=roundResults.filter(r=>r==='save'||r==='caught').length;
+ const saves=roundResults.filter(r=>r==='save'||r==='caught'||r==='block').length;
  const misses=roundResults.length-goals-saves;
  roundDots.replaceChildren();
  for(let i=0;i<seriesLength;i++){
    const r=roundResults[i];
    const dot=document.createElement('span');
-   const type=r==='goal'?'goal':r==='save'||r==='caught'?'save':r?'miss':'';
+   const type=r==='goal'?'goal':r==='save'||r==='caught'||r==='block'?'save':r?'miss':'';
    dot.className='roundDot '+type;
    dot.textContent=r==='goal'?'✓':type==='save'?'■':r?'×':String(i+1);
    dot.setAttribute('aria-label','Hod '+(i+1)+': '+(r==='goal'?'gól':type==='save'?'zákrok':r?'mimo nebo konstrukce':'čeká'));
@@ -2803,7 +3017,7 @@ function syncKeeperControls(){
    statsOpen.disabled=!ready||!!activeShot||!!portraitMode||!!replayView;
   const manual=gameRole==='keeper',complete=roundResults.length>=seriesLength;
   document.body.dataset.mode=gameRole;keeperShotDock.hidden=!manual||portraitMode!==0;turnButton.hidden=manual||isOpenAttack();
-  positionButton.hidden=gameRole!=='free';positionButton.disabled=!ready||!!activeShot||portraitMode!==0;
+  positionButton.hidden=!isOpenAttack();positionButton.textContent=gameRole==='breakaway'?'ROZESTAVENÍ':'MÍSTO HODU';positionButton.disabled=!ready||!!activeShot||portraitMode!==0;
   modeToggle.disabled=!ready||!!activeShot||portraitMode!==0;
   helpToggle.disabled=!!activeShot;
    jerseyToggle.disabled=!ready||!!activeShot;
@@ -2838,7 +3052,7 @@ function syncKeeperControls(){
   if(portraitMode){
     status.textContent=portraitMode===1?'Detail střelce · dalším stisknutím zobrazíš zátylek.':portraitMode===3?'Detail zátylku střelce · dalším stisknutím zobrazíš brankáře.':'Detail brankáře · stiskni ZPĚT DO HRY.';
   }else if(complete){
-    const goals=roundResults.filter(r=>r==='goal').length,saves=roundResults.filter(r=>r==='save'||r==='caught').length;
+    const goals=roundResults.filter(r=>r==='goal').length,saves=roundResults.filter(r=>r==='save'||r==='caught'||r==='block').length;
     status.textContent=manual?'Konec série: '+saves+' zákroků z 5 · '+goals+' inkasovaných.':'Konec série: '+goals+' z 5 gólů ('+goals*20+' %).';
   }else if(manual&&!activeShot){
     status.textContent='Střela '+(roundResults.length+1)+' z 5 · připraven';
@@ -2924,9 +3138,10 @@ function startSwipeShot(rawPoint,power,cpu=false,aimPad=false,cpuType="normal"){
   lastReplay=null;roleRounds[gameRole]=roundResults.slice();orbit.enabled=false;orbit.pointers.clear();gameRole=next;jumpArmed=false;
   roundResults=roleRounds[gameRole].slice();resultShownAt=0;
   if(gameRole==='breakaway')prepareBreakAttempt();
+  if(gameRole!=='breakaway')hideBreakDefenders();
   applyShooterLocation();resetThrow();
   if(goalkeeper)goalkeeper.update(keeperTime,null);powerFeedback.textContent='Síla hodu —';refreshShotControl();
-  if(gameRole==='free')openPositionPicker();
+  if(isOpenAttack())openPositionPicker();
  }
  modeToggle.addEventListener('click',()=>{
    if(!ready||activeShot||modePicker.open)return;
@@ -5445,12 +5660,17 @@ function pointOnFlightAtZ(z){
 function resolveShot(){
    if(!activeShot||shotOutcome||!flightSegment)return;
    const {from,to,progress}=flightSegment;
-   const hit=goalkeeper?goalkeeper.intersectBall(from,to):null,frame=hitFrame(from,to);
+   const hit=goalkeeper?goalkeeper.intersectBall(from,to):null,frame=hitFrame(from,to),block=intersectBreakDefenders(from,to);
    const velocity=flightVelocity(progress);
    if((isOpenAttack()||activeShotType==='lob')&&to.y>6.85-ballRadius){
      const y=6.85-ballRadius,f=THREE.MathUtils.clamp((y-from.y)/(to.y-from.y),0,1);
      const p=from.clone().lerp(to,f);p.y=y;velocity.y=-Math.abs(velocity.y)*.45;
      sportSound('post',.46,p.x);startFree(p,velocity);finishShot('miss','MÍČ DO STROPU!');return;
+   }
+   if(block&&(!hit||block.fraction<=hit.fraction)&&(!frame||block.fraction<=frame.fraction)){
+     ball.position.copy(block.point);sportSound('body',.65,block.point.x);
+     const bounce=reboundVelocity(velocity.clone(),block.normal,.44,.74);bounce.z=Math.abs(bounce.z)*.65;
+     startFree(block.point,bounce);finishShot('block','BLOK OBRÁNCE!');return;
    }
    if(hit&&(!frame||hit.fraction<=frame.fraction)){
      savedPoint=hit.point.clone();savedAt=activeShot.time;savedSceneTime=keeperTime;ball.position.copy(hit.point);
@@ -5541,7 +5761,7 @@ function resolveShot(){
  function beginReplayRecord(){
    lastReplay=null;
    const nodes=[],morphs=[];
-   for(const root of [model,goalkeeper?.rig,ball]){
+   for(const root of [model,goalkeeper?.rig,ball,...defenderActive.map(d=>d.anchor)]){
      if(!root)continue;
      root.traverse(n=>{
        nodes.push(n);
@@ -5706,6 +5926,7 @@ function resolveShot(){
  maintainRenderBudget(now,rawDt);
  if(mixer)mixer.update(dt);
  advanceBreakRun(dt);
+ updateBreakDefenders(dt);
  updateBall();
  // Ve fázi střely se kostra aktualizuje před testem kontaktu.
  if(goalkeeper&&(flightSegment||activeShot||!lowEnd||renderRatio>=maxRenderRatio-.15||keeperTick>=1/30)){
@@ -5771,7 +5992,7 @@ function frameKeeperCamera(){
    const c=cameraFramingCenter;
    camera.aspect=innerWidth/Math.max(1,innerHeight);
    const wide=THREE.MathUtils.clamp((camera.aspect-.65)/1.15,0,1);
-   camera.position.set(c.x+.52+wide*.75,3.15+wide*.25,c.z+6.6+wide*1.5);
+   camera.position.set(THREE.MathUtils.clamp(c.x+.52+wide*.75,-10.65,10.65),3.15+wide*.25,Math.min(35.25,c.z+6.6+wide*1.5));
    camera.lookAt(c.x*.68,1.08,c.z-4.8);
    camera.fov=52+Math.max(0,.66-camera.aspect)*12-wide*5;
    camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
