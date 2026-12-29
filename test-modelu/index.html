@@ -422,6 +422,15 @@ body[data-crowd-cut] #panel,body[data-crowd-cut] #powerSetting,body[data-crowd-c
 #statsFilters{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
 #statsFilters label{font-size:11px;color:#bed3e4;display:grid;gap:4px}
 #statsFilters select{width:100%;min-width:0;color:#f0f9ff;background:#18384f;border:1px solid #6086a0;border-radius:9px;padding:9px;font:inherit;font-weight:700;font-size:13px}
+#profilePanel{background:#16334a;border:1px solid #496980;border-radius:12px;padding:10px;margin-bottom:12px}
+#profilePanel label{display:grid;gap:4px;font-size:12px;color:#bed3e4;font-weight:700}
+#profilePanel select,#profilePanel input{box-sizing:border-box;width:100%;min-width:0;background:#102739;color:#f0f9ff;border:1px solid #6086a0;border-radius:8px;padding:9px;font:inherit;font-size:16px}
+#profilePanel button{border:1px solid #6086a0;border-radius:8px;padding:9px;background:#245d85;color:#f0f9ff;font-size:11px;font-weight:800;min-height:36px}
+#profilePanel button:disabled{opacity:.5}
+#profileActions,#profileEditActions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+#profileEdit{margin-top:8px}#profileEdit[hidden]{display:none}
+#profileNotice,#profileMessage{font-size:11px;line-height:1.4;color:#c1d5e4;margin:8px 0 0}
+#profileMessage:empty{display:none}
 #statCards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 #statCards>div{background:#16334a;border:1px solid #496980;border-radius:10px;padding:10px;display:grid;gap:3px;min-width:0}
 #statCards strong{font-size:22px;line-height:1.15;font-variant-numeric:tabular-nums;color:#f0f9ff}
@@ -474,7 +483,14 @@ body[data-crowd-cut] #panel,body[data-crowd-cut] #powerSetting,body[data-crowd-c
 </section>
 <dialog id="statsDialog" aria-labelledby="statsTitle">
  <div class="statsHead"><h2 id="statsTitle">Statistiky hry</h2><button id="statsClose" type="button">ZPĚT DO HRY</button></div>
- <div id="statsFilters"><label>Režim<select id="statsRole"><option value="shooter">7m hody</option><option value="free">Volná střelba</option><option value="keeper">Brankář</option></select></label><label>Obtížnost<select id="statsLevel"><option value="easy">Lehká</option><option value="medium">Střední</option><option value="hard">Těžká</option></select></label></div>
+ <section id="profilePanel" aria-label="Hráčský profil">
+   <label>Hráčský profil<select id="profileSelect" aria-label="Vybrat hráčský profil"></select></label>
+   <div id="profileActions"><button id="profileRename" type="button">PŘEJMENOVAT</button><button id="profileNew" type="button">+ NOVÝ PROFIL</button></div>
+   <form id="profileEdit" hidden><label id="profileEditLabel" for="profileName">Přezdívka hráče</label><input id="profileName" type="text" maxlength="32" autocomplete="off" placeholder="Např. Hráč 10" required><div id="profileEditActions"><button type="submit">ULOŽIT PROFIL</button><button id="profileCancel" type="button">ZRUŠIT</button></div></form>
+   <p id="profileNotice">Každý profil má vlastní výsledky. Přepnutí hráče zahájí nové série; uložené statistiky zůstanou.</p>
+   <p id="profileMessage" role="status" aria-live="polite"></p>
+  </section>
+  <div id="statsFilters"><label>Režim<select id="statsRole"><option value="shooter">7m hody</option><option value="free">Volná střelba</option><option value="keeper">Brankář</option></select></label><label>Obtížnost<select id="statsLevel"><option value="easy">Lehká</option><option value="medium">Střední</option><option value="hard">Těžká</option></select></label></div>
  <div id="statCards">
   <div class="statPrimary"><strong id="statsSuccess">—</strong><span id="statsSuccessLabel">Úspěšnost střelby</span></div>
   <div><strong id="statsTotal">0</strong><span>Celkem střel</span></div>
@@ -527,7 +543,7 @@ body[data-crowd-cut] #panel,body[data-crowd-cut] #powerSetting,body[data-crowd-c
 <dialog id="helpDialog" aria-labelledby="helpTitle">
  <div class="helpHeader"><h2 id="helpTitle">Jak hrát házenou 3D</h2><button id="helpClose" type="button" aria-label="Zavřít návod">✕ ZAVŘÍT</button></div>
  <div id="helpScroll">
-  <p class="helpIntro">Vyber herní režim v horní liště. V každém režimu tě čeká série pěti pokusů.</p><p>Po hodu otevři ZÁZNAM pro zpomalené opakování, tři úhly kamery, pauzu nebo posun v čase. V horní výsledkové tabulce otevři STATISTIKY pro rychlost, úspěšnost, rekordy a mapu střel. Návrat do hry nemění skóre.</p>
+  <p class="helpIntro">Vyber herní režim v horní liště. V každém režimu tě čeká série pěti pokusů.</p><p>Po hodu otevři ZÁZNAM pro zpomalené opakování, tři úhly kamery, pauzu nebo posun v čase. V horní výsledkové tabulce otevři STATISTIKY pro vlastní hráčský profil, rychlost, úspěšnost, rekordy a mapu střel. Návrat do hry nemění skóre.</p>
   <section id="installHelp">
    <h3>Instalace hry do telefonu</h3>
    <div id="installInstructions"><p><strong>Android (Chrome):</strong> otevři nabídku ⋮ a zvol Instalovat aplikaci nebo Přidat na plochu. Pokud se zobrazí tlačítko INSTALOVAT, můžeš použít i to.</p>
@@ -2055,7 +2071,9 @@ const newSeriesButton=document.querySelector('#newSeries'),turnButton=document.q
  document.body.dataset.mode=gameRole;modeToggle.textContent=modeNames[gameRole]+' ▾';
 // Statistiky jsou nezávislé na aktuální sérii a neukládají se z opakovaného záběru.
  const statsOpen=document.querySelector('#statsOpen'),statsDialog=document.querySelector('#statsDialog'),statsRole=document.querySelector('#statsRole'),statsLevel=document.querySelector('#statsLevel');
- const statsKey='handball-statistics-v1',statsBuckets=Object.create(null);let statPending=null,statsStorageOK=true;
+ const statsKey='handball-statistics-v1',profilesKey='handball-player-profiles-v1';
+ const profileSelect=document.querySelector('#profileSelect'),profileEdit=document.querySelector('#profileEdit'),profileName=document.querySelector('#profileName'),profileMessage=document.querySelector('#profileMessage');
+ let playerProfiles=[],activeProfileId='default',profileEditMode='',statPending=null,statsStorageOK=true;
  const statsOutcomes={goal:'Gól',save:'Zákrok',caught:'Chyceno',miss:'Mimo',post:'Tyč / břevno'};
  const statsColors={goal:'#6bdf8e',save:'#ffc76c',caught:'#ffc76c',miss:'#ed8282',post:'#70b9fa'};
  function emptyStats(){return {total:0,goals:0,saves:0,misses:0,posts:0,speedCount:0,speedSum:0,maxSpeed:0,bestSeries:null,recent:[]};}
@@ -2064,21 +2082,43 @@ const newSeriesButton=document.querySelector('#newSeries'),turnButton=document.q
    return {outcome:r.outcome,type:Object.hasOwn(shotTypeNames,r.type)?r.type:'normal',speed:Number.isFinite(r.speed)&&r.speed>0&&r.speed<1000?r.speed:null,
      x:Number.isFinite(r.x)?r.x:null,y:Number.isFinite(r.y)?r.y:null};
  }
+ function cleanStatsBuckets(raw){
+   const buckets=Object.create(null);
+   for(const role of Object.keys(roleDifficulty))for(const level of Object.keys(difficultyProfiles)){
+     const key=role+':'+level,v=raw?.[key];if(!v||typeof v!=='object')continue;
+     const b=emptyStats();
+     for(const name of ['total','goals','saves','misses','posts','speedCount','speedSum','maxSpeed'])if(Number.isFinite(v[name])&&v[name]>=0)b[name]=v[name];
+     if(Number.isInteger(v.bestSeries)&&v.bestSeries>=0&&v.bestSeries<=seriesLength)b.bestSeries=v.bestSeries;
+     b.recent=Array.isArray(v.recent)?v.recent.slice(-120).map(cleanStatsRecord).filter(Boolean):[];
+     buckets[key]=b;
+   }
+   return buckets;
+ }
+ function cleanProfileName(name){return typeof name==='string'?name.trim().replace(/\s+/g,' ').slice(0,32):'';}
+ function activePlayerProfile(){return playerProfiles.find(p=>p.id===activeProfileId)||playerProfiles[0];}
+ function savePlayerProfiles(){
+   try{localStorage.setItem(profilesKey,JSON.stringify({activeId:activeProfileId,profiles:playerProfiles}));statsStorageOK=true;}catch(e){statsStorageOK=false;}
+   return statsStorageOK;
+ }
  function loadShotStats(){
+   let legacy={};
    try{
-     const raw=JSON.parse(localStorage.getItem(statsKey)||'{}');
-     for(const role of Object.keys(roleDifficulty))for(const level of Object.keys(difficultyProfiles)){
-       const key=role+':'+level,v=raw?.[key];if(!v||typeof v!=='object')continue;
-       const b=emptyStats();
-       for(const name of ['total','goals','saves','misses','posts','speedCount','speedSum','maxSpeed'])if(Number.isFinite(v[name])&&v[name]>=0)b[name]=v[name];
-       if(Number.isInteger(v.bestSeries)&&v.bestSeries>=0&&v.bestSeries<=seriesLength)b.bestSeries=v.bestSeries;
-       b.recent=Array.isArray(v.recent)?v.recent.slice(-120).map(cleanStatsRecord).filter(Boolean):[];
-       statsBuckets[key]=b;
+     const saved=localStorage.getItem(profilesKey);
+     if(saved){
+       const raw=JSON.parse(saved),ids=new Set();
+       if(Array.isArray(raw?.profiles))for(const p of raw.profiles.slice(0,20)){
+         const name=cleanProfileName(p?.name);
+         if(!p||typeof p.id!=='string'||!p.id||ids.has(p.id)||!name)continue;
+         ids.add(p.id);playerProfiles.push({id:p.id,name,stats:cleanStatsBuckets(p.stats)});
+       }
+       if(playerProfiles.length){activeProfileId=ids.has(raw.activeId)?raw.activeId:playerProfiles[0].id;return;}
      }
-   }catch(e){statsStorageOK=false;}
+     legacy=JSON.parse(localStorage.getItem(statsKey)||'{}');
+   }catch(e){statsStorageOK=false;try{legacy=JSON.parse(localStorage.getItem(statsKey)||'{}');}catch(e2){}}
+   playerProfiles=[{id:'default',name:'Hráč 1',stats:cleanStatsBuckets(legacy)}];activeProfileId='default';
  }
  loadShotStats();
- function getShotStats(role,level){const key=role+':'+level;return statsBuckets[key]??(statsBuckets[key]=emptyStats());}
+ function getShotStats(role,level){const buckets=activePlayerProfile().stats,key=role+':'+level;return buckets[key]??(buckets[key]=emptyStats());}
  function captureShotStats(){
    // Norm of the same initial velocity used by collision physics, m/s -> km/h.
    const speed=flightVelocity(0).length()*3.6;
@@ -2099,7 +2139,7 @@ const newSeriesButton=document.querySelector('#newSeries'),turnButton=document.q
      b.bestSeries=b.bestSeries===null?n:Math.max(n,b.bestSeries);
    }
    b.recent.push(r);if(b.recent.length>120)b.recent.splice(0,b.recent.length-120);
-   try{localStorage.setItem(statsKey,JSON.stringify(statsBuckets));statsStorageOK=true;}catch(e){statsStorageOK=false;}
+   savePlayerProfiles();
    statPending=null;return r;
  }
  function statsSpeedText(speed){return Number.isFinite(speed)?Math.round(speed)+' km/h':'—';}
@@ -2143,17 +2183,62 @@ const newSeriesButton=document.querySelector('#newSeries'),turnButton=document.q
      }tbody.appendChild(tr);
    }
    if(!b.recent.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=3;td.textContent='Začni sérii a tvoje výsledky se zobrazí zde.';tr.appendChild(td);tbody.appendChild(tr);}
-   text('statsStorageNote',(statsStorageOK?'Dlouhodobé výsledky se ukládají jen v tomto zařízení.':'Trvalé uložení není dostupné; výsledky platí pro tuto relaci.')+' Mapa ukazuje posledních 60 pokusů. Rychlost je z herní fyziky při odhodu.');
+   text('statsStorageNote',(statsStorageOK?'Profily a výsledky se ukládají jen v tomto prohlížeči nebo instalované aplikaci, bez online účtu.':'Trvalé uložení není dostupné; profily a výsledky platí pro tuto relaci.')+' Mapa ukazuje posledních 60 pokusů. Rychlost je z herní fyziky při odhodu.');
  }
- statsOpen.addEventListener('click',()=>{
+ function syncProfilePanel(){
+    profileSelect.replaceChildren();
+    for(const p of playerProfiles){const option=document.createElement('option');option.value=p.id;option.textContent=p.name;profileSelect.appendChild(option);}
+    profileSelect.value=activeProfileId;
+    document.querySelector('#profileNew').disabled=playerProfiles.length>=20;
+    statsOpen.title='Statistiky – '+activePlayerProfile().name;
+  }
+  function closeProfileEditor(){profileEditMode='';profileEdit.hidden=true;profileName.value='';}
+  function showProfileEditor(mode){
+    profileEditMode=mode;profileEdit.hidden=false;profileMessage.textContent='';
+    document.querySelector('#profileEditLabel').textContent=mode==='new'?'Přezdívka nového hráče':'Přejmenovat aktuální profil';
+    profileName.value=mode==='rename'?activePlayerProfile().name:'';profileName.focus();profileName.select();
+  }
+  function activateProfile(id){
+    if(id===activeProfileId||!playerProfiles.some(p=>p.id===id)||activeShot||replayView||portraitMode)return false;
+    activeProfileId=id;lastReplay=null;roundResults=[];for(const role of Object.keys(roleRounds))roleRounds[role]=[];
+    for(const role of Object.keys(keeperHistory))keeperHistory[role].length=0;
+    cpuLastZone=-1;resultShownAt=0;jumpArmed=false;resetThrow();
+    if(!canThrow()){applyShooterLocation();resetThrow();}
+    powerFeedback.textContent='Síla hodu —';refreshShotControl();
+    return true;
+  }
+  function profileSavedMessage(message){
+    profileMessage.textContent=savePlayerProfiles()?message:message+' Trvalé uložení není dostupné.';
+    syncProfilePanel();renderShotStats();
+  }
+  profileSelect.addEventListener('change',()=>{
+    closeProfileEditor();if(activateProfile(profileSelect.value))profileSavedMessage('Aktivní profil: '+activePlayerProfile().name+'. Nové série jsou připravené.');else syncProfilePanel();
+  });
+  document.querySelector('#profileRename').addEventListener('click',()=>showProfileEditor('rename'));
+  document.querySelector('#profileNew').addEventListener('click',()=>{if(playerProfiles.length<20)showProfileEditor('new');});
+  document.querySelector('#profileCancel').addEventListener('click',()=>{closeProfileEditor();profileMessage.textContent='';});
+  profileEdit.addEventListener('submit',event=>{
+    event.preventDefault();const name=cleanProfileName(profileName.value);
+    if(!name){profileMessage.textContent='Zadej přezdívku hráče.';return;}
+    if(playerProfiles.some(p=>p.name.toLocaleLowerCase('cs')===name.toLocaleLowerCase('cs')&&(profileEditMode==='new'||p.id!==activeProfileId))){profileMessage.textContent='Tato přezdívka už existuje.';return;}
+    if(profileEditMode==='new'){
+      if(playerProfiles.length>=20||activeShot||replayView||portraitMode)return;
+      const id=typeof crypto.randomUUID==='function'?crypto.randomUUID():Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+      playerProfiles.push({id,name,stats:Object.create(null)});activateProfile(id);
+    }else if(profileEditMode==='rename')activePlayerProfile().name=name;
+    else return;
+    closeProfileEditor();profileSavedMessage('Profil '+name+' byl uložen.');
+  });
+  syncProfilePanel();
+  statsOpen.addEventListener('click',()=>{
    if(!ready||activeShot||replayView||portraitMode||document.querySelector('dialog[open]'))return;
    gesture=null;hideTrace();orbit.pointers.clear();statsRole.value=gameRole;statsLevel.value=roleDifficulty[gameRole];
-   renderShotStats();statsDialog.showModal();statsOpen.setAttribute('aria-expanded','true');
+   closeProfileEditor();profileMessage.textContent='';syncProfilePanel();renderShotStats();statsDialog.showModal();statsOpen.setAttribute('aria-expanded','true');
  });
  statsRole.addEventListener('change',()=>{statsLevel.value=roleDifficulty[statsRole.value];renderShotStats();});
  statsLevel.addEventListener('change',renderShotStats);
  document.querySelector('#statsClose').addEventListener('click',()=>statsDialog.close());
- statsDialog.addEventListener('close',()=>{statsOpen.setAttribute('aria-expanded','false');statsOpen.focus();});
+ statsDialog.addEventListener('close',()=>{closeProfileEditor();statsOpen.setAttribute('aria-expanded','false');statsOpen.focus();});
  const roundDots=document.querySelector('#roundDots'),goalsVal=document.querySelector('#goalsVal'),savesVal=document.querySelector('#savesVal'),missesVal=document.querySelector('#missesVal'),powerFeedback=document.querySelector('#powerFeedback'),swipeTrace=document.querySelector('#swipeTrace');
 renderRound();
 let resumePositionPicker=false;
