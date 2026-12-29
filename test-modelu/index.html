@@ -933,7 +933,7 @@ syncNet();
    const x=side*9.55;hallBox(1.03,2.19,.06,x,1.095,-9.46,matDoor);
    hallBox(.052,.15,.06,x-side*.36,1.10,-9.41,matGalvanized);
  }
- // Sedm strmějších řad; samotné schody a jejich zábradlí nezobrazujeme.
+ // Sedm strmějších řad s centrální nástupní uličkou mezi sektory.
  for(let row=0;row<7;row++){
    const y=2.94+row*.355,z=-9.89-row*.45;
    for(const [x,w] of mainStandSections){
@@ -952,6 +952,30 @@ syncNet();
    items.forEach((v,i)=>{a.fromArray(v.a);b.fromArray(v.b);axis.subVectors(b,a);o.position.copy(a).lerp(b,.5);o.scale.set(v.width,axis.length(),v.depth);o.quaternion.setFromUnitVectors(up,axis.normalize());o.updateMatrix();inst.setMatrixAt(i,o.matrix);});
    inst.receiveShadow=true;hallDecor.add(inst);
  }
+ // Horní tribuna – betonové schodiště mezi dvěma hlavními sektory,
+ // dva skutečné stupně na jednu řadu, bez zásahu pod ochoz nebo do hřiště.
+ const standSteps=[],standNoses=[],standHandrails=[],standHandrailPosts=[];
+ const stairWidth=1.48,stairStartZ=-9.665,stairRun=.225,stairBase=2.905,stairRise=(5.34-stairBase)/14;
+ const matStairStep=new THREE.MeshStandardMaterial({color:0x9e9790,roughness:.88,envMapIntensity:.22});
+ const matStairNose=new THREE.MeshStandardMaterial({color:0x5c5753,roughness:.84});
+ for(let i=0;i<14;i++){
+   const top=stairBase+(i+1)*stairRise,z=stairStartZ-i*stairRun-stairRun*.5;
+   standSteps.push([stairWidth,top-stairBase,stairRun+.002,0,(top+stairBase)*.5,z]);
+   // Tenká protiskluzová hrana na každém nášlapu.
+   standNoses.push([stairWidth-.05,.012,.043,0,top+.006,z+stairRun*.5-.035]);
+ }
+ for(const x of [-.67,.67]){
+   for(const i of [0,3,6,9,13]){
+     const y=stairBase+(i+1)*stairRise,z=stairStartZ-i*stairRun-stairRun*.5;
+     standHandrailPosts.push([.045,.84,.045,x,y+.42,z]);
+   }
+   for(let j=0;j<2;j++){
+     const h=j===0?.84:.40;
+     beamItem(standHandrails,[x,stairBase+stairRise+h,stairStartZ-stairRun*.5],[x,5.34+h,stairStartZ-13.5*stairRun],j===0?.055:.028,j===0?.055:.028);
+   }
+ }
+ hallInstances(standSteps,matStairStep);hallInstances(standNoses,matStairNose);
+ hallInstances(standHandrailPosts,matPurple);hallBeams(standHandrails,matPurple);
  // Čelo pod hlavní tribunou: tmavá okna, vyšší ochraná síť a modré nosníky.
  for(const [x,w] of [[-2.85,2.30],[.0,.73],[.94,.72]]){
    hallBox(w,.83,.045,x,1.40,-9.485,matDarkWindow);
