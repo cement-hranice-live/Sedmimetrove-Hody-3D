@@ -31,13 +31,13 @@ footer{font-size:11px;color:#9ebccc;line-height:1.4;margin-top:9px}footer a{colo
 </head>
 <body><main>
 <header><div class="heading"><img src="/Cement-Hranice-Live/znak-tj-cement-hranice-1.png?v=3" alt="Znak TJ Cement Hranice"><div><h1>Hráč Cement Hranice</h1><p>3D ZKOUŠKA NOVÉ POSTAVY</p></div></div><a href="../test-modelu/">Zpět do hry</a></header>
-<section class="stage" id="stage" aria-label="3D model házenkáře"><img id="poster" src="./cement-front.jpg?v=3" alt="Skutečný render nového 3D házenkáře v klubovém dresu"><span class="stage-label">HRANICE · 2</span><div id="loading" role="status">Načítám 3D model…</div></section>
+<section class="stage" id="stage" aria-label="3D model házenkáře"><img id="poster" src="./cement-front.jpg?v=4" alt="Skutečný render nového 3D házenkáře v klubovém dresu"><span class="stage-label">HRANICE · 2</span><div id="loading" role="status">Načítám 3D model…</div></section>
 <div class="controls" aria-label="Pohled na hráče">
  <button data-view="full" aria-pressed="true" type="button">Celá postava</button><button data-view="front" aria-pressed="false" type="button">Zepředu</button><button data-view="back" aria-pressed="false" type="button">Zezadu</button><button data-view="face" aria-pressed="false" type="button" disabled>Detail obličeje</button>
 </div>
 <div class="motion"><button type="button" id="motion" disabled>▶ Zkus pohyb</button><span>V 3D otáčej prstem a přibližuj dvěma prsty.</span></div>
 <p id="status" role="status">Model zahrnuje skutečné 3D oblečení, obuv a kostru.</p>
-<p id="note">Samostatná zkouška vzhledu a animace hodu s míčem. Hlavní hra zůstává beze změny.</p>
+<p id="note">Samostatná zkouška obouručního držení míče a hodu nad hlavou. Hlavní hra zůstává beze změny.</p>
 <footer>Upravený model <a href="./CREDITS-cement.txt">CC0 · zdroj a licence</a> · <a href="./">Původní zkouška postavy</a></footer>
 </main>
 <script>
@@ -46,7 +46,7 @@ let viewer=null,currentView='full';
 function setView(view){
  currentView=view;viewBtns.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===view)));
  if(viewer){viewer.fit(view);return;}
- poster.src=view==='back'?'./cement-back.jpg?v=3':'./cement-front.jpg?v=3';
+ poster.src=view==='back'?'./cement-back.jpg?v=4':'./cement-front.jpg?v=4';
  poster.alt=view==='back'?'Skutečný zadní render 3D dresu HRANICE s číslem 2':'Skutečný přední render 3D házenkáře v klubovém dresu';
 }
 viewBtns.forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));
@@ -79,9 +79,9 @@ if(renderer){
  function resize(){const w=Math.max(1,stage.clientWidth),h=Math.max(1,stage.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();if(model)fit(currentView);else render();}
  new ResizeObserver(resize).observe(stage);
  function fit(v){
-  const face=v==='face',targetY=face?1.67:.91;
+  const face=v==='face',targetY=face?1.67:1.00;
   controls.target.set(0,targetY,0);
-  const height=face?.37:2.20,width=face?.32:1.57,half=Math.tan(THREE.MathUtils.degToRad(camera.fov)*.5);
+  const height=face?.37:2.32,width=face?.32:1.57,half=Math.tan(THREE.MathUtils.degToRad(camera.fov)*.5);
   const dist=Math.max(height/(2*half),width/(2*half*Math.max(.2,camera.aspect)))*1.02;
   const a=v==='back'?Math.PI:v==='full'?.28:0;
   camera.position.set(Math.sin(a)*dist,targetY+(face?.04:.13),Math.cos(a)*dist);controls.update();render();
@@ -96,10 +96,12 @@ if(renderer){
  // The new model has one bone for each hand. Derive the palm axes from the
  // actual skinned vertices of the right hand, so a change of the mesh cannot
  // turn an arbitrary rig/bone axis into an unnatural wrist angle.
- let handAxis=null,palmAxis=null,gripCenter=null;
+ let handAxis=null,palmAxis=null,gripCenter=null,leftGrip=null;
+ const idleGrip=new Map();
  const BALL_RADIUS=.09,RELEASE=.90;let ball=null,releasePoint=null,releaseDirection=null;
- function findRightHandAxes(){
-  const hand=joints.RightHand;if(!hand)return;
+ function readHandAxes(hand){
+  if(!hand)return null;
+  let handAxis=null,palmAxis=null,gripCenter=null;
   const wrist=pos(hand),samples=[];let maxDistance=0;
   model.traverse(o=>{
    if(!o.isSkinnedMesh)return;
@@ -147,13 +149,60 @@ if(renderer){
    // Place the ball against the palm and within the existing curled fingers.
    // The mesh has no individual finger joints, so grip remains a fixed pose.
    gripCenter=handAxis.clone().multiplyScalar(.114/unit).addScaledVector(palmAxis,.092/unit);
-
+   return {handAxis,palmAxis,gripCenter,unit};
   }
+  return null;
+ }
+ function findRightHandAxes(){
+  const r=readHandAxes(joints.RightHand);if(r){({handAxis,palmAxis,gripCenter}=r);}
+  leftGrip=readHandAxes(joints.LeftHand);
  }
  function rotateWorldBone(b,axis,angle){
    const world=b.getWorldQuaternion(new THREE.Quaternion()),parent=b.parent.getWorldQuaternion(new THREE.Quaternion());
    b.quaternion.copy(parent.invert().multiply(new THREE.Quaternion().setFromAxisAngle(axis,angle)).multiply(world)).normalize();
    model.updateMatrixWorld(true);
+ }
+ // Analytic two-bone reach for the relaxed, two-handed ball hold.
+ function aimHandGrip(side,axes,target,axis,normal,right,forward){
+  const upper=joints[side+'Arm'],fore=joints[side+'ForeArm'],hand=joints[side+'Hand'];
+  if(!upper||!fore||!hand||!axes)return;
+  axis=axis.clone().normalize();normal=normal.clone().addScaledVector(axis,-normal.dot(axis)).normalize();
+  const shoulder=pos(upper),l1=pos(fore).distanceTo(shoulder),l2=pos(hand).distanceTo(pos(fore));
+  // Match the ball center of the true geometry, not just the joint origin.
+  const wrist=target.clone().addScaledVector(axis,-.114).addScaledVector(normal,-.092);
+  const dir=wrist.clone().sub(shoulder),dist=THREE.MathUtils.clamp(dir.length(),Math.abs(l1-l2)+.001,l1+l2-.001);
+  dir.normalize();const along=(l1*l1-l2*l2+dist*dist)/(2*dist),height=Math.sqrt(Math.max(0,l1*l1-along*along));
+  const sign=side==='Right'?1:-1;
+  const pole=right.clone().multiplyScalar(sign*.25).addScaledVector(up,-1).addScaledVector(forward,.20);
+  pole.addScaledVector(dir,-pole.dot(dir)).normalize();
+  const elbow=shoulder.clone().addScaledVector(dir,along).addScaledVector(pole,height);
+  aimBone(upper,fore,elbow.clone().sub(shoulder));aimBone(fore,hand,wrist.clone().sub(elbow));
+  const foreDir=pos(hand).sub(pos(fore)).normalize();
+  function align(){
+    const q=hand.getWorldQuaternion(new THREE.Quaternion()),observed=axes.handAxis.clone().applyQuaternion(q).normalize();
+    const parent=hand.parent.getWorldQuaternion(new THREE.Quaternion());
+    hand.quaternion.copy(parent.invert().multiply(new THREE.Quaternion().setFromUnitVectors(observed,axis)).multiply(q)).normalize();
+    model.updateMatrixWorld(true);
+  }
+  function correction(){
+   const a=axes.palmAxis.clone().applyQuaternion(hand.getWorldQuaternion(new THREE.Quaternion()));
+   a.addScaledVector(axis,-a.dot(axis)).normalize();return Math.atan2(axis.dot(a.clone().cross(normal)),a.dot(normal));
+  }
+  align();rotateWorldBone(fore,foreDir,correction());align();rotateWorldBone(hand,axis,correction());
+ }
+ function prepareIdleGrip(){
+  if(!gripCenter||!leftGrip)return;
+  rest.forEach((q,b)=>b.quaternion.copy(q));model.updateMatrixWorld(true);
+  const right=pos(joints.RightArm).sub(pos(joints.LeftArm));right.y=0;right.normalize();const forward=up.clone().cross(right).normalize();
+  const center=pos(joints.RightArm).add(pos(joints.LeftArm)).multiplyScalar(.5).addScaledVector(up,-.195).addScaledVector(forward,.37);
+  // Fingers angle forward/up; palms face each other around the sphere.
+  for(const [side,sign,axes] of [['Right',1,{handAxis,palmAxis,gripCenter}],['Left',-1,leftGrip]]){
+   const axis=forward.clone().addScaledVector(right,-sign*.54).addScaledVector(up,.10).normalize();
+   const normal=right.clone().multiplyScalar(-sign).addScaledVector(up,.10).addScaledVector(forward,-.74).normalize();
+   aimHandGrip(side,axes,center,axis,normal,right,forward);
+  }
+  for(const side of ['Right','Left'])for(const name of ['Arm','ForeArm','Hand']){const bone=joints[side+name];idleGrip.set(bone,bone.quaternion.clone());}
+  rest.forEach((q,b)=>b.quaternion.copy(q));model.updateMatrixWorld(true);
  }
  function straightenRightWrist(t,right,forward){
   const fore=joints.RightForeArm,hand=joints.RightHand;if(!handAxis||!fore||!hand)return;
@@ -223,8 +272,9 @@ if(renderer){
   [.24,[.63,-.43,.30],[.26,.78,.56],[-.38,-.55,.65],[-.10,.28,.96]],
   [.46,[.74,.22,-.48],[.05,.78,-.60],[-.42,-.19,.85],[-.14,.36,.91]],
   [.66,[.79,.32,-.48],[-.08,.72,-.70],[-.24,-.54,.80],[.16,.33,.92]],
-  [.82,[.66,.44,.60],[.17,.60,.78],[-.22,-.90,.20],[.18,.32,.94]],
-  [.95,[.15,.28,.95],[-.06,.07,.99],[-.21,-.96,.11],[.11,-.18,.95]],
+  [.79,[.55,.61,.57],[.11,.88,.46],[-.22,-.90,.20],[.18,.32,.94]],
+  [.90,[.25,.88,.40],[.04,.91,.41],[-.21,-.96,.11],[.11,-.18,.95]],
+  [1.01,[.09,.38,.92],[-.13,.14,.98],[-.22,-.96,.11],[.09,-.30,.95]],
   [1.13,[-.28,-.35,.90],[-.36,-.43,.83],[-.24,-.94,.08],[-.12,-.60,.79]],
   [1.36,[-.10,-.83,.47],[-.15,-.66,.73],[-.26,-.95,.10],[-.15,-.91,.37]],
   [1.82,[.50,-.82,.22],[.18,.43,.88],[-.32,-.93,.12],[-.18,-.82,.54]]
@@ -254,6 +304,10 @@ if(renderer){
    const a=joints[side+'Arm'],b=joints[side+'ForeArm'],c=joints[side+'Hand'];
    if(a&&b&&c){aimBone(a,b,d(k));aimBone(b,c,d(k+1));if(side==='Right')straightenRightWrist(t,right,forward);}
   }
+  if(idleGrip.size){
+   const mix=1-THREE.MathUtils.smoothstep(t,.025,.32)+THREE.MathUtils.smoothstep(t,1.42,1.82);
+   if(mix>0){idleGrip.forEach((q,b)=>b.quaternion.slerp(q,mix).normalize());model.updateMatrixWorld(true);}
+  }
   if(moveBall)placeBall(t);
  }
  function animate(now){
@@ -279,7 +333,7 @@ if(renderer){
   const box=new THREE.Box3().setFromObject(inner),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());
   if(!Number.isFinite(size.y)||size.y<.03||size.y>10)throw Error('Neplatný rozměr postavy');
   const group=new THREE.Group(),scale=1.82/size.y;group.add(inner);group.scale.setScalar(scale);group.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);model=group;scene.add(group);model.updateMatrixWorld(true);
-  findRightHandAxes();if(gripCenter){
+  findRightHandAxes();prepareIdleGrip();if(gripCenter){
    ball=makeBall();scene.add(ball);
    poseAt(RELEASE,false);releasePoint=ballCenter();const lateral=pos(joints.RightArm).sub(pos(joints.LeftArm));lateral.y=0;lateral.normalize();releaseDirection=up.clone().cross(lateral).addScaledVector(up,.08).normalize();
   }
