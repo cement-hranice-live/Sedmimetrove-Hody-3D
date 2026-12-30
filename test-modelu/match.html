@@ -9,7 +9,11 @@
 #ballTag[data-edge="false"]::after{content:"";position:absolute;left:50%;top:100%;margin-left:-5px;border:5px solid transparent;border-top-color:#fff26a}
 #aimDock{pointer-events:none;position:absolute;top:auto;bottom:max(28px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:12px;padding:12px 14px;background:#102b40ec;border:1px solid #6b9eb6;border-radius:14px;max-width:94%;text-align:left}#aimDock button{pointer-events:auto;font-size:12px;white-space:nowrap}#aimDock strong{display:block;color:#fff4ab;font-size:14px}#aimDock small{display:block;color:#d4e5ee;font-size:11px;margin-top:3px}
 #aimGrid{position:fixed;pointer-events:none;border:1px solid #e8f9ff80;background-image:linear-gradient(to right,#dbedfa50 1px,transparent 1px),linear-gradient(to bottom,#dbedfa50 1px,transparent 1px);background-size:33.333% 33.333%}
-body[data-aim="true"] #controls,body[data-aim="true"] #tools,body[data-aim="true"] #mini,body[data-aim="true"] #message{visibility:hidden}
+body[data-aim="true"] #score,body[data-aim="true"] #controls,body[data-aim="true"] #tools,body[data-aim="true"] #mini,body[data-aim="true"] #message{visibility:hidden;pointer-events:none}
+body[data-aim="true"] #aimDock{top:max(5px,env(safe-area-inset-top));bottom:auto;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 20px);padding:4px 5px 4px 10px;gap:12px;border-radius:20px;background:#102b40b0;box-shadow:none}
+body[data-aim="true"] #aimDock button{padding:7px 10px;min-height:32px;border-radius:18px;box-shadow:none}
+body[data-aim="true"] #aimDock strong{font-size:12px;white-space:nowrap}body[data-aim="true"] #aimDock small{display:none}
+#aimGrid{border-color:#e8f9ff38;background-image:linear-gradient(to right,#dbedfa20 1px,transparent 1px),linear-gradient(to bottom,#dbedfa20 1px,transparent 1px)}
 #actions button[aria-disabled="true"]{opacity:.42}body[data-aim="true"] #world canvas{cursor:crosshair}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
@@ -116,7 +120,13 @@ function updateFlight(dt){let f=M.ball.flight;if(!f)return;
  if(f.kind==='pass'){setOwner(f.target);return}
  const g=keeper(1-f.team),valid=Math.abs(f.to.x)<1.39&&f.to.y<1.89&&f.to.y>.11;
  const save=valid&&random()<clamp(.70-Math.abs(f.to.x-g.x)*.34-Math.abs(f.to.y-1.1)*.25,.12,.76);
- if(valid&&!save){M.score[f.team]++;M.ball.flight=null;M.goalPause={time:.65,team:1-f.team,msg:f.team===0?'GÓL CEMENTU!':'GÓL SOUPEŘE!'};note(M.goalPause.msg,1.3);return}
+ if(valid&&!save){
+  M.score[f.team]++;M.ball.flight=null;
+  const speed=Math.hypot(f.to.x-f.from.x,f.to.z-f.from.z,f.to.y-f.from.y)/f.duration;
+  M.goalPause={time:.95,duration:.95,team:1-f.team,msg:f.team===0?'GÓL CEMENTU!':'GÓL SOUPEŘE!',
+    impact:{sign:Math.sign(f.to.z),x:f.to.x,y:f.to.y,amp:clamp(speed*.013,.13,.31)}};
+  note(M.goalPause.msg,1.3);return
+ }
  setOwner(g);note(save?'ZÁKROK BRANKÁŘE':'STŘELA MIMO',1.3);M.aiWait=.78
 }
 function formation(p,owner){const dir=direction(p.team),has=owner?.team===p.team||(M.ball.flight?.team===p.team);
@@ -133,7 +143,16 @@ function advance(dt,ux=0,uz=0,sprint=false){
  if(M.phase!=='play')return;
  M.tipTime=Math.max(0,M.tipTime-dt);M.aiWait=Math.max(0,M.aiWait-dt);M.stealWait=Math.max(0,M.stealWait-dt);M.selectWait=Math.max(0,M.selectWait-dt);
  for(const g of M.players){if(g.keeperSave){g.keeperSave.age+=dt;if(g.keeperSave.age>g.keeperSave.duration+.72)g.keeperSave=null}}
- if(M.goalPause){M.goalPause.time-=dt;if(M.goalPause.time<=0){const {team,msg}=M.goalPause;kickoff(team,msg)}return}
+ if(M.goalPause){
+  M.goalPause.time-=dt;const g=M.goalPause;
+  if(g.time<=0){kickoff(g.team,g.msg);return}
+  // The goal is already awarded. Let the ball continue visibly into the net.
+  const age=g.duration-g.time,{sign,x,y,amp}=g.impact,travel=clamp(age/.14,0,1);
+  const depth=goalNetDepth(y/2)+.10*Math.sin(Math.PI*y/2)*Math.cos(Math.PI*x/3);
+  const after=Math.max(0,age-.14),bounce=Math.exp(-after*7)*Math.sin(after*22);
+  M.ball.x=x;M.ball.y=Math.max(.095,y-.035*travel-4.9*after*after);
+  M.ball.z=sign*(20+(depth-.095)*travel+amp*bounce*.65-.23*clamp(after/.48,0,1));return
+ }
  if(M.restart>0){M.restart=Math.max(0,M.restart-dt);return}
  M.clock+=dt;if(M.clock>=M.halfLength){M.clock=M.halfLength;M.phase=M.half===1?'halftime':'finished';return}
  selectNearestBall();const o=M.ball.owner,controlled=controlPlayer(),redChaser=o&&o.team===0&&o.role!==0?nearest(field(1),o):null;
@@ -197,25 +216,212 @@ for(const x of [-10,10])stripe(x,-20,x,20);for(const z of [-20,0,20])stripe(-10,
 function areaPath(sign,r){let pts=[];for(let i=0;i<=24;i++){let t=Math.PI/2*i/24;pts.push([-1.5-r*Math.cos(t),sign*(20-r*Math.sin(t))])}pts.push([1.5,sign*(20-r)]);for(let i=1;i<=24;i++){let t=Math.PI/2*(1-i/24);pts.push([1.5+r*Math.cos(t),sign*(20-r*Math.sin(t))])}return pts}
 function pathLine(pts,dashed=false){let total=0;for(let i=1;i<pts.length;i++){let [x,z]=pts[i-1],[u,v]=pts[i],d=Math.hypot(u-x,v-z);if(!dashed)stripe(x,z,u,v);else{for(let k=0;k<d;){let f=(total+k)%.30,step=Math.min(d-k,.30-f);if(f<.15){let end=Math.min(step,.15-f);stripe(x+(u-x)*k/d,z+(v-z)*k/d,x+(u-x)*(k+end)/d,z+(v-z)*(k+end)/d,.044)}k+=Math.max(step,.0001)}total+=d}}}
 for(const s of [-1,1]){pathLine(areaPath(s,6));pathLine(areaPath(s,9),true);stripe(-.5,s*13,.5,s*13);stripe(-.075,s*16,.075,s*16)}
-const netMat=new THREE.LineBasicMaterial({color:0xe6e9ed,transparent:true,opacity:.46});
+// Fine, open goal nets: shared edge nodes, soft sag, fixed frame and floor.
+const goalNets=new Map();
+const netFarMat=new THREE.LineBasicMaterial({color:0xf2eee3,transparent:true,opacity:.64,depthWrite:false});
+const netCordMat=new THREE.MeshStandardMaterial({color:0xf3eee5,roughness:.98,metalness:0});
+const netCordGeo=new THREE.CylinderGeometry(.0034,.0034,1,5,1,true);
+const cordA=new THREE.Vector3(),cordB=new THREE.Vector3(),cordDir=new THREE.Vector3(),cordUp=new THREE.Vector3(0,1,0),cordTransform=new THREE.Object3D();
+function goalNetDepth(v){return .91-.29*v}
+function rearX(u,v){return -1.5+3*u+.006*Math.sin(Math.PI*u)*Math.sin(21*u+7*v)}
+function rearY(u,v){return 2*v-.012*Math.sin(Math.PI*v)*(.64+.36*Math.sin(13*u+8*v))}
+function syncGoalCords(n){
+ const p=n.geo.attributes.position.array;
+ for(let i=0;i<p.length;i+=6){
+   cordA.fromArray(p,i);cordB.fromArray(p,i+3);cordDir.subVectors(cordB,cordA);
+   const length=cordDir.length();
+   cordTransform.position.copy(cordA).add(cordB).multiplyScalar(.5);
+   cordTransform.scale.set(1,length+.0016,1);
+   cordTransform.quaternion.setFromUnitVectors(cordUp,cordDir.divideScalar(Math.max(length,1e-8)));
+   cordTransform.updateMatrix();n.cords.setMatrixAt(i/6,cordTransform.matrix);
+ }
+ n.cords.instanceMatrix.needsUpdate=true;n.cordsDirty=false;
+}
 function goal(s){const z=s*20;
  for(let side of [-1,1])for(let i=0;i<10;i++)box(.08,.2,.08,side*1.54,.1+i*.2,z,i%2?white:blue);
  for(let i=0;i<16;i++)box(3.16/16,.08,.08,-1.58+(i+.5)*3.16/16,2.04,z,i%2?white:blue);
- const vertices=[];const l=(x,y,z,X,Y,Z)=>vertices.push(x,y,z,X,Y,Z);
- for(let i=0;i<=15;i++){let x=-1.5+i*.2;l(x,0,z+s*.85,x,2,z+s*.6);l(x,2,z,x,2,z+s*.6)}
- for(let i=0;i<=10;i++){let y=i*.2,d=.85-.25*y/2;l(-1.5,y,z+s*d,1.5,y,z+s*d);for(let x of [-1.5,1.5])l(x,y,z,x,y,z+s*d)}
- for(let side of [-1,1])for(let i=0;i<5;i++){let f=i/4;l(side*1.5,0,z+s*.85*f,side*1.5,2,z+s*.6*f)}
- const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));scene.add(new THREE.LineSegments(geo,netMat))
-}goal(-1);goal(1);
+ const vertices=[],nx=24,ny=16,nz=7;
+ const rear=(u,v)=>{const x=rearX(u,v),y=rearY(u,v);return [x,y,z+s*(goalNetDepth(v)+.10*Math.sin(Math.PI*v)*Math.sin(Math.PI*u))]};
+ const side=(sign,t,v)=>[sign*(1.5+.045*Math.sin(Math.PI*t)*Math.sin(Math.PI*v)),rearY(sign<0?0:1,v),z+s*goalNetDepth(v)*t];
+ const roof=(u,t)=>[-1.5+3*u+(rearX(u,1)-(-1.5+3*u))*t,2-.047*Math.sin(Math.PI*t)*Math.sin(Math.PI*u),z+s*goalNetDepth(1)*t];
+ function grid(point,nu,nv,drawU,drawV){
+  for(let i=0;i<=nu;i++)if(drawU(i))for(let j=0;j<nv;j++)vertices.push(...point(i/nu,j/nv),...point(i/nu,(j+1)/nv));
+  for(let j=0;j<=nv;j++)if(drawV(j))for(let i=0;i<nu;i++)vertices.push(...point(i/nu,j/nv),...point((i+1)/nu,j/nv))
+ }
+ grid(rear,nx,ny,()=>true,()=>true);
+ for(const sideSign of [-1,1])grid((t,v)=>side(sideSign,t,v),nz,ny,i=>i<nz,()=>true);
+ grid(roof,nx,nz,i=>i>0&&i<nx,j=>j<nz);
+ const geo=new THREE.BufferGeometry(),positions=new THREE.Float32BufferAttribute(vertices,3);
+ positions.setUsage(THREE.DynamicDrawUsage);geo.setAttribute('position',positions);
+ const lines=new THREE.LineSegments(geo,netFarMat);lines.frustumCulled=false;scene.add(lines);
+ const cords=new THREE.InstancedMesh(netCordGeo,netCordMat,vertices.length/6);
+ cords.instanceMatrix.setUsage(THREE.DynamicDrawUsage);cords.frustumCulled=false;cords.visible=false;scene.add(cords);
+ const n={sign:s,z,geo,rest:positions.array.slice(),lines,cords,cordsDirty:true,age:-1};goalNets.set(s,n);
+}
+goal(-1);goal(1);
+function updateGoalNets(){
+ const g=M.goalPause,active=g?.impact,elapsed=g?g.duration-g.time-.14:-1;
+ for(const n of goalNets.values()){
+   const detail=Math.abs(camera.position.z-n.z)<10&&camera.position.y<5&&Math.abs(camera.position.x)<8;
+   n.lines.visible=!detail;n.cords.visible=detail;
+   const age=active?.sign===n.sign&&elapsed>=0?elapsed:-1;
+   // Animate only the impacted net (30/24 Hz). Shared endpoints stay joined.
+   if((age<0&&n.age>=0)||(age>=0&&(n.age<0||age-n.age>=1/(mobile?24:30)))){
+     const pos=n.geo.attributes.position,arr=pos.array,rest=n.rest;
+     if(age<0)arr.set(rest);
+     else for(let i=0;i<arr.length;i+=3){
+       const x=rest[i],y=rest[i+1],depth=(rest[i+2]-n.z)*n.sign;
+       const r=Math.hypot(x-active.x,y-active.y);
+       const tension=Math.min(1,depth/.62)*Math.max(0,Math.sin(Math.PI*y/2));
+       const localAge=age-r*.10,fade=Math.exp(-r*r/1.05)*Math.exp(-Math.max(0,localAge)*5.2);
+       const wave=localAge<0?0:active.amp*fade*Math.sin(localAge*20)*tension;
+       arr[i]=x;arr[i+1]=y;arr[i+2]=rest[i+2]+n.sign*wave;
+     }
+     pos.needsUpdate=true;n.age=age;n.cordsDirty=true;
+   }
+   if(detail&&n.cordsDirty)syncGoalCords(n)
+ }
+}
 // Lightweight approximation of SH Žáčkova: wood walls, blue posts, purple bench frames.
-for(const z of [-23,23]){box(26,3.8,.22,0,1.9,z,wall);box(26,2.0,.22,0,4.7,z,baseMat);for(let x=-12;x<=12;x+=6)box(.26,5.6,.35,x,2.8,z,baseMat)}
+// End walls: pale upper plaster, blue padded lower wall, timber strips and
+// narrow recessed seams. All repeated trims are instanced by flushBoxes().
+const endPlaster=mat(0xdcd9ce),endBlue=mat(0x28528b),endSeam=mat(0x203b5e),endTrim=mat(0x9f4145),endWood=new THREE.MeshStandardMaterial({map:boardTexture(),roughness:.88});
+for(const sign of [-1,1]){
+ const z=sign*23;
+ box(26,5.8,.22,0,2.9,z,endPlaster);
+ box(25.8,2.55,.14,0,1.275,z-sign*.15,endBlue);
+ box(25.8,.09,.18,0,.065,z-sign*.21,endTrim);
+ for(let x=-12;x<=12;x+=1.2)box(.018,2.49,.018,x,1.3,z-sign*.23,endSeam);
+ for(const x of [-10.9,10.9])box(2.4,2.8,.18,x,3.95,z-sign*.16,endWood);
+ for(const x of [-12,-6,6,12])box(.19,5.8,.27,x,2.9,z-sign*.21,baseMat);
+ box(25.8,.09,.27,0,5.7,z-sign*.22,baseMat);
+}
 for(const side of [-1,1]){
  box(.25,5.7,46,side*12.7,2.85,0,wall);box(.30,.5,46,side*12.52,.25,0,steel);
  for(let z=-20;z<=20;z+=5){box(.28,5.6,.24,side*12.52,2.8,z,baseMat)}
  for(let z=-17;z<=17;z+=5.5){for(let row=0;row<2;row++){const x=side*(11.2+row*.7),y=row*.38;box(.48,.10,4.35,x,y+.42,z,wood);box(.10,.30,4.35,x+side*.21,y+.77,z,wood);box(.055,.65,.065,x+side*.22,y+.37,z-2.05,steel);box(.055,.65,.065,x+side*.22,y+.37,z+2.05,steel)}box(1.3,.16,.65,side*11.52,.16,z+2.6,stepMat)}
 }
-function signTexture(text,sub){const c=document.createElement('canvas');c.width=512;c.height=128;const g=c.getContext('2d');g.fillStyle='#e7e4dc';g.fillRect(0,0,512,128);g.fillStyle='#164b81';g.textAlign='center';g.font='800 44px system-ui';g.fillText(text,256,57);g.font='700 28px system-ui';g.fillText(sub,256,97);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t}
-for(const s of [-1,1]){const banner=new THREE.Mesh(new THREE.PlaneGeometry(7.5,1.85),new THREE.MeshBasicMaterial({map:signTexture('TJ CEMENT HRANICE','SPOJUJE NÁS CEMENT'),side:THREE.DoubleSide}));banner.position.set(0,3.36,s*22.87);if(s>0)banner.rotation.y=Math.PI;scene.add(banner)}
+
+ // The original training artwork, including the two slogans and cement bag,
+ // is reused as one canvas texture for both ends of the match arena.
+ const cBanner=document.createElement('canvas');cBanner.width=3072;cBanner.height=640;
+ const cb=cBanner.getContext('2d');
+ const bTex=new THREE.CanvasTexture(cBanner);bTex.colorSpace=THREE.SRGBColorSpace;bTex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+ // Tištěná klubová plachta: matná tkanina, jemné švy a nepravidelné
+ // měkké záhyby. Grafika i rozložení původní velké reklamy zůstávají.
+ function paintCementBanner(crest){
+   const W=cBanner.width,H=cBanner.height;
+   const fabric=cb.createLinearGradient(0,0,0,H);
+   fabric.addColorStop(0,'#e7e2d9');fabric.addColorStop(.075,'#f3efe7');
+   fabric.addColorStop(.47,'#f7f4ed');fabric.addColorStop(.94,'#eee9df');
+   fabric.addColorStop(1,'#e3ddd2');cb.fillStyle=fabric;cb.fillRect(0,0,W,H);
+   // Nízkokontrastní struktura tkaniny – nikoli hustý kovový rastr.
+   cb.fillStyle='rgba(78,66,54,.027)';for(let x=2;x<W;x+=9)cb.fillRect(x,0,1,H);
+   cb.fillStyle='rgba(255,255,255,.085)';for(let y=2;y<H;y+=7)cb.fillRect(0,y,W,1);
+   cb.textAlign='center';cb.textBaseline='middle';cb.fillStyle='#282a2d';cb.font='900 87px Arial,sans-serif';
+   cb.fillText('SPOJUJE NÁS CEMENT',735,86,1250);
+   cb.fillText('KDO VYHRAJE, CEMENT',2337,86,1250);
+   cb.fillStyle='#19477c';cb.font='800 79px Arial,sans-serif';
+   cb.fillText('Cement Hranice',735,231,1050);
+   cb.fillText('Cement Hranice',2337,231,1050);
+   // Spodní modrá reklamní část je součástí jediné zavěšené plachty.
+   const band=cb.createLinearGradient(0,330,0,620);band.addColorStop(0,'#274f8c');band.addColorStop(1,'#153e79');
+   cb.fillStyle=band;cb.fillRect(0,330,W,290);cb.fillStyle='#9e363b';cb.fillRect(0,620,W,20);
+   for(const x of [515,1536,2557]){
+     cb.textAlign='left';cb.fillStyle='#f6f2e7';cb.font='800 52px Arial,sans-serif';
+     cb.fillText('KVALITA OD',x-300,415,460);cb.fillText('ZÁKLADŮ',x-300,477,460);
+     // Naplněný šedý papírový pytel s vyboulenými boky, švy, zeleným potiskem a stínováním.
+     cb.save();cb.translate(x+217,475);cb.rotate(.17);
+     const bagPath=()=>{
+       cb.beginPath();cb.moveTo(-64,-105);
+       cb.quadraticCurveTo(-20,-111,48,-107);cb.quadraticCurveTo(62,-108,67,-96);
+       cb.bezierCurveTo(77,-73,77,-32,78,0);cb.bezierCurveTo(79,35,77,77,65,99);
+       cb.quadraticCurveTo(59,109,38,109);cb.quadraticCurveTo(-13,107,-62,104);
+       cb.quadraticCurveTo(-76,101,-78,86);cb.bezierCurveTo(-82,58,-84,26,-82,-8);
+       cb.bezierCurveTo(-81,-44,-81,-77,-72,-94);cb.quadraticCurveTo(-70,-101,-64,-105);cb.closePath();
+     };
+     cb.save();cb.translate(7,6);bagPath();cb.fillStyle='rgba(15,26,38,.36)';cb.fill();cb.restore();
+     bagPath();cb.save();cb.clip();
+     const paper=cb.createLinearGradient(-84,0,80,0);
+     paper.addColorStop(0,'#777a78');paper.addColorStop(.13,'#b4b6b0');paper.addColorStop(.40,'#d1d1cb');
+     paper.addColorStop(.68,'#b6b9b3');paper.addColorStop(.85,'#a4a7a1');paper.addColorStop(1,'#737771');
+     cb.fillStyle=paper;cb.fillRect(-86,-112,174,225);
+     // Zelený svislý pruh je potištěný na prohnutém papíru, ne přilepený obdélník.
+     const green=cb.createLinearGradient(10,0,82,0);
+     green.addColorStop(0,'#53764b');green.addColorStop(.35,'#477b45');green.addColorStop(.7,'#3e6c3e');green.addColorStop(1,'#284b2e');
+     cb.beginPath();cb.moveTo(20,-110);cb.bezierCurveTo(24,-64,15,12,21,55);cb.quadraticCurveTo(24,83,18,112);
+     cb.lineTo(82,112);cb.lineTo(82,-110);cb.closePath();cb.fillStyle=green;cb.fill();
+     const folds=cb.createLinearGradient(0,-110,0,110);
+     folds.addColorStop(0,'rgba(40,43,39,.33)');folds.addColorStop(.08,'rgba(255,255,255,.25)');
+     folds.addColorStop(.20,'rgba(30,34,32,0)');folds.addColorStop(.77,'rgba(30,34,32,0)');
+     folds.addColorStop(.90,'rgba(38,42,38,.18)');folds.addColorStop(.98,'rgba(245,245,238,.18)');folds.addColorStop(1,'rgba(40,43,39,.26)');
+     cb.fillStyle=folds;cb.fillRect(-84,-112,166,224);
+     // Slisované rohy, papírové přehyby a zavřený horní i dolní šev.
+     cb.lineCap='round';
+     for(const side of [-1,1]){
+       cb.strokeStyle='rgba(54,58,53,.28)';cb.lineWidth=2;
+       cb.beginPath();cb.moveTo(side*63,-104);cb.quadraticCurveTo(side*49,-84,side*61,-67);cb.stroke();
+       cb.beginPath();cb.moveTo(side*66,103);cb.quadraticCurveTo(side*51,87,side*55,77);cb.stroke();
+       cb.strokeStyle='rgba(247,248,241,.25)';cb.lineWidth=1.3;
+       cb.beginPath();cb.moveTo(side*69,-98);cb.quadraticCurveTo(side*60,-87,side*67,-72);cb.stroke();
+     }
+     for(const y of [-96,94]){cb.strokeStyle='rgba(60,64,59,.34)';cb.lineWidth=1.5;cb.beginPath();cb.moveTo(-71,y);cb.quadraticCurveTo(-5,y+4,70,y);cb.stroke();}
+     for(let i=0;i<42;i++){const u=Math.sin(i*12.9898)*43758.5453,v=Math.sin(i*78.233)*12345.6789;const xx=-68+(u-Math.floor(u))*137,yy=-87+(v-Math.floor(v))*174;cb.fillStyle=i%2?'rgba(246,246,238,.13)':'rgba(65,68,63,.12)';cb.fillRect(xx,yy,1.3,1.1);}
+     cb.textAlign='center';cb.fillStyle='#454c46';cb.font='900 22px Arial';cb.fillText('CEMENT',-26,-25,93);
+     cb.fillStyle='rgba(69,76,70,.55)';for(let j=0;j<3;j++)cb.fillRect(-57,44+j*5,57-j*8,1.5);
+     cb.fillStyle='#e5eadc';cb.font='800 17px Arial';cb.save();cb.translate(48,4);cb.rotate(-Math.PI/2);cb.fillText('CEMENT',0,0,130);cb.restore();
+     cb.restore();bagPath();cb.strokeStyle='rgba(60,64,59,.65)';cb.lineWidth=1.6;cb.stroke();cb.restore();
+   }
+   cb.textAlign='center';cb.fillStyle='#19477c';
+   if(crest&&crest.naturalWidth&&crest.naturalHeight){
+     const scale=Math.min(270/crest.naturalWidth,270/crest.naturalHeight),w=crest.naturalWidth*scale,hh=crest.naturalHeight*scale;
+     cb.drawImage(crest,1536-w/2,173-hh/2,w,hh);
+   }else{
+     cb.font='800 46px Arial,sans-serif';cb.fillText('TJ',1536,111,290);cb.fillText('CEMENT',1536,192,290);cb.fillText('HRANICE',1536,273,290);
+   }
+   // Široké, neperiodické stíny záhybů i přes samotný potisk.
+   const folds=[[-28,148,.095],[196,180,.075],[460,110,.066],[751,208,.087],
+     [1098,124,.055],[1393,202,.067],[1748,124,.053],[2031,203,.086],
+     [2364,126,.055],[2615,175,.075],[2920,190,.093]];
+   for(let i=0;i<folds.length;i++){
+     const [x,width,alpha]=folds[i],skew=(i%3-1)*23;
+     cb.save();cb.translate(x,0);cb.transform(1,0,skew/H,1,0,0);
+     const g=cb.createLinearGradient(0,0,width,0);
+     g.addColorStop(0,'rgba(61,56,51,0)');g.addColorStop(.24,'rgba(61,56,51,'+alpha+')');
+     g.addColorStop(.48,'rgba(255,255,255,.12)');g.addColorStop(.83,'rgba(255,255,255,.03)');g.addColorStop(1,'rgba(255,255,255,0)');
+     cb.fillStyle=g;cb.fillRect(0,0,width,H);cb.restore();
+   }
+   // Založené a prošité lemy plachty s drobnými upevňovacími oky.
+   cb.fillStyle='rgba(86,78,67,.08)';cb.fillRect(0,0,W,10);cb.fillRect(0,H-11,W,11);
+   cb.strokeStyle='rgba(119,109,96,.31)';cb.lineWidth=1.5;
+   for(const y of [10,14,H-14,H-10]){cb.beginPath();cb.moveTo(0,y);cb.lineTo(W,y);cb.stroke();}
+   cb.strokeStyle='rgba(135,121,105,.24)';for(const x of [8,W-8]){cb.beginPath();cb.moveTo(x,0);cb.lineTo(x,H);cb.stroke();}
+   for(let x=32;x<W;x+=172){
+     for(const y of [9,H-9]){
+       cb.beginPath();cb.arc(x,y,3.8,0,Math.PI*2);cb.fillStyle='#d3cfc5';cb.fill();
+       cb.strokeStyle='#9a978e';cb.lineWidth=1.1;cb.stroke();
+       cb.beginPath();cb.arc(x,y,1.55,0,Math.PI*2);cb.fillStyle='#7e7b72';cb.fill();
+     }
+   }
+   bTex.needsUpdate=true;
+ }
+ paintCementBanner(null);
+ const matchCrest=new Image();
+ matchCrest.onload=()=>paintCementBanner(matchCrest);
+ matchCrest.src='/Cement-Hranice-Live/znak-tj-cement-hranice-1.png?v=3';
+ const matchBannerGeo=new THREE.PlaneGeometry(10.8,2.60,72,14);
+ const bp=matchBannerGeo.attributes.position;
+ for(let i=0;i<bp.count;i++){
+   const x=bp.getX(i),y=bp.getY(i),u=(x+5.4)/10.8,v=(y+1.3)/2.6;
+   const edge=Math.sin(Math.PI*v),anchor=Math.sin(Math.PI*15*u)**2;
+   bp.setXYZ(i,x,y-.016*anchor,.022+edge*(.025*Math.sin(u*19*Math.PI+v)+.013*Math.sin(u*41*Math.PI-v*2))+.008*anchor);
+ }
+ matchBannerGeo.computeVertexNormals();
+ const bannerMaterial=new THREE.MeshStandardMaterial({map:bTex,roughness:.96,metalness:0});
+ for(const sign of [-1,1]){
+   const banner=new THREE.Mesh(matchBannerGeo,bannerMaterial);
+   banner.position.set(0,2.13,sign*22.65);banner.rotation.y=sign>0?Math.PI:0;scene.add(banner);
+ }
 flushBoxes();flushLines();
 // Shared low-cost stylized player meshes. All fourteen athletes use the same
 // geometry; positions and poses are updated through instances, not fourteen rigs.
@@ -412,7 +618,7 @@ const i=p.id,c=teamColor(p),s=skin[p.role],h=hair[(p.role+p.team*2)%7],angle=p.a
   const d=detailedKeepers[o.team].detail;ball.position.copy(d.handCenter('Right')).add(d.handCenter('Left')).multiplyScalar(.5);
  }else if(o){const angle=o.angle,dribble=Math.abs(Math.sin(o.step*1.65)),moving=Math.hypot(o.vx,o.vz)>.4;ball.position.set(o.x+.30*Math.cos(angle)+.28*Math.sin(angle),moving?1.18-dribble*.99:1.18,o.z-.30*Math.sin(angle)+.28*Math.cos(angle));}
  else ball.position.set(M.ball.x,M.ball.y,M.ball.z);
- ballRing.position.set(ball.position.x,.046,ball.position.z);updateBallTag();
+ ballRing.position.set(ball.position.x,.046,ball.position.z);ballRing.visible=M.phase!=='aim'&&!M.goalPause;updateBallTag();
 }
 let input={x:0,y:0,sprint:false},pointer=null,viewAll=false,last=performance.now(),accum=0,uiTime=0;
 const keys=new Set(),joy=$('joy'),knob=$('knob');
@@ -451,7 +657,8 @@ function syncAimView(){
 }
 function configureGoalCamera(){
  const d=direction(0),z=d*20,dist=4.8,aspect=camera.aspect;
- camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(Math.max(1.40,1.82/aspect)/dist));
+ const safe=Math.min(.29,54/innerHeight);
+ camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(Math.max(1.5,1.82/aspect,1.13/(1-2*safe))/dist));
  camera.updateProjectionMatrix();camera.position.set(0,1.13,z-d*dist);camera.lookAt(0,1.13,z);camera.updateMatrixWorld(true);
  const a=new THREE.Vector3(-1.5,2,z).project(camera),b=new THREE.Vector3(1.5,0,z).project(camera);
  const x1=(a.x*.5+.5)*innerWidth,x2=(b.x*.5+.5)*innerWidth,y1=(.5-a.y*.5)*innerHeight,y2=(.5-b.y*.5)*innerHeight;
@@ -490,7 +697,7 @@ function frame(now){requestAnimationFrame(frame);let dt=Math.min(.05,Math.max(0,
  while(accum>=1/60){advance(1/60,v.x,v.z,input.sprint||keys.has('shift'));accum-=1/60}
  if(M.phase==='halftime'&&!menu.open){showMenu('Poločas',M.score[0]+' : '+M.score[1]+' • týmy si vymění strany.',true);$('resume').textContent='DRUHÝ POLOČAS'}
  if(M.phase==='finished'&&!menu.open)showMenu('Konec zápasu','Cement Hranice '+M.score[0]+' : '+M.score[1]+' Soupeř');
- cameraUpdate(dt);renderPlayers();uiTime+=dt;if(uiTime>.12){updateUI();uiTime=0}renderer.render(scene,camera)
+ cameraUpdate(dt);renderPlayers();updateGoalNets();uiTime+=dt;if(uiTime>.12){updateUI();uiTime=0}renderer.render(scene,camera)
 }requestAnimationFrame(frame);
 setTimeout(loadDetailedKeepers,650);
 </script>
