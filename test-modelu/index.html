@@ -1117,6 +1117,7 @@ syncNet();
  hallBox(23.2,.29,.26,0,2.92,-9.44,matPurple);
  const posts=[],rails=[],wires=[],woodColumns=[],benches=[],benchBacks=[],riser=[],roofBeams=[],roofLamps=[],upperColumns=[],sideDecks=[],sideFascias=[],lowerBraces=[],upperBraces=[],ventFrames=[],ventSlats=[],benchSupports=[];
  const mainStandSections=[[-10.15,1.7],[-4.70,7.8],[4.70,7.8]];
+ const lowerBenchRows=[],lowerBenchPlatforms=[];
  // Jeden model pro všechny tři druhy lavic, včetně čelní hrany sedáku,
  // dvojice širokých opěrných prken a vínového trubkového rámu.
  function addHallBench(x,seatY,z,w,yaw,depth=.36,baseY=seatY-.40){
@@ -1213,11 +1214,18 @@ syncNet();
        }
      }
    }
-   // Dlouhé dřevěné lavice při podlaze v obou částech haly.
+   // Dvě řady spodních lavic jako ve skutečné hale: první na podlaze,
+   // druhá na nízkém vínovém ochozu. Obě směřují do hřiště.
    for(let z=-7.6;z<33;z+=5.2){
-     const xBench=side*11.12;
-     if(side===1&&Math.abs(z+2.6-15.8)<.2)continue; // místo stolku časoměřičů
-     addHallBench(xBench,.40,z+2.6,4.58,-side*Math.PI/2,.43,0);
+     const center=z+2.6;
+     if(side===1&&Math.abs(center-15.8)<.2)continue; // místo stolku časoměřičů
+     const yaw=-side*Math.PI/2;
+     lowerBenchPlatforms.push([.65,.32,4.66,side*11.145,.16,center]);
+     for(const [distance,seatY,baseY] of [[10.49,.40,0],[11.15,.72,.32]]){
+       const x=side*distance;
+       addHallBench(x,seatY,center,4.58,yaw,.40,baseY);
+       lowerBenchRows.push({x,y:seatY+.0375,z:center,yaw,drop:seatY+.0375-baseY});
+     }
    }
    for(let z=-9.2;z<=36.2;z+=1.34)posts.push([.048,.91,.048,inner,3.40,z]);
    for(const y of [2.99,3.84])rails.push([.055,.055,45.7,inner,y,13.43]);
@@ -1510,7 +1518,7 @@ syncNet();
  scene.add(new THREE.LineSegments(farNetGeo,new THREE.LineBasicMaterial({color:0xf0eee7,transparent:true,opacity:.57,depthWrite:false})));
  for(const x of [-1.5,1.5])hallBox(.045,2,.045,x,1,34.86,matMetal,false,scene);
  hallInstances(posts,matPurple);hallInstances(rails,matPurple);hallInstances(wires,matGalleryWire);hallInstances(woodColumns,matBeam);
- hallInstances(riser,matBase);hallInstances(benches,matBench);hallInstances(benchBacks,matBench);hallInstances(benchSupports,matSeatFrame);
+ hallInstances(riser,matBase);hallInstances(lowerBenchPlatforms,matPurple);hallInstances(benches,matBench);hallInstances(benchBacks,matBench);hallInstances(benchSupports,matSeatFrame);
  hallInstances(upperColumns,matNavySteel);hallInstances(sideDecks,matBase);hallInstances(sideFascias,matPurple);hallInstances(ventFrames,matColumn);hallInstances(ventSlats,matMetal);
  hallBeams(lowerBraces,matBeam);hallBeams(upperBraces,matGalvanized);
  signAt(.58,.22,-7.1,2.45,-9.41,0,hallSign('EXIT','#276e4f','#fff'));
@@ -1525,11 +1533,11 @@ const audienceShirts=[0x155bb2,0x278acf,0xf1f4f4,0x214a85,0x3479b7,0x414951,0x9c
 const audienceSkin=[0xe9bb91,0xd3a27c,0xc58a65,0xac7653,0x8e5e43,0xefc7a6,0x663e2d];
 const audienceHair=[0x241d19,0x593e2c,0x322c25,0x9b7854,0xb7a58d,0x625e5a];
 const audiencePants=[0x283343,0x32353a,0x324d68,0x5a5550,0x242729,0x46525d];
-function seatSpectator(x,y,z,yaw,drop,fill){
+function seatSpectator(x,y,z,yaw,drop,fill,lowerBench=false){
   if(audienceRandom()>fill)return;
   const scale=.86+audienceRandom()*.22;
   const shirt=audiencePick(audienceShirts),skin=audiencePick(audienceSkin);
-  spectators.push({x,y,z,yaw,drop,scale,shirt,skin,hair:audiencePick(audienceHair),pants:audiencePick(audiencePants),
+  spectators.push({x,y,z,yaw,drop,scale,shirt,skin,lowerBench,hair:audiencePick(audienceHair),pants:audiencePick(audiencePants),
     phase:audienceRandom()*Math.PI*2,tempo:2.4+audienceRandom()*1.5,active:audienceRandom(),club:audienceRandom()<.27,hairStyle:audienceRandom()});
 }
 for(let row=0;row<7;row++){
@@ -1539,11 +1547,20 @@ for(let row=0;row<7;row++){
     for(let i=0;i<n;i++)seatSpectator(x-w/2+(i+.5)*w/n+(audienceRandom()-.5)*.10,y,z,0,.39,(lowEnd?.57:.72)-(row===6?.10:0));
   }
 }
-// Boční horní lavice naproti reklamám. Spodní lavice hráčů zůstanou volné.
+// Boční horní lavice naproti reklamám.
 for(let z=-7.65;z<33;z+=5.2)for(let row=0;row<2;row++){
   const x=-(11.84+row*.53),y=3.08+row*.24+.0375;
   for(let i=0;i<6;i++)seatSpectator(x,y,z+2.6+(i-2.5)*.72+(audienceRandom()-.5)*.07,Math.PI/2,row===0?.19:.39,lowEnd?.46:.64);
 }
+// Spodní fanoušci sedí v obou řadách; ponecháváme mezery a volné místo u stolku.
+ // Stejný systém instancí, pohybů a klubových šál jako na horní tribuně.
+ for(const row of lowerBenchRows){
+   const count=5;
+   for(let i=0;i<count;i++){
+     const z=row.z+(i-(count-1)*.5)*.81+(audienceRandom()-.5)*.075;
+     seatSpectator(row.x,row.y,z,row.yaw,row.drop,lowEnd?.34:.53,true);
+   }
+ }
 const fanMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.88,envMapIntensity:.22});
 const fanSphere=new THREE.SphereGeometry(.5,lowEnd?8:10,lowEnd?5:7);
 const fanLimb=new THREE.CylinderGeometry(.43,.5,1,7,1);
@@ -1604,7 +1621,9 @@ function fanSegment(mesh,i,p,a,b,width,color){
    fanEllipsoid(fanBody,b++,p,0,.79+y,.092+shift,.055,.068,.07,force?p.skin:undefined);
    fanEllipsoid(fanBody,b++,p,0,.625+y,.055+shift,.265,.075,.19,force?(p.club?0xe8ecf1:p.shirt):undefined);
    for(const side of [-1,1]){
-     const knee=[side*.108,.065+y*.28,.30+y*.17],foot=[side*.11,-p.drop/p.scale+.075,.43];
+     // U spodních lavic jsou chodidla zastrčená pod koleny,
+     // aby nepřesahovala do hřiště ani nepronikala do přední řady.
+     const knee=[side*.108,.065+y*.28,(p.lowerBench?.235:.30)+y*(p.lowerBench?.035:.17)],foot=[side*.11,-p.drop/p.scale+.075,p.lowerBench?.27:.43];
      fanSegment(fanLegs,l++,p,[side*.10,.105+y,.035+shift],knee,.17,force?p.pants:undefined);
      fanSegment(fanLegs,l++,p,knee,foot,.12,force?p.pants:undefined);
      fanEllipsoid(fanBody,b++,p,foot[0],foot[1]-.028,foot[2]+.045,.125,.11,.25,force?0x303337:undefined);
