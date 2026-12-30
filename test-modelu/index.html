@@ -2613,7 +2613,7 @@ const seriesLength=5;let roundResults=[],resultShownAt=0,gesture=null,shotDestin
  const freePosition=new THREE.Vector2(0,2.8);
  const breakPosition=new THREE.Vector2(0,13.8);
  const BREAK_START=13.8,BREAK_END=1.5,BREAK_WINDOW=6.0,BREAK_CYCLE=.66;
- const breakRun={phase:'ready',elapsed:0,speed:0,startX:0,startZ:BREAK_START,endX:0,vx:0,manual:false,steer:0,steerY:0,inputActive:false,blocked:false,pending:null,zone:false,lastBounce:-1,lastStep:-1,feintUntil:0,sideUntil:0,burstUntil:0,feintCooldown:0,lastSteer:0};
+ const breakRun={phase:'ready',elapsed:0,speed:0,startX:0,startZ:BREAK_START,endX:0,vx:0,manual:false,steer:0,steerY:0,inputActive:false,blocked:false,pending:null,zone:false,lastBounce:-1,lastStep:-1,feintUntil:0,sideUntil:0,burstUntil:0,feintCooldown:0,lastSteer:0,feintStarted:-100,feintDir:0,feintExit:-100};
  const defenderFaces=[
    {shape:[.12,-.055,.15,-.025],style:[-.008,.55],hair:0x322c29,skin:[1.02,.98,.95]},
    {shape:[-.105,.060,-.12,.13],style:[.009,0],hair:0x8c704a,skin:[1.04,1.025,.99]},
@@ -2663,7 +2663,7 @@ const seriesLength=5;let roundResults=[],resultShownAt=0,gesture=null,shotDestin
  const attackPosition=()=>gameRole==='breakaway'?breakPosition:freePosition;
  function prepareBreakAttempt(){
    const x=breakSetup.start?.x??[0,-1.7,1.7,-2.4,2.4][roundResults.length%5],z=breakSetup.start?.z??BREAK_START;
-   Object.assign(breakRun,{phase:'ready',elapsed:0,speed:0,startX:x,startZ:z,endX:x*.30,vx:0,manual:false,steer:0,steerY:0,inputActive:false,blocked:false,pending:null,zone:false,lastBounce:-1,lastStep:-1,feintUntil:0,sideUntil:0,burstUntil:0,feintCooldown:0,lastSteer:0});
+   Object.assign(breakRun,{phase:'ready',elapsed:0,speed:0,startX:x,startZ:z,endX:x*.30,vx:0,manual:false,steer:0,steerY:0,inputActive:false,blocked:false,pending:null,zone:false,lastBounce:-1,lastStep:-1,feintUntil:0,sideUntil:0,burstUntil:0,feintCooldown:0,lastSteer:0,feintStarted:-100,feintDir:0,feintExit:-100});
    breakPosition.set(x,z);
    if(ready)resetBreakDefenders();
  }
@@ -3677,7 +3677,12 @@ function shooterYawDelta(forwardX,forwardZ,x,z){
    // Běžec se natáčí podle skutečného vektoru pohybu, při odhodu opět čelem k bráně.
    if(shooterFacingReference&&shooterForwardReference){
      const goalYaw=Math.atan2(-x,GOAL_Z-z),movement=Math.hypot(breakRun.vx,breakRun.speed);
-     const yaw=movement>.12?Math.atan2(breakRun.vx,-breakRun.speed):goalYaw,initial=Math.atan2(shooterForwardReference.x,shooterForwardReference.z);
+     let yaw=movement>.12?Math.atan2(breakRun.vx,-breakRun.speed):goalYaw;
+     const feint=breakFeintPose();
+     // Při úkroku hráč neztrácí přehled o bráně a obránci.
+     const yawDiff=Math.atan2(Math.sin(yaw-goalYaw),Math.cos(yaw-goalYaw));
+     yaw-= (yawDiff-THREE.MathUtils.clamp(yawDiff,-.48,.48))*feint.load;
+     const initial=Math.atan2(shooterForwardReference.x,shooterForwardReference.z);
      const rotation=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),yaw-initial).multiply(shooterFacingReference);
      model.quaternion.slerp(rotation,1-Math.exp(-13*dt));model.updateMatrixWorld(true);
    }
@@ -3693,10 +3698,18 @@ function shooterYawDelta(forwardX,forwardZ,x,z){
    const quickSide=Math.abs(steer)>.65&&(Math.abs(prev)<.38||Math.sign(prev)!==Math.sign(steer));
    if(quickSide&&t>=breakRun.feintCooldown&&defenderActive.some(d=>Math.hypot(d.x-breakPosition.x,d.z-breakPosition.y)<2.7)){
      breakRun.sideUntil=t+.20;breakRun.feintUntil=t+.55;breakRun.feintCooldown=t+.95;
+     breakRun.feintStarted=t;breakRun.feintDir=Math.sign(steer);breakRun.feintExit=-100;
    }
    if(t<breakRun.feintUntil&&forward>.62&&Math.abs(steer)<.50){
-     breakRun.feintUntil=0;breakRun.sideUntil=0;breakRun.burstUntil=t+.32;
+     breakRun.feintUntil=0;breakRun.sideUntil=0;breakRun.burstUntil=t+.32;breakRun.feintExit=t;
    }
+ }
+ // Časové obálky pro animaci: zatížení nohou/úkrok a samostatný návrat při výpadu vpřed.
+ function breakFeintPose(){
+   const t=breakRun.elapsed,age=t-breakRun.feintStarted,exitAge=t-breakRun.feintExit,s=THREE.MathUtils.smoothstep;
+   const load=s(age,0,.07)*(1-s(age,.18,.42));
+   const exit=s(exitAge,0,.07)*(1-s(exitAge,.17,.35));
+   return {load,exit,side:breakRun.feintDir};
  }
  function advanceBreakRun(dt){
    if(gameRole!=='breakaway'||breakRun.phase!=='running'||activeShot)return;
@@ -3728,7 +3741,7 @@ function shooterYawDelta(forwardX,forwardZ,x,z){
    if(zone!==breakRun.zone){breakRun.zone=zone;refreshShotControl();}
    // Zakončení odlož nejvýše do návratu posledního driblinku do ruky.
    if((lane.blocked&&!steer)||(breakRun.pending&&(phase>=.90||phase<prevPhase))||(breakPosition.y<=BREAK_END+.012&&!steer&&forward>=0)){
-     const pending=breakRun.pending;breakRun.pending=null;breakRun.phase='waiting';breakRun.blocked=lane.blocked;breakRun.speed=0;breakRun.vx=0;breakRun.feintUntil=0;breakRun.sideUntil=0;breakRun.burstUntil=0;breakRun.lastSteer=0;clearBreakSteer();
+     const pending=breakRun.pending;breakRun.pending=null;breakRun.phase='waiting';breakRun.blocked=lane.blocked;breakRun.speed=0;breakRun.vx=0;breakRun.feintUntil=0;breakRun.sideUntil=0;breakRun.burstUntil=0;breakRun.lastSteer=0;breakRun.feintStarted=-100;breakRun.feintDir=0;breakRun.feintExit=-100;clearBreakSteer();
      setShooterFacing(breakPosition.x,breakPosition.y);if(applyReadyPose)applyReadyPose();updateBall();
      if(pending){startSwipeShot(pending.rawPoint,pending.power,pending.cpu,pending.aimPad,pending.cpuType);}
      else{refreshShotControl();if(lane.blocked)status.textContent='OBRÁNCE V CESTĚ · klička joystickem nebo střela!';}
@@ -5411,35 +5424,46 @@ function makeShooterStance(rig,joints){
    rig.updateMatrixWorld(true);
  };
  // Cyklický běh: opěrná fáze a švih každé nohy, nezávislé kyvadlo paží.
- pose.run=(elapsed,speed,dribblePhase)=>{
+ pose.run=(elapsed,speed,dribblePhase,feint=null)=>{
    const q=rig.getWorldQuaternion(new THREE.Quaternion()),right=r0.clone().applyQuaternion(baseInv).applyQuaternion(q),front=f0.clone().applyQuaternion(baseInv).applyQuaternion(q);
    const blend=THREE.MathUtils.clamp(speed/3.3,0,1),cycle=elapsed*1.68;
+   const load=feint?.load??0,exit=feint?.exit??0,lateral=(feint?.side??0)*load;
    const dir=(x,y,z)=>right.clone().multiplyScalar(x).addScaledVector(up,y).addScaledVector(front,z).normalize();
-   rig.position.copy(base);rig.position.y+=-.085-.045*blend+.018*blend*Math.cos(cycle*Math.PI*4);
+   rig.position.copy(base);rig.position.y+=-.085-.045*blend+.018*blend*Math.cos(cycle*Math.PI*4)-.075*load-.026*exit;
    for(const [bone,rest] of legRest)bone.quaternion.copy(rest);
    for(const [bone,rest] of idleTorso)bone.quaternion.copy(rest);
    rig.updateMatrixWorld(true);
    for(const side of sides){
      const sign=side==='Right'?1:-1,phase=(cycle+(side==='Right'?.5:0))%1;
      const stance=phase<.55,u=stance?phase/.55:(phase-.55)/.45;
-     const stride=.53*blend;
+     const stride=.53*blend*(1-.38*load+.06*exit);
      const fore=stance?stride*(1-2*u):stride*(-Math.cos(Math.PI*u));
-     const lift=stance?0:.24*blend*Math.sin(Math.PI*u);
+     const lift=stance?0:.24*blend*Math.sin(Math.PI*u)*(1-.32*load);
      const offset=support[side].offset.clone().applyQuaternion(q);offset.addScaledVector(front,-offset.dot(front));
-     const target=base.clone().add(offset).addScaledVector(front,fore);target.y+=lift;
-     solveLeg(joints[side+'UpLeg'],joints[side+'Leg'],joints[side+'Foot'],target,front.clone().addScaledVector(right,sign*.08));
+     const lead=sign===(feint?.side??0);
+     const target=base.clone().add(offset).addScaledVector(front,fore)
+       .addScaledVector(right,(lead?.17*sign:-.045*sign)*load);
+     target.y+=lift;
+     
+     solveLeg(joints[side+'UpLeg'],joints[side+'Leg'],joints[side+'Foot'],target,front.clone().addScaledVector(right,sign*(.08+.14*load)));
      const tilt=stance?.12*blend*(2*u-1):-.22*blend*Math.sin(Math.PI*u);
      setWorld(joints[side+'Foot'],new THREE.Quaternion().setFromAxisAngle(right,tilt).multiply(q.clone().multiply(support[side].rotation)));
    }
    if(joints.Spine1){
      const world=joints.Spine1.getWorldQuaternion(new THREE.Quaternion());
-     setWorld(joints.Spine1,new THREE.Quaternion().setFromAxisAngle(right,-.10*blend).multiply(world));
+     const lean=new THREE.Quaternion().setFromAxisAngle(front,.19*lateral);
+     const pitch=new THREE.Quaternion().setFromAxisAngle(right,-.10*blend-.09*load-.10*exit);
+     setWorld(joints.Spine1,lean.multiply(pitch).multiply(world));
+     if(joints.Spine2&&load>0){
+       const shoulders=joints.Spine2.getWorldQuaternion(new THREE.Quaternion());
+       setWorld(joints.Spine2,new THREE.Quaternion().setFromAxisAngle(up,-.18*lateral).multiply(shoulders));
+     }
    }
    const pump=Math.sin(cycle*Math.PI*2);
-   if(joints.LeftArm&&joints.LeftForeArm&&joints.LeftHand){aim(joints.LeftArm,joints.LeftForeArm,dir(-.18,-.86,.45*pump));aim(joints.LeftForeArm,joints.LeftHand,dir(-.08,-.16,.98));}
+   if(joints.LeftArm&&joints.LeftForeArm&&joints.LeftHand){aim(joints.LeftArm,joints.LeftForeArm,dir(-.18-.17*load,-.86,.45*pump*(1-.5*load)));aim(joints.LeftForeArm,joints.LeftHand,dir(-.08,-.16,.98));}
    if(joints.RightArm&&joints.RightForeArm&&joints.RightHand){
      const press=Math.sin(Math.PI*dribblePhase);
-     aim(joints.RightArm,joints.RightForeArm,dir(.22,-.95,.28));
+     aim(joints.RightArm,joints.RightForeArm,dir(.22+.055*load,-.95,.28+.06*exit));
      aim(joints.RightForeArm,joints.RightHand,dir(.10,-.18-.68*press,.96-.38*press));
    }
    if(neutralHead)setWorld(joints.Head,q.clone().multiply(neutralHead));
@@ -6562,7 +6586,7 @@ function pointOnFlightAtZ(z){
     }
    const running=gameRole==='breakaway'&&breakRun.phase==='running'&&!activeShot;
    const dribblePhase=(breakRun.elapsed/BREAK_CYCLE)%1;
-   if(running&&shooterStance?.run){if(applyReadyPose)applyReadyPose();shooterStance.run(breakRun.elapsed,Math.hypot(breakRun.speed,breakRun.vx),dribblePhase);}
+   if(running&&shooterStance?.run){if(applyReadyPose)applyReadyPose();shooterStance.run(breakRun.elapsed,Math.hypot(breakRun.speed,breakRun.vx),dribblePhase,breakFeintPose());}
    else if(shooterStance)shooterStance(activeShot?activeShot.time:null,keeperTime,aim,jumpShot);
    if(groundShooter)groundShooter(lift);else model.updateMatrixWorld(true);
    if(cementAthlete)cementAthlete.updateElbows();
