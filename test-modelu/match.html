@@ -21,11 +21,11 @@ body[data-aim="true"] #aimDock strong{font-size:12px;white-space:nowrap}body[dat
 <body>
 <div id="world"></div><div id="hud">
 <div id="score"><div class="club blue"><span>CEMENT HRANICE</span><strong id="blueScore">0</strong></div><div><div id="clock">00:00</div><div id="half">1. POLOČAS</div></div><div class="club red"><span>SOUPEŘ</span><strong id="redScore">0</strong></div></div>
-<div id="tools"><button id="pause">Ⅱ Pauza</button><button id="view">Pohled: hráč</button><a href="./">Trénink</a></div>
+<div id="tools"><button id="pause">Ⅱ Pauza</button><button id="view" aria-label="Změnit pohled kamery" title="Přepíná blízký, taktický a celkový pohled">Pohled: blízko</button><a href="./">Trénink</a></div>
 <div id="message" aria-live="polite"></div><canvas id="mini" width="208" height="126" aria-label="Přehled hřiště"></canvas><div id="ballTag" data-edge="false" aria-hidden="true">MÍČ</div>
 <div id="aimGrid" hidden aria-hidden="true"></div><div id="aimDock" hidden><div><strong id="aimHint">Klepni do brány</strong><small>Vyber místo střely · zápas je pozastavený</small></div><button id="aimCancel">ZRUŠIT</button></div><div id="controls"><div id="joy" aria-label="Joystick"><div id="knob"></div></div><div id="actions"><div id="who">STŘEDNÍ SPOJKA</div><button id="pass">PŘIHRÁT</button><button id="shoot">STŘELA</button><button id="switch">PŘEPNOUT</button><button id="sprint">ZRYCHLIT</button></div></div>
 </div>
-<dialog id="menu"><h1 id="menuTitle">Zápas 7 proti 7</h1><p id="menuInfo">Ovládej modrý Cement Hranice. Joystickem se pohybuj a druhým prstem přihrávej. Stiskni STŘELA a klepni do brány. V obraně se automaticky přepíná nejbližší hráč k míči. Oba týmy se vracejí do zónové obrany 6–0. Joystickem můžeš ručně vystoupit ze své zóny. Vlastní rozehrávku ze středu i od brankáře provádíš tlačítkem ROZEHRÁT.</p><label id="lengthLabel">Délka poločasu<select id="length"><option value="180">3 minuty – rychlý zápas</option><option value="300">5 minut</option><option value="600">10 minut</option><option value="1800">30 minut – plný zápas</option></select></label><button id="start">ZAHÁJIT ZÁPAS</button><button id="resume" hidden>POKRAČOVAT</button><a href="./">Zpět do tréninku</a></dialog>
+<dialog id="menu"><h1 id="menuTitle">Zápas 7 proti 7</h1><p id="menuInfo">Ovládej modrý Cement Hranice. Joystickem se pohybuj a druhým prstem přihrávej. Stiskni STŘELA a klepni do brány. V obraně se automaticky přepíná nejbližší hráč k míči. Oba týmy se vracejí do zónové obrany 6–0. Joystickem můžeš ručně vystoupit ze své zóny. Vlastní rozehrávku ze středu i od brankáře provádíš tlačítkem ROZEHRÁT. Tlačítkem Pohled přepneš mezi blízkou, taktickou a celkovou kamerou.</p><label id="lengthLabel">Délka poločasu<select id="length"><option value="180">3 minuty – rychlý zápas</option><option value="300">5 minut</option><option value="600">10 minut</option><option value="1800">30 minut – plný zápas</option></select></label><button id="start">ZAHÁJIT ZÁPAS</button><button id="resume" hidden>POKRAČOVAT</button><a href="./">Zpět do tréninku</a></dialog>
 <div id="error" hidden>3D grafiku se nepodařilo spustit. Zkus otevřít hru v prohlížeči s podporou WebGL. <a href="./">Zpět</a></div>
 <script type="module">
 import * as THREE from 'three';
@@ -320,7 +320,7 @@ function updateGoalNets(){
  }
 }
 // Match hall reuses the photo-based training reconstruction at true match coordinates.
-let updateHallScore=()=>{};
+let updateHallScore=()=>{},paintCenterCrest=()=>{};
 {
  function hallTexture(){
    const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
@@ -613,21 +613,24 @@ let updateHallScore=()=>{};
  signAt(.58,.22,-7.1,2.45,-9.41,0,hallSign('EXIT','#276e4f','#fff'));
  signAt(.58,.22,7.1,2.45,-9.41,0,hallSign('EXIT','#276e4f','#fff'));
  const centerCanvas=document.createElement('canvas');centerCanvas.width=centerCanvas.height=1024;
- const centerPaint=centerCanvas.getContext('2d');centerPaint.translate(512,512);
- const paintCourtCircle=(r,color)=>{centerPaint.beginPath();centerPaint.arc(0,0,r,0,Math.PI*2);centerPaint.fillStyle=color;centerPaint.fill();};
- paintCourtCircle(500,'#e1ddc9');paintCourtCircle(486,'#536c8a');paintCourtCircle(471,'#d7d3c4');paintCourtCircle(458,'#506c91');paintCourtCircle(347,'#dcd7c8');paintCourtCircle(332,'#506c91');paintCourtCircle(322,'#dedace');
- function paintCourtRingText(str,r,start,end,size,reverse=false){
-   centerPaint.font='bold '+size+'px Georgia,serif';centerPaint.textAlign='center';centerPaint.textBaseline='middle';centerPaint.fillStyle='#e7e1ca';
-   [...str].forEach((letter,i)=>{const a=start+(end-start)*i/Math.max(1,str.length-1);centerPaint.save();centerPaint.rotate(a);centerPaint.translate(0,-r);if(reverse)centerPaint.rotate(Math.PI);centerPaint.fillText(letter,0,0);centerPaint.restore();});
- }
- paintCourtRingText('TJ CEMENT HRANICE',402,-1.23,1.23,55);paintCourtRingText('1957',401,3.50,2.78,62,true);
- centerPaint.fillStyle='#ac7941';centerPaint.beginPath();centerPaint.moveTo(-256,21);centerPaint.lineTo(-115,-91);centerPaint.lineTo(-115,-142);centerPaint.lineTo(-64,-142);centerPaint.lineTo(-64,-52);centerPaint.lineTo(0,-6);centerPaint.lineTo(-114,64);centerPaint.closePath();centerPaint.fill();
- centerPaint.fillStyle='#555451';centerPaint.beginPath();centerPaint.moveTo(0,-6);centerPaint.lineTo(115,-91);centerPaint.lineTo(115,-142);centerPaint.lineTo(166,-142);centerPaint.lineTo(166,-53);centerPaint.lineTo(256,20);centerPaint.lineTo(142,64);centerPaint.closePath();centerPaint.fill();
- for(const x of [-23,5])for(const y of [62,90])centerPaint.fillRect(x,y,21,21);
- centerPaint.fillStyle='#54534d';centerPaint.font='600 43px Arial';centerPaint.textAlign='center';centerPaint.fillText('MORAVSKÉ DOMY',0,174);
+ const centerPaint=centerCanvas.getContext('2d');
  const centerTex=new THREE.CanvasTexture(centerCanvas);centerTex.colorSpace=THREE.SRGBColorSpace;centerTex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+ // The club crest is the only centre-court artwork; reuse the same original emblem as the banner.
+ paintCenterCrest=(crest)=>{
+  centerPaint.clearRect(0,0,1024,1024);
+  if(crest?.naturalWidth&&crest?.naturalHeight){
+   const ratio=Math.min(864/crest.naturalWidth,864/crest.naturalHeight),w=crest.naturalWidth*ratio,h=crest.naturalHeight*ratio;
+   centerPaint.drawImage(crest,(1024-w)/2,(1024-h)/2,w,h);
+  }else{
+   // A clearly readable temporary club emblem if the logo is not available offline.
+   centerPaint.beginPath();centerPaint.arc(512,512,370,0,Math.PI*2);centerPaint.fillStyle='#f0eee7';centerPaint.fill();centerPaint.lineWidth=28;centerPaint.strokeStyle='#205896';centerPaint.stroke();
+   centerPaint.textAlign='center';centerPaint.fillStyle='#205896';centerPaint.font='bold 118px Arial';centerPaint.fillText('TJ',512,390);centerPaint.font='bold 91px Arial';centerPaint.fillText('CEMENT',512,535);centerPaint.font='bold 87px Arial';centerPaint.fillText('HRANICE',512,650);
+  }
+  centerTex.needsUpdate=true;
+ };
+ paintCenterCrest(null);
  const centerDecal=new THREE.Mesh(new THREE.PlaneGeometry(6.7,6.7),new THREE.MeshStandardMaterial({map:centerTex,transparent:true,alphaTest:.08,opacity:.91,roughness:.64,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
- centerDecal.rotation.x=-Math.PI/2;centerDecal.rotation.z=Math.PI/2;centerDecal.position.set(0,.016,13.8);centerDecal.receiveShadow=true;hallDecor.add(centerDecal);
+ centerDecal.rotation.x=-Math.PI/2;centerDecal.position.set(0,.016,13.8);centerDecal.receiveShadow=true;hallDecor.add(centerDecal);
 
 
  // Side light fixtures only: the elevated match camera must never be blocked by a roof.
@@ -759,7 +762,7 @@ let updateHallScore=()=>{};
  }
  paintCementBanner(null);
  const matchCrest=new Image();
- matchCrest.onload=()=>paintCementBanner(matchCrest);
+ matchCrest.onload=()=>{paintCementBanner(matchCrest);paintCenterCrest(matchCrest)};
  matchCrest.src='/Cement-Hranice-Live/znak-tj-cement-hranice-1.png?v=3';
  const matchBannerGeo=new THREE.PlaneGeometry(10.8,2.60,72,14);
  const bp=matchBannerGeo.attributes.position;
@@ -973,7 +976,7 @@ const i=p.id,c=teamColor(p),s=skin[p.role],h=hair[(p.role+p.team*2)%7],angle=p.a
  else ball.position.set(M.ball.x,M.ball.y,M.ball.z);
  ballRing.position.set(ball.position.x,.046,ball.position.z);ballRing.visible=M.phase!=='aim'&&!M.goalPause;updateBallTag();
 }
-let input={x:0,y:0,sprint:false},pointer=null,viewAll=false,last=performance.now(),accum=0,uiTime=0;
+let input={x:0,y:0,sprint:false},pointer=null,viewMode=0,last=performance.now(),accum=0,uiTime=0;
 const keys=new Set(),joy=$('joy'),knob=$('knob');
 function joystick(e){let r=joy.getBoundingClientRect(),radius=r.width*.34,x=(e.clientX-r.left-r.width/2)/radius,y=(r.top+r.height/2-e.clientY)/radius,l=Math.hypot(x,y);if(l>1){x/=l;y/=l}input.x=x;input.y=y;knob.style.transform='translate(calc(-50% + '+x*radius+'px),calc(-50% + '+(-y*radius)+'px))'}
 function clearInput(){input.x=input.y=0;input.sprint=false;keys.clear();const id=pointer;pointer=null;if(id!==null&&joy.hasPointerCapture(id))joy.releasePointerCapture(id);knob.style.transform='translate(-50%,-50%)'}
@@ -994,17 +997,18 @@ $('start').addEventListener('click',()=>{startMatch(Number($('length').value));m
 $('resume').addEventListener('click',()=>{if(M.phase==='halftime')nextHalf();else M.phase=beforePause;menu.close();clearInput()});
 $('pause').addEventListener('click',()=>{if(M.phase==='play'){beforePause=M.phase;M.phase='paused';showMenu('Pauza','Zápas je pozastavený.',true);$('resume').textContent='POKRAČOVAT'}});
 menu.addEventListener('cancel',e=>{e.preventDefault();if(M.phase==='paused')$('resume').click()});
-$('view').addEventListener('click',()=>{viewAll=!viewAll;$('view').textContent=viewAll?'Pohled: hřiště':'Pohled: hráč'});
+const viewLabels=['Pohled: blízko','Pohled: taktika','Pohled: hřiště'];
+$('view').addEventListener('click',()=>{viewMode=(viewMode+1)%viewLabels.length;$('view').textContent=viewLabels[viewMode]});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&M.phase==='play')$('pause').click()});
 const cameraFocus=new THREE.Vector3(),cameraTarget=new THREE.Vector3();
 const aimGrid=$('aimGrid'),aimDock=$('aimDock'),aimHint=$('aimHint'),aimRay=new THREE.Raycaster(),aimNdc=new THREE.Vector2(),aimHit=new THREE.Vector3(),aimPlane=new THREE.Plane(new THREE.Vector3(0,0,1),20),savedCamera=new THREE.Vector3();
-let aimViewActive=false;
+let aimViewActive=false,savedFov=49,lastCameraDirection=0;
 function syncAimView(){
  const active=M.phase==='aim';
  if(active!==aimViewActive){
   aimViewActive=active;document.body.dataset.aim=String(active);aimDock.hidden=!active;aimGrid.hidden=!active;
-  if(active){savedCamera.copy(camera.position);aimHint.textContent='Klepni do brány'}
-  else{camera.position.copy(savedCamera);camera.fov=49;camera.updateProjectionMatrix()}
+  if(active){savedCamera.copy(camera.position);savedFov=camera.fov;aimHint.textContent='Klepni do brány'}
+  else{camera.position.copy(savedCamera);camera.fov=savedFov;camera.updateProjectionMatrix()}
  }
  return active
 }
@@ -1031,11 +1035,23 @@ renderer.domElement.addEventListener('pointerdown',e=>{
 $('aimCancel').addEventListener('click',()=>{cancelAim();clearInput();syncAimView()});
 addEventListener('keydown',e=>{if(M.phase!=='aim')return;if(e.key==='Escape'){e.preventDefault();cancelAim();clearInput();syncAimView()}else if(e.key==='Enter'){e.preventDefault();commitAim(0,1);clearInput();syncAimView()}});
 
-function cameraUpdate(dt){if(syncAimView()){configureGoalCamera();return}const p=controlPlayer(),dir=direction(0),aspect=innerWidth/innerHeight,b=M.ball;
- const lookX=viewAll?0:clamp(p.x*.42+b.x*.38,-7,7),lookZ=viewAll?0:clamp(p.z*.55+b.z*.45+dir*2.7,-16,16);
- const height=viewAll?(aspect<.9?47:35):(aspect<.9?23:16),back=viewAll?24:12,blend=1-Math.exp(-dt*5);
- cameraTarget.set(lookX,height,lookZ-dir*back);camera.position.lerp(cameraTarget,blend);
- cameraTarget.set(lookX,0,lookZ);cameraFocus.lerp(cameraTarget,blend);camera.lookAt(cameraFocus);
+// Three views retain the same attacking direction and touch controls.
+function cameraPlan(mode,p,b,dir,aspect){
+ const portrait=aspect<.9,gap=Math.hypot(p.x-b.x,p.z-b.z);
+ if(mode===2)return {x:0,z:0,height:portrait?clamp(24/aspect,53,75):51,back:portrait?17:18,fov:portrait?53:52};
+ if(mode===1)return {x:clamp(p.x*.42+b.x*.38,-7,7),z:clamp(p.z*.55+b.z*.45+dir*2.7,-16,16),height:portrait?23:16,back:12,fov:49};
+ // Lower, slightly wider behind-player view; pull back in long passing situations.
+ const spread=clamp((gap-4)*.43,0,5);
+ return {x:clamp(p.x*.64+b.x*.36,-8,8),z:clamp(p.z*.66+b.z*.34+dir*2.2,-15,15),
+ height:(portrait?16.8:11.4)+spread,back:(portrait?9.5:8.3)+spread*.42,fov:portrait?56:51};
+}
+function cameraUpdate(dt){
+ if(syncAimView()){configureGoalCamera();return}
+ const p=controlPlayer(),dir=direction(0),b=M.ball,plan=cameraPlan(viewMode,p,b,dir,camera.aspect);
+ const flip=lastCameraDirection!==dir,blend=flip?1:1-Math.exp(-dt*5);lastCameraDirection=dir;
+ cameraTarget.set(plan.x,plan.height,plan.z-dir*plan.back);camera.position.lerp(cameraTarget,blend);
+ cameraTarget.set(plan.x,0,plan.z);cameraFocus.lerp(cameraTarget,blend);camera.lookAt(cameraFocus);
+ const fov=camera.fov+(plan.fov-camera.fov)*blend;if(Math.abs(fov-camera.fov)>.015){camera.fov=fov;camera.updateProjectionMatrix()}
 }
 const ctx=$('mini').getContext('2d');
 function updateUI(){updateHallScore();const q=controlPlayer(),o=M.ball.owner,manual=M.manualKickoff||(o===q&&q.role===0);
@@ -1045,7 +1061,7 @@ function updateUI(){updateHallScore();const q=controlPlayer(),o=M.ball.owner,man
 }
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 startMatch(180);M.phase='menu';camera.position.set(0,23,14);
-showMenu('Zápas 7 proti 7','Ovládej modrý Cement Hranice. Joystickem se pohybuj a druhým prstem přihrávej. Stiskni STŘELA a klepni do brány. V obraně se automaticky přepíná nejbližší hráč k míči. Oba týmy se vracejí do zónové obrany 6–0. Joystickem můžeš ručně vystoupit ze své zóny. Vlastní rozehrávku ze středu i od brankáře provádíš tlačítkem ROZEHRÁT.');
+showMenu('Zápas 7 proti 7','Ovládej modrý Cement Hranice. Joystickem se pohybuj a druhým prstem přihrávej. Stiskni STŘELA a klepni do brány. V obraně se automaticky přepíná nejbližší hráč k míči. Oba týmy se vracejí do zónové obrany 6–0. Joystickem můžeš ručně vystoupit ze své zóny. Vlastní rozehrávku ze středu i od brankáře provádíš tlačítkem ROZEHRÁT. Tlačítkem Pohled přepneš mezi blízkou, taktickou a celkovou kamerou.');
 function frame(now){requestAnimationFrame(frame);let dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;accum+=dt;let v=inputVector();
  while(accum>=1/60){advance(1/60,v.x,v.z,input.sprint||keys.has('shift'));accum-=1/60}
  if(M.phase==='halftime'&&!menu.open){showMenu('Poločas',M.score[0]+' : '+M.score[1]+' • týmy si vymění strany.',true);$('resume').textContent='DRUHÝ POLOČAS'}
