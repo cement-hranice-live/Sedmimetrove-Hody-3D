@@ -132,17 +132,26 @@ function fieldPose(p,holder=false,defending=false,receiver=false,override=null){
   const ankle=[side*wide+travel*stride*sideMove,.13+lift+jump,travel*stride*forward+.025];
   if(tr){ankle[2]=mix(ankle[2],side===-1?.20:-.16,throwWeight*.85);ankle[1]+=jump>0?(side===1?.075:.02)*Math.sin(Math.PI*clamp(throwT/2,0,1)):0}
   const leg=jointIK(hip,ankle,.445,.425,[side*.09,0,1]);
-  const shoulder=torso(side*.22,1.48,0),swing=-travel*.25*move;
-  let hand=torso(side*.26,1.08+.10*run,.17+swing);
-  const guard=torso(side*(.37+.06*run),1.43+.15*(1-run),.32);
-  hand=mix3(hand,guard,def);
+  const shoulder=torso(side*.22,1.48,0),swing=-travel*.27*move;
+  // The arms stay close to the ribs; the forearms swing opposite the legs.
+  const runnerHand=torso(side*(.223-.018*run),1.06+.18*run+.06*Math.max(0,swing/.27),.075+.13*run+swing);
+  let hand=runnerHand;
+  // Keep the high defensive guard only when planted or moving slowly.
+  // Even a defender returning at speed uses a compact running arm action.
+  const guardWeight=p.role===0?def:def*(1-.88*ease((vel-.20)/2.15));
+  const guard=torso(side*(p.role===0?.37:mix(.34,.26,move)),1.44+.14*(1-run),.29);
+  hand=mix3(hand,guard,guardWeight);
   const dribblePhase=((p.step/(Math.PI*1.35))%1+1)%1;
   const dribbleDepth=Math.sin(Math.PI*dribblePhase);
-  const carry=side===1?torso(.22,1.19-.24*move*dribbleDepth,.34+.04*move):torso(-.12-.13*move,1.19-.08*move,.34-.11*move);
+  const carry=side===1?torso(.21,1.19-.24*move*dribbleDepth,.34+.04*move):mix3(torso(-.12,1.19,.34),runnerHand,move*.90);
   hand=mix3(hand,carry,hold);
   hand=mix3(hand,torso(side*.14,1.31,.45),receive*(1-hold));
   if(tr){const k=throwKey(throwT,shot)[side===1?0:1];hand=mix3(hand,torso(...k),throwWeight)}
-  const arm=jointIK(shoulder,hand,.295,.275,[side*.8,-.52,-.13]);
+  // Choose the elbow bend behind / below the shoulder rather than out sideways.
+  // Keep the outward bend for the keeper, planted blocking and overhead throw only.
+  const outward=Math.max(guardWeight*(p.role===0?1:.55),throwWeight);
+  const hint=mix3([side*.035,-.85,-.65],[side*.80,-.52,-.13],outward);
+  const arm=jointIK(shoulder,hand,.295,.275,hint);
   limbs.push({side,hip,knee:leg.mid,foot:leg.end,shoulder,elbow:arm.mid,hand:arm.end});
  }
  const right=limbs[1].hand,left=limbs[0].hand;
@@ -154,7 +163,7 @@ function fieldPose(p,holder=false,defending=false,receiver=false,override=null){
 }
 function syncMotion(p,dt,attackTeam){
  const m=p.motion||(p.motion={x:0,z:0,def:0,hold:0,receive:0});
- const t=1-Math.exp(-dt*13),owner=M.ball.owner===p,receiving=M.ball.flight?.target===p&&M.ball.flight.kind==='pass';
+ const t=1-Math.exp(-dt*13),owner=M.ball.owner===p,receiving=M.ball.flight?.target===p&&M.ball.flight.kind==='pass'&&dist(p,M.ball)<2.7;
  m.x=mix(m.x,p.vx,t);m.z=mix(m.z,p.vz,t);m.def=mix(m.def,p.role!==0&&attackTeam!==undefined&&attackTeam!==p.team?1:0,t);
  m.hold=mix(m.hold,owner?1:0,t);m.receive=mix(m.receive,receiving||p.catchTime>0?1:0,t);
  p.catchTime=Math.max(0,(p.catchTime||0)-dt);
