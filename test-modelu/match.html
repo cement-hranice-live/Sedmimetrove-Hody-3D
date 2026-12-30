@@ -992,14 +992,14 @@ function buildMatchHeads(rig){
     const a=index?index.getX(i):i,b=index?index.getX(i+1):i+1,c=index?index.getX(i+2):i+2;if(valid[a]&&valid[b]&&valid[c])triangles.push(a,b,c);
    }
    if(!triangles.length)continue;
-   const step=mobile?.008:.005,map=new Map(),vertices=[],texcoords=[],ids=[];
-   for(const id of triangles){const k=id*3,x=xyz[k],y=xyz[k+1],z=xyz[k+2],u=uv?uv.getX(id):0,v=uv?uv.getY(id):0,key=[Math.round(x/step),Math.round(y/step),Math.round(z/step),Math.round(u*96),Math.round(v*96)].join(',');
-    let j=map.get(key);if(j===undefined){j=vertices.length/3;map.set(key,j);vertices.push(x,y,z);texcoords.push(u,v)}ids.push(j);
+   const map=new Map(),vertices=[],texcoords=[],ids=[],normals=[],sourceNormals=geo.attributes.normal,normalMatrix=new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld),normal=new THREE.Vector3();
+   for(const id of triangles){const k=id*3,x=xyz[k],y=xyz[k+1],z=xyz[k+2],u=uv?uv.getX(id):0,v=uv?uv.getY(id):0,key=id;
+    let j=map.get(key);if(j===undefined){j=vertices.length/3;map.set(key,j);vertices.push(x,y,z);texcoords.push(u,v);if(sourceNormals){normal.fromBufferAttribute(sourceNormals,id).applyMatrix3(normalMatrix).normalize();normals.push(normal.x,normal.y,normal.z)}}ids.push(j);
    }
    const clean=[];for(let i=0;i<ids.length;i+=3)if(ids[i]!==ids[i+1]&&ids[i+1]!==ids[i+2]&&ids[i]!==ids[i+2])clean.push(ids[i],ids[i+1],ids[i+2]);
    if(!clean.length)continue;
    for(let i=0;i<vertices.length;i+=3)bounds.expandByPoint(pt.fromArray(vertices,i));
-   partsData.push({vertices,texcoords,indices:clean,original});
+   partsData.push({vertices,texcoords,normals,indices:clean,original});
   }
  });
  const size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3());
@@ -1007,11 +1007,11 @@ function buildMatchHeads(rig){
  const scale=.278/size.y,created=[];
  for(const p of partsData){
   const geometry=new THREE.BufferGeometry();for(let i=0;i<p.vertices.length;i+=3){p.vertices[i]=(p.vertices[i]-center.x)*scale;p.vertices[i+1]=(p.vertices[i+1]-center.y)*scale;p.vertices[i+2]=(p.vertices[i+2]-center.z)*scale}
-  geometry.setAttribute('position',new THREE.Float32BufferAttribute(p.vertices,3));geometry.setAttribute('uv',new THREE.Float32BufferAttribute(p.texcoords,2));geometry.setIndex(p.indices);geometry.computeVertexNormals();geometry.computeBoundingSphere();
-  const material=p.original.clone();material.vertexColors=false;material.aoMap=null;material.envMapIntensity=.22;
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(p.vertices,3));geometry.setAttribute('uv',new THREE.Float32BufferAttribute(p.texcoords,2));geometry.setIndex(p.indices);if(p.normals.length===p.vertices.length)geometry.setAttribute('normal',new THREE.Float32BufferAttribute(p.normals,3));else geometry.computeVertexNormals();geometry.computeBoundingSphere();
+  const material=p.original.clone();material.vertexColors=false;material.aoMap=null;material.normalMap=null;material.bumpMap=null;material.roughness=.85;material.envMapIntensity=.22;
   const inst=new THREE.InstancedMesh(geometry,material,14);inst.frustumCulled=false;inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const hidden=new THREE.Matrix4().makeScale(0,0,0);
-  for(let i=0;i<14;i++){inst.setMatrixAt(i,hidden);const tone=.86+.14*((i*7%11)/10);inst.setColorAt(i,new THREE.Color().setRGB(tone,Math.min(1,tone+.023),Math.min(1,tone+.035)))}
+  for(let i=0;i<14;i++){inst.setMatrixAt(i,hidden);const tone=.96+.04*((i*7%11)/10);inst.setColorAt(i,new THREE.Color().setRGB(tone,Math.min(1,tone+.023),Math.min(1,tone+.035)))}
   inst.instanceColor.needsUpdate=true;created.push(inst);
  }
  for(const mesh of created){matchHeadMeshes.push(mesh);scene.add(mesh)}
@@ -1138,12 +1138,71 @@ function updateDetailedKeeper(k,p){
  }
  rig.position.y+=jump;group.updateMatrixWorld(true);detail.updateElbows();
 }
+// One reusable full-body skinned field player for close-up views, using the
+// existing training character instead of exposing simplified joints at eye level.
+let closeFieldRig=null;
+async function setupCloseField(rig,attach,makeAthlete,loadKit){
+ const textures=await loadKit(),refresh=[],jersey={name:'CEMENT',number:2,kit:'original'};
+ attach(rig,textures,()=>jersey,refresh);
+ rig.updateMatrixWorld(true);
+ const height=new THREE.Box3().setFromObject(rig).getSize(new THREE.Vector3()).y;if(height<.1)throw Error('Výška hráče');
+ rig.scale.multiplyScalar(1.82/height);rig.updateMatrixWorld(true);
+ rig.position.y-=new THREE.Box3().setFromObject(rig).min.y;
+ const joints={};rig.traverse(o=>{if(o.isBone)joints[o.name]=o;if(o.isMesh){o.castShadow=false;o.receiveShadow=false;o.frustumCulled=false}});
+ const sides=['Right','Left'];if(sides.some(n=>['Arm','ForeArm','Hand','UpLeg','Leg','Foot'].some(q=>!joints[n+q])))throw Error('Kostra hráče');
+ const pos=b=>b.getWorldPosition(new THREE.Vector3()),right=pos(joints.RightArm).sub(pos(joints.LeftArm));right.y=0;right.normalize();
+ const front=keeperUp.clone().cross(right).normalize();
+ rig.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(keeperUp,-Math.atan2(front.x,front.z)));rig.updateMatrixWorld(true);
+ const middle=pos(joints.RightFoot).add(pos(joints.LeftFoot)).multiplyScalar(.5);rig.position.x-=middle.x;rig.position.z-=middle.z;rig.updateMatrixWorld(true);
+ let athlete=null;try{athlete=makeAthlete(rig,{keeper:true})}catch(e){console.warn('Detail dlaní:',e)}
+ const rest=Object.values(joints).map(b=>[b,b.quaternion.clone()]),feet=sides.map(n=>joints[n+'Foot'].getWorldQuaternion(new THREE.Quaternion()));
+ const group=new THREE.Group();group.add(rig);scene.add(group);group.visible=false;
+ closeFieldRig={group,rig,joints,rest,feet,athlete,base:rig.position.clone(),jersey,refresh,id:-1,last:-100};
+}
+const closeDir=new THREE.Vector3(),closeDelta=new THREE.Vector3();
+function selectCloseField(){
+ if(!closeFieldRig)return null;camera.getWorldDirection(closeDir);
+ let best=null,score=Infinity;
+ for(const p of M.players){
+  if(p.role===0||p===M.aimOwner)continue;
+  closeDelta.set(p.x-camera.position.x,1.15-camera.position.y,p.z-camera.position.z);
+  const d=closeDelta.length(),f=closeDelta.dot(closeDir)/Math.max(.001,d);
+  if(d>8.3||f<.50)continue;
+  const rank=d+(1-f)*2-(p.id===closeFieldRig.id?.5:0);
+  if(rank<score){score=rank;best=p}
+ }
+ closeFieldRig.group.visible=!!best;return best;
+}
+function updateCloseField(k,p,pose){
+ const {group,rig,joints,rest,feet,jersey,refresh}=k;
+ group.position.set(p.x,0,p.z);group.rotation.y=p.angle;
+ const changed=k.id!==p.id,now=performance.now()/1000;
+ if(changed){k.id=p.id;jersey.name=p.team===0?'CEMENT':'HOSTÉ';jersey.number=p.role+1;jersey.kit=p.team===0?'original':'alternate';for(const repaint of refresh)repaint()}
+ if(!changed&&now-k.last<1/(mobile?24:30))return;k.last=now;
+ for(const [bone,q] of rest)bone.quaternion.copy(q);
+ rig.position.copy(k.base);rig.position.y+=pose.root;group.updateMatrixWorld(true);
+ const pos=b=>b.getWorldPosition(new THREE.Vector3());
+ const world=a=>group.localToWorld(new THREE.Vector3(...a));
+ const setWorld=(b,q)=>{b.quaternion.copy(b.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q)).normalize();b.updateWorldMatrix(true,true)};
+ const spine=joints.Spine01||joints.Spine,front=new THREE.Vector3(Math.sin(p.angle),0,Math.cos(p.angle)),right=new THREE.Vector3(front.z,0,-front.x);
+ if(spine){const pitch=new THREE.Quaternion().setFromAxisAngle(right,pose.pitch),roll=new THREE.Quaternion().setFromAxisAngle(front,-pose.roll);setWorld(spine,roll.multiply(pitch).multiply(spine.getWorldQuaternion(new THREE.Quaternion())))}
+ for(const [index,name] of ['Right','Left'].entries()){
+  const limb=pose.limbs[name==='Right'?1:0],thigh=joints[name+'UpLeg'],shin=joints[name+'Leg'],foot=joints[name+'Foot'];
+  keeperLeg(thigh,shin,foot,world(limb.foot),world(limb.knee).sub(pos(thigh)));
+  setWorld(foot,group.quaternion.clone().multiply(feet[index]));
+  const upper=joints[name+'Arm'],fore=joints[name+'ForeArm'],hand=joints[name+'Hand'];
+  keeperLeg(upper,fore,hand,world(limb.hand),world(limb.elbow).sub(pos(upper)));
+  if(k.athlete){k.athlete.aimPalm(name,pos(hand).sub(pos(fore)).normalize(),front)}
+ }
+ if(k.athlete?.updateElbows)k.athlete.updateElbows();
+ group.updateMatrixWorld(true);
+}
 async function loadDetailedKeepers(){
  try{
-  const [{GLTFLoader},{attachCementKit,makeCementAthlete}]=await Promise.all([import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js'),import('./cement-athlete.js?v=__ATHLETE_HASH__')]);
+  const [{GLTFLoader},{attachCementKit,makeCementAthlete,loadCementKit}]=await Promise.all([import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js'),import('./cement-athlete.js?v=__ATHLETE_HASH__')]);
   const model=await new GLTFLoader().loadAsync('../test-postav/cement-player.glb?v=__MODEL_HASH__');
-  const rigs=[model.scene,copyMatchRig(model.scene)];let i=0;
-  const next=()=>{try{addDetailedKeeper(rigs[i],i,attachCementKit,makeCementAthlete);if(!matchHeadMeshes.length){try{buildMatchHeads(rigs[i])}catch(e){console.warn('Detailní obličeje:',e)}}}catch(e){console.warn('Detailní brankář:',e)}i++;if(i<2){if(typeof requestIdleCallback==='function')requestIdleCallback(next,{timeout:1500});else setTimeout(next,80)}};
+  const rigs=[model.scene,copyMatchRig(model.scene)],closeRig=copyMatchRig(model.scene);closeRig.traverse(o=>{if(o.isSkinnedMesh)o.geometry=o.geometry.clone()});let i=0;
+  const next=()=>{try{addDetailedKeeper(rigs[i],i,attachCementKit,makeCementAthlete);if(!matchHeadMeshes.length){try{buildMatchHeads(rigs[i])}catch(e){console.warn('Detailní obličeje:',e)}}}catch(e){console.warn('Detailní brankář:',e)}i++;if(i<2){if(typeof requestIdleCallback==='function')requestIdleCallback(next,{timeout:1500});else setTimeout(next,80)}else{const load=()=>setupCloseField(closeRig,attachCementKit,makeCementAthlete,loadCementKit).catch(e=>console.warn('Detail hráče:',e));if(typeof requestIdleCallback==='function')requestIdleCallback(load,{timeout:1800});else setTimeout(load,150)}};
   if(typeof requestIdleCallback==='function')requestIdleCallback(next,{timeout:1800});else setTimeout(next,80)
  }catch(e){console.warn('Model brankáře nedostupný:',e)}
 }
@@ -1208,15 +1267,16 @@ function shapeHand(p,ix,side,elbow,hand,color){
  stamp(parts.thumbs,ix,-side*.039,.011,.010,.015,.033,.014);
  for(let j=0;j<4;j++)stamp(parts.fingers,ix*4+j,(j-1.5)*.017,.047+(1-Math.abs(j-1.5)/2)*.009,.006,.010,.026,.012);
 }
-function renderPlayers(){const attackTeam=M.ball.owner?.team??M.ball.flight?.team;let ownerBall=null;
+function renderPlayers(){const attackTeam=M.ball.owner?.team??M.ball.flight?.team;let ownerBall=null;const closePlayer=selectCloseField();
  for(const p of M.players){
  const detail=p.role===0&&detailedKeepers[p.team];
  if(detail){updateDetailedKeeper(detail,p);obj.position.set(p.x,.028,p.z);obj.rotation.set(-Math.PI/2,0,0);obj.scale.set(.36,.26,1);obj.updateMatrix();parts.shadow.setMatrixAt(p.id,obj.matrix);continue}
- const i=p.id,c=teamColor(p),s=skin[p.role],h=hair[(p.role+p.team*2)%7],angle=p.angle,owner=M.ball.owner===p,defending=p.role!==0&&attackTeam!==undefined&&attackTeam!==p.team;
+ const i=p.id,c=teamColor(p),s=p.role!==0&&matchHeadMeshes.length?0xcfaa92:skin[p.role],h=hair[(p.role+p.team*2)%7],angle=p.angle,owner=M.ball.owner===p,defending=p.role!==0&&attackTeam!==undefined&&attackTeam!==p.team;
  const pose=fieldPose(p,owner,defending,M.ball.flight?.target===p),point=(x,y,z)=>localToMatch(p,[x,y,z]);
+ let closeActive=false;if(p===closePlayer){try{updateCloseField(closeFieldRig,p,pose);closeActive=true}catch(e){closeFieldRig.group.visible=false;console.warn('Detail hráče:',e);closeFieldRig=null}}
  const put=(m,k,x,y,z,sx,sy,sz,col,upper=false)=>{const a=point(...(upper?pose.torso(x,y,z):[x,y,z]));instance(m,k,...a,sx,sy,sz,angle,col,upper?pose.pitch:0,upper?-pose.roll:0)};
  put(parts.body,i,0,1.25,0,1,1,.71,c,true);put(parts.stripe,i,0,1.54,0,.082,.026,.076,0xe8eff5,true);put(parts.waist,i,0,1.012,0,.193,.10,.118,0x222b37,true);
- put(parts.neck,i,0,1.55,0,.065,.13,.065,s,true);
+ put(parts.neck,i,0,1.56,0,.071,.105,.068,s,true);
  if(matchHeadMeshes.length&&p.role!==0){put(parts.head,i,0,0,0,0,0,0,s);put(parts.hair,i,0,0,0,0,0,0,h);for(const mesh of matchHeadMeshes)put(mesh,i,0,1.715,.003,1,1,1,undefined,true)}
  else{put(parts.head,i,0,1.70,.005,.105,.139,.111,s,true);put(parts.hair,i,0,1.772,-.027,.109,.080,.111,h,true)}
  for(const limb of pose.limbs){const side=limb.side,j=side===1?1:0,ix=i*2+j,k=i*4+j*2;
@@ -1233,7 +1293,7 @@ function renderPlayers(){const attackTeam=M.ball.owner?.team??M.ball.flight?.tea
   const f=limb.foot;
   put(parts.shoes,ix,f[0],Math.max(.074,f[1]-.057),f[2]+.052,.084,.073,.147,p.team===0?0xe5ebef:0xeeeeeb);
   put(parts.soles,ix,f[0],Math.max(.024,f[1]-.105),f[2]+.057,.088,.023,.153,0x384657);
-  instance(parts.shoulders,ix,...shoulder,.097,.100,.103,angle,c);
+  instance(parts.shoulders,ix,...shoulder,p.role===0?.097:.082,p.role===0?.100:.084,p.role===0?.103:.084,angle,c);
   const sleeveEnd=shoulder.map((v,j)=>mix(v,elbow[j],.46));
   if(p.role===0){
   segment(parts.arms,k,shoulder,elbow,.069,s);segment(parts.arms,k+1,elbow,hand,.054,s);segment(parts.sleeves,ix,shoulder,sleeveEnd,.082,c);
@@ -1243,7 +1303,7 @@ function renderPlayers(){const attackTeam=M.ball.owner?.team??M.ball.flight?.tea
  const badge=badges[i];if(p.role!==0)badge.visible=true;badge.position.set(...point(...pose.torso(0,1.32,-.177)));badge.rotation.set(-pose.pitch,angle+Math.PI,pose.roll,'YXZ');
  obj.position.set(p.x,.028,p.z);obj.rotation.set(-Math.PI/2,0,0);obj.scale.set(.36,.26,1);obj.updateMatrix();parts.shadow.setMatrixAt(i,obj.matrix);
  if(p.role!==0&&!colorsReady)hideLimbParts(p);
- if(p.role!==0&&M.phase==='aim'&&M.aimOwner===p){
+ if(p.role!==0&&((M.phase==='aim'&&M.aimOwner===p)||closeActive)){
   // First-person view must not clip through the shooter's own head or shoulders.
   obj.position.set(0,0,0);obj.rotation.set(0,0,0);obj.scale.set(0,0,0);obj.updateMatrix();
   for(const [name,count] of Object.entries({body:1,shoulders:2,stripe:1,waist:1,shoes:2,soles:2,head:1,hair:1,neck:1,hands:2,thumbs:2,fingers:8})){for(let j=0;j<count;j++)parts[name].setMatrixAt(i*count+j,obj.matrix)}
