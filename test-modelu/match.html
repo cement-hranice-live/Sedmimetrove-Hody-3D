@@ -8,6 +8,8 @@
 #aimDock{pointer-events:none;position:absolute;top:auto;bottom:max(28px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:12px;padding:12px 14px;background:#102b40ec;border:1px solid #6b9eb6;border-radius:14px;max-width:94%;text-align:left}#aimDock button{pointer-events:auto;font-size:12px;white-space:nowrap}#aimDock strong{display:block;color:#fff4ab;font-size:14px}#aimDock small{display:block;color:#d4e5ee;font-size:11px;margin-top:3px}
 #aimGrid{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;background:none;border:0}
 body[data-aim="true"] #score,body[data-aim="true"] #controls,body[data-aim="true"] #tools,body[data-aim="true"] #mini,body[data-aim="true"] #message{visibility:hidden;pointer-events:none}
+body[data-referee-cut="true"] #controls,body[data-referee-cut="true"] #mini,body[data-referee-cut="true"] #score,body[data-referee-cut="true"] #tools{visibility:hidden;pointer-events:none}
+body[data-referee-cut="true"] #message{position:absolute;bottom:max(16px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);max-width:90%;width:max-content;margin:0;padding:10px 16px;font-size:13px;border-radius:12px;box-shadow:0 6px 20px #0006;text-align:center}
 body[data-aim="true"] #aimDock{top:max(5px,env(safe-area-inset-top));bottom:auto;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 20px);padding:4px 5px 4px 10px;gap:12px;border-radius:20px;background:#102b40b0;box-shadow:none}
 body[data-aim="true"] #aimDock button{padding:7px 10px;min-height:32px;border-radius:18px;box-shadow:none}
 body[data-aim="true"] #aimDock strong{font-size:12px;white-space:nowrap}body[data-aim="true"] #aimDock small{display:none}
@@ -237,7 +239,7 @@ function awardSetPiece(team,spot,kind='free',reason='FAUL',preferred=null,card=n
  }
  taker.x=place.x;taker.z=place.z;taker.angle=Math.atan2(-place.x,goal-place.z);setOwner(taker);
  const label=kind==='seven'?'7M HOD':'VOLNÝ HOD',side=team===0?'CEMENT':'SOUPEŘ';
- M.setPiece={team,taker,kind,ready:card?1.5:.85,wait:0,label:reason+' • '+label+' • '+side};M.refSignal={team,kind,card,x:place.x,z:place.z,age:0};M.stealWait=1.1;note(M.setPiece.label,1.5);
+ M.setPiece={team,taker,kind,ready:card?2.6:1.75,wait:0,label:reason+' • '+label+' • '+side};M.refSignal={team,kind,card,x:place.x,z:place.z,age:0};M.stealWait=1.1;note(M.setPiece.label,1.5);
 }
 function personalPenalty(p,severe){
  // Keep at least two active outfield roles in this miniature game without a full bench system.
@@ -1229,7 +1231,7 @@ async function setupCloseField(rig,attach,makeAthlete,loadKit,official=false){
 const closeDir=new THREE.Vector3(),closeDelta=new THREE.Vector3();
 function selectCloseField(){
  if(!closeFieldRig)return null;
- if(M.phase==='aim'){closeFieldRig.group.visible=false;return null}
+ if(M.phase==='aim'||refereeCutActive){closeFieldRig.group.visible=false;return null}
  camera.getWorldDirection(closeDir);
  let best=null,score=Infinity;
  for(const p of M.players){
@@ -1404,7 +1406,7 @@ function updateOfficials(dt){
   const team=M.ball.owner?.team??M.ball.flight?.team??0,dir=direction(team),near=!!signal&&(M.setPiece||signal.age<2.1);
   const tz=i===0?clamp((near?signal.z:M.ball.z)-dir*2.7,-17.5,17.5):dir*20.55,tx=i===0?-10.35:Math.abs(g.position.z-tz)>3.5?10.35:5.0;
   if(!r.initialized){g.position.set(tx,0,tz);r.initialized=true}
-  const dx=tx-g.position.x,dz=tz-g.position.z,d=Math.hypot(dx,dz),step=Math.min(d,dt*(i===0?4.8:5.9));if(step>0&&d>.001){g.position.x+=dx*step/d;g.position.z+=dz*step/d}
+  const dx=tx-g.position.x,dz=tz-g.position.z,d=Math.hypot(dx,dz),step=refereeCutActive&&i===0?0:Math.min(d,dt*(i===0?4.8:5.9));if(step>0&&d>.001){g.position.x+=dx*step/d;g.position.z+=dz*step/d}
   const lookX=near?signal.x:M.ball.x,lookZ=near?signal.z:M.ball.z;g.rotation.y=Math.atan2(lookX-g.position.x,lookZ-g.position.z);
   r.walk+=step*2.7;const swing=Math.min(1,step/Math.max(.001,dt*2)),w=Math.sin(r.walk)*swing;
   for(let j=0;j<2;j++){const s=j?1:-1;r.legs[j].rotation.x=s*w*.42;r.arms[j].rotation.x=-s*w*.36;r.arms[j].rotation.z=s*.07}
@@ -1458,13 +1460,13 @@ function renderPlayers(){const attackTeam=M.ball.owner?.team??M.ball.flight?.tea
  const badge=badges[i];if(p.role!==0){badge.visible=true;refreshMatchBadge(p,badge)}badge.position.set(...point(...pose.torso(0,1.32,-.177)));badge.rotation.set(-pose.pitch,angle+Math.PI,pose.roll,'YXZ');
  obj.position.set(p.x,.028,p.z);obj.rotation.set(-Math.PI/2,0,0);obj.scale.set(.36,.26,1);obj.updateMatrix();parts.shadow.setMatrixAt(i,obj.matrix);
  if(p.role!==0&&!colorsReady)hideLimbParts(p);
- if(p.role!==0&&(M.phase==='aim'||closeActive||!activePlayer(p))){
+ if(p.role!==0&&(M.phase==='aim'||refereeCutActive||closeActive||!activePlayer(p))){
   // During aiming hide every field player (both teams) without changing match logic.
   // The target goalkeeper stays visible; leaving aim restores the normal models.
   obj.position.set(0,0,0);obj.rotation.set(0,0,0);obj.scale.set(0,0,0);obj.updateMatrix();
   for(const [name,count] of Object.entries({body:1,shoulders:2,stripe:1,waist:1,shoes:2,soles:2,head:1,hair:1,neck:1,hands:2,thumbs:2,fingers:8})){for(let j=0;j<count;j++)parts[name].setMatrixAt(i*count+j,obj.matrix)}
   for(const mesh of matchHeadMeshes)mesh.setMatrixAt(i,obj.matrix);badge.visible=false;
-  if(M.phase==='aim'||!activePlayer(p))parts.shadow.setMatrixAt(i,obj.matrix);
+  if(M.phase==='aim'||refereeCutActive||!activePlayer(p))parts.shadow.setMatrixAt(i,obj.matrix);
   const slot=(p.team*6+p.role-1)*4;limbPositions.fill(0,slot*limbVerts*3,(slot+4)*limbVerts*3);
  }
  if(owner)ownerBall=point(...pose.ballLocal);
@@ -1472,7 +1474,7 @@ function renderPlayers(){const attackTeam=M.ball.owner?.team??M.ball.flight?.tea
  limbGeometry.attributes.position.needsUpdate=true;limbGeometry.attributes.normal.needsUpdate=true;limbGeometry.attributes.color.needsUpdate=true;
  for(const m of matchHeadMeshes)m.instanceMatrix.needsUpdate=true;
  for(const m of Object.values(parts)){m.instanceMatrix.needsUpdate=true;if(!colorsReady&&m.instanceColor)m.instanceColor.needsUpdate=true}
- colorsReady=true;const p=controlPlayer();marker.position.set(p.x,.067,p.z);marker.visible=M.phase==='play';facingArrow.position.set(p.x,.074,p.z);facingArrow.rotation.y=p.angle;facingArrow.visible=M.phase==='play';
+ colorsReady=true;const p=controlPlayer();marker.position.set(p.x,.067,p.z);marker.visible=M.phase==='play'&&!refereeCutActive;facingArrow.position.set(p.x,.074,p.z);facingArrow.rotation.y=p.angle;facingArrow.visible=M.phase==='play'&&!refereeCutActive;
  const o=M.ball.owner,f=M.ball.flight;
  if(o?.role===0&&detailedKeepers[o.team]&&(!o.keeperSave||o.keeperSave.age>o.keeperSave.duration+.25)){
   const d=detailedKeepers[o.team].detail;ball.position.copy(d.handCenter('Right')).add(d.handCenter('Left')).multiplyScalar(.5);
@@ -1480,7 +1482,7 @@ function renderPlayers(){const attackTeam=M.ball.owner?.team??M.ball.flight?.tea
  else if(f?.elapsed<0&&f.thrower?.role===0&&detailedKeepers[f.team])ball.position.copy(detailedKeepers[f.team].detail.handCenter('Right'));
  else if(f?.elapsed<0&&f.thrower){const q=f.thrower;ball.position.set(...localToMatch(q,fieldPose(q).ballLocal))}
  else ball.position.set(M.ball.x,M.ball.y,M.ball.z);
- ballRing.position.set(ball.position.x,.059,ball.position.z);ballRing.visible=M.phase!=='aim'&&!M.goalPause;
+ ball.visible=!refereeCutActive;ballRing.position.set(ball.position.x,.059,ball.position.z);ballRing.visible=M.phase!=='aim'&&!refereeCutActive&&!M.goalPause;
 }
 let input={x:0,y:0,sprint:false},pointer=null,viewMode=0,last=performance.now(),accum=0,uiTime=0;
 const keys=new Set(),joy=$('joy'),knob=$('knob');
@@ -1510,6 +1512,25 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&M.phase===
 const cameraFocus=new THREE.Vector3(),cameraTarget=new THREE.Vector3();
 const aimGrid=$('aimGrid'),aimDock=$('aimDock'),aimHint=$('aimHint'),aimRay=new THREE.Raycaster(),aimNdc=new THREE.Vector2(),aimHit=new THREE.Vector3(),aimPlane=new THREE.Plane(new THREE.Vector3(0,0,1),20),savedCamera=new THREE.Vector3();
 let aimViewActive=false,savedFov=49,lastCameraDirection=0;
+let refereeCutActive=false,refereeReturn=null;
+const refereeCameraPos=new THREE.Vector3(),refereeCameraFocus=new THREE.Vector3();
+function refereeShotPlan(r,signal,aspect){
+ // A front three-quarter broadcast angle from inside the sideline, with space above the raised card.
+ const angle=signal.card||signal.kind==='seven'?Math.atan2(signal.x-r.x,signal.z-r.z):(direction(signal.team)<0?Math.PI:0);
+ const fx=Math.sin(angle),fz=Math.cos(angle),offsetX=clamp(1.05+fx*2.05,.65,3.10),offsetZ=fz*2.65;
+ return {x:r.x+offsetX,y:1.50,z:clamp(r.z+offsetZ,-21,21),focusY:1.29,fov:aspect<.9?47:42};
+}
+function syncRefereeCamera(dt){
+ const active=!!(M.setPiece&&M.setPiece.ready>0&&M.refSignal&&(M.phase==='play'||M.phase==='paused'));
+ if(active!==refereeCutActive){refereeCutActive=active;document.body.dataset.refereeCut=String(active);
+  if(active){refereeReturn={position:camera.position.clone(),quaternion:camera.quaternion.clone(),focus:cameraFocus.clone(),fov:camera.fov};clearInput();$('message').dataset.referee='true';$('message').textContent=M.setPiece.label;}
+  else if(refereeReturn){camera.position.copy(refereeReturn.position);camera.quaternion.copy(refereeReturn.quaternion);cameraFocus.copy(refereeReturn.focus);camera.fov=refereeReturn.fov;camera.updateProjectionMatrix();camera.updateMatrixWorld(true);refereeReturn=null;}
+ }
+ if(!active)return false;
+ const r=officials[0].group.position,plan=refereeShotPlan(r,M.refSignal,camera.aspect);
+ refereeCameraPos.set(plan.x,plan.y,plan.z);refereeCameraFocus.set(r.x,plan.focusY,r.z);
+ camera.position.copy(refereeCameraPos);camera.fov=plan.fov;camera.updateProjectionMatrix();camera.lookAt(refereeCameraFocus);camera.updateMatrixWorld(true);return true;
+}
 function syncAimView(){
  const active=M.phase==='aim';
  if(active!==aimViewActive){
@@ -1568,6 +1589,7 @@ function cameraPlan(mode,p,b,dir,aspect){
  height:(portrait?13.9:9.4)+spread,back:Math.min((portrait?8.6:7.5)+spread*.42,Math.max(4,21.1+dir*z)),fov:portrait?57:51};
 }
 function cameraUpdate(dt){
+ if(syncRefereeCamera(dt))return;
  if(syncAimView()){configureGoalCamera();return}
  const p=controlPlayer(),dir=direction(0),b=M.ball,plan=cameraPlan(viewMode,p,b,dir,camera.aspect);
  const flip=lastCameraDirection!==dir,blend=flip?1:1-Math.exp(-dt*5);lastCameraDirection=dir;
