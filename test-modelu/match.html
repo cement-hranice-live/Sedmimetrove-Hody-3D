@@ -5,6 +5,8 @@
 <meta name="theme-color" content="#102b40"><title>Házená 3D – Zápas 7 na 7</title>
 <style>
 *{box-sizing:border-box}[hidden]{display:none!important}html,body{margin:0;height:100%;overflow:hidden;background:#142b3b;color:#f5fbff;font:600 14px system-ui,sans-serif;touch-action:none;overscroll-behavior:none}canvas{display:block}#world{position:fixed;inset:0}#hud{position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;align-items:center;padding:max(8px,env(safe-area-inset-top)) 10px max(14px,env(safe-area-inset-bottom))}button,a,select{font:inherit;color:inherit;pointer-events:auto;touch-action:manipulation;-webkit-tap-highlight-color:transparent}button,a{border:1px solid #6b9eb6;background:#153b52df;border-radius:12px;padding:10px 12px;text-align:center;text-decoration:none;box-shadow:0 3px 12px #06141b65}button:active{transform:scale(.97)}button:disabled{opacity:.42}#score{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center;background:#102b40f0;border:1px solid #6d9db9;border-radius:15px;box-shadow:0 5px 16px #132a4766;padding:8px 14px;width:min(490px,100%);text-align:center}.club{display:grid;gap:2px;align-items:center;font-size:10px;letter-spacing:.04em}.club strong{font-size:29px;line-height:1;font-variant-numeric:tabular-nums}.blue{color:#8edbff}.red{color:#ffacaa}#clock{font-size:23px;font-variant-numeric:tabular-nums;font-weight:850}#half{font-size:10px;color:#c7e1ed}#tools{display:flex;gap:6px;margin-top:6px}#tools button,#tools a{padding:7px 10px;font-size:11px}#message{margin-top:7px;background:#102b40e8;padding:5px 10px;border-radius:8px;font-size:12px;max-width:90%;text-align:center}#message:empty{display:none}#mini{position:absolute;right:11px;top:132px;border:1px solid #bad7e5;background:#0b243bcf;border-radius:8px;width:104px;height:63px}#controls{margin-top:auto;width:100%;display:flex;justify-content:space-between;align-items:flex-end;gap:14px;max-width:900px}#joy{width:128px;height:128px;position:relative;flex:0 0 128px;border-radius:50%;border:2px solid #a2cde1;background:#0b253c80;box-shadow:inset 0 2px 12px #081c2c75;pointer-events:auto;touch-action:none}#knob{position:absolute;left:50%;top:50%;width:51px;height:51px;border-radius:50%;transform:translate(-50%,-50%);background:linear-gradient(145deg,#8dcced,#266292);border:2px solid #dbf1ff;box-shadow:0 3px 8px #08182388;pointer-events:none}#actions{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(68px,1fr));min-width:145px}#actions button{font-size:12px;min-height:53px;padding:8px 6px;border-radius:15px;font-weight:800}#shoot{background:#1b6799ee;border-color:#a1dbfa}#pass{background:#1d5169e8}#who{grid-column:span 2;font-size:11px;text-align:right;color:#e5f7ff;text-shadow:0 2px 4px #000}dialog{border:1px solid #70a7c3;border-radius:20px;max-width:min(400px,calc(100% - 24px));width:100%;background:linear-gradient(155deg,#173e57,#0a2033);color:#eaf7ff;padding:22px;box-shadow:0 10px 45px #0008}dialog::backdrop{background:#071722af}dialog h1{font-size:24px;margin:0 0 12px}dialog p{font-weight:500;line-height:1.55;color:#cee4ef}dialog label{display:grid;gap:5px;margin:15px 0}dialog select{background:#12384f;border:1px solid #6b9eb6;border-radius:10px;padding:10px}dialog button,dialog a{display:block;width:100%;margin-top:8px}#start,#resume{background:#207bb0;border-color:#9bd3f4;font-weight:800}#error{position:fixed;inset:25% 15px auto;background:#102b40;border-radius:15px;padding:18px;text-align:center}#error[hidden]{display:none}@media (max-width:400px){#joy{width:112px;height:112px;flex-basis:112px}#actions{gap:7px}#mini{width:88px;height:53px}}@media (orientation:landscape) and (max-height:520px){#score{width:370px;padding:4px 10px}#clock{font-size:18px}.club strong{font-size:23px}#tools{position:absolute;top:8px;right:8px;flex-direction:column}#mini{top:12px;left:10px;right:auto}#message{margin-top:3px}#joy{width:112px;height:112px;flex-basis:112px}}
+#ballTag{position:fixed;z-index:5;pointer-events:none;left:0;top:0;will-change:transform;transform:translate(-50%,-100%);background:#182f3d;box-shadow:0 2px 6px #0009;border:1.5px solid #fff26a;color:#fff36c;border-radius:7px;padding:3px 6px;font-size:10px;font-weight:900;letter-spacing:.03em;white-space:nowrap;line-height:1.1}
+#ballTag[data-edge="false"]::after{content:"";position:absolute;left:50%;top:100%;margin-left:-5px;border:5px solid transparent;border-top-color:#fff26a}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 </head>
@@ -12,10 +14,10 @@
 <div id="world"></div><div id="hud">
 <div id="score"><div class="club blue"><span>CEMENT HRANICE</span><strong id="blueScore">0</strong></div><div><div id="clock">00:00</div><div id="half">1. POLOČAS</div></div><div class="club red"><span>SOUPEŘ</span><strong id="redScore">0</strong></div></div>
 <div id="tools"><button id="pause">Ⅱ Pauza</button><button id="view">Pohled: hráč</button><a href="./">Trénink</a></div>
-<div id="message" aria-live="polite"></div><canvas id="mini" width="208" height="126" aria-label="Přehled hřiště"></canvas>
+<div id="message" aria-live="polite"></div><canvas id="mini" width="208" height="126" aria-label="Přehled hřiště"></canvas><div id="ballTag" data-edge="false" aria-hidden="true">MÍČ</div>
 <div id="controls"><div id="joy" aria-label="Joystick"><div id="knob"></div></div><div id="actions"><div id="who">STŘEDNÍ SPOJKA</div><button id="pass">PŘIHRÁT</button><button id="shoot">STŘELA</button><button id="switch">PŘEPNOUT</button><button id="sprint">ZRYCHLIT</button></div></div>
 </div>
-<dialog id="menu"><h1 id="menuTitle">Zápas 7 proti 7</h1><p id="menuInfo">Ovládej modrý Cement Hranice. Joystickem se pohybuj, přihrávej a střílej. V obraně přepínej hráče a získávej míč. Brankáři hrají automaticky.</p><label id="lengthLabel">Délka poločasu<select id="length"><option value="180">3 minuty – rychlý zápas</option><option value="300">5 minut</option><option value="600">10 minut</option><option value="1800">30 minut – plný zápas</option></select></label><button id="start">ZAHÁJIT ZÁPAS</button><button id="resume" hidden>POKRAČOVAT</button><a href="./">Zpět do tréninku</a></dialog>
+<dialog id="menu"><h1 id="menuTitle">Zápas 7 proti 7</h1><p id="menuInfo">Ovládej modrý Cement Hranice. Joystickem se pohybuj, přihrávej a střílej. V obraně se automaticky přepíná nejbližší hráč k míči. Brankáři hrají automaticky.</p><label id="lengthLabel">Délka poločasu<select id="length"><option value="180">3 minuty – rychlý zápas</option><option value="300">5 minut</option><option value="600">10 minut</option><option value="1800">30 minut – plný zápas</option></select></label><button id="start">ZAHÁJIT ZÁPAS</button><button id="resume" hidden>POKRAČOVAT</button><a href="./">Zpět do tréninku</a></dialog>
 <div id="error" hidden>3D grafiku se nepodařilo spustit. Zkus otevřít hru v prohlížeči s podporou WebGL. <a href="./">Zpět</a></div>
 <script type="module">
 import * as THREE from 'three';
@@ -23,7 +25,7 @@ import * as THREE from 'three';
 const clamp=(v,a,b)=>Math.max(a,Math.min(v,b)),dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const roles=['BRANKÁŘ','LEVÉ KŘÍDLO','LEVÁ SPOJKA','STŘEDNÍ SPOJKA','PRAVÁ SPOJKA','PRAVÉ KŘÍDLO','PIVOT'];
 const lanes=[0,-8,-4.7,0,4.7,8,0];
-const M={players:[],score:[0,0],half:1,clock:0,halfLength:180,phase:'menu',selected:3,ball:{owner:null,flight:null,x:0,y:.12,z:0},restart:0,tip:'',tipTime:0,seed:4001,aiWait:0,stealWait:0};
+const M={players:[],score:[0,0],half:1,clock:0,halfLength:180,phase:'menu',selected:3,ball:{owner:null,flight:null,x:0,y:.12,z:0},restart:0,tip:'',tipTime:0,seed:4001,aiWait:0,stealWait:0,selectWait:0};
 function random(){M.seed=(Math.imul(M.seed,1664525)+1013904223)>>>0;return M.seed/4294967296}
 const direction=team=>(team===0?-1:1)*(M.half===1?1:-1);
 function teamPlayers(team){return M.players.filter(p=>p.team===team)}
@@ -40,17 +42,16 @@ function legal(p,x,z){x=clamp(x,-9.65,9.65);z=clamp(z,-19.65,19.65);
   x=clamp(base+dx*k,-9.65,9.65);z=s*(20-dz*k);
  }return {x,z:clamp(z,-19.65,19.65)}
 }
-function startMatch(length=180){M.halfLength=length;M.half=1;M.clock=0;M.score=[0,0];M.players=[];M.seed=4001;
+function startMatch(length=180){M.halfLength=length;M.half=1;M.clock=0;M.score=[0,0];M.players=[];M.seed=4001;M.selectWait=0;
  for(let team=0;team<2;team++)for(let role=0;role<7;role++)M.players.push({id:team*7+role,team,role,x:0,z:0,vx:0,vz:0,angle:0,step:0,action:0,hold:0});
  M.phase='play';kickoff(0,'ZAČÁTEK ZÁPASU');
 }
-function setOwner(p,announce=false){const prev=M.ball.owner;M.ball.owner=p;M.ball.flight=null;p.hold=0;M.aiWait=.38;M.ball.x=p.x;M.ball.z=p.z;M.ball.y=1.1;
- if(p.team===0&&p.role!==0)M.selected=p.id;
- else if(p.team===1&&(prev?.team!==1||M.selected===0)){const q=nearest(field(0),p);M.selected=q.id;}
+function setOwner(p,announce=false){M.ball.owner=p;M.ball.flight=null;p.hold=0;M.aiWait=.38;M.ball.x=p.x;M.ball.z=p.z;M.ball.y=1.1;
+ selectNearestBall(true);
  if(announce)note(p.team===0?'CEMENT ZÍSKAL MÍČ':'MÍČ PRO SOUPEŘE',.8)
 }
 function kickoff(team,msg){for(const p of M.players){const dir=direction(p.team);p.x=lanes[p.role]*.86;p.z=p.role===0?ownGoal(p.team)-Math.sign(ownGoal(p.team))*1.1:-dir*(p.role===6?3.2:7+Math.abs(p.x)*.24);p.vx=p.vz=0;p.angle=dir<0?Math.PI:0;p.action=0;}
- const p=teamPlayers(team)[3];p.x=0;p.z=0;setOwner(p);if(team===1)M.selected=3;M.restart=1.1;M.stealWait=1.4;note(msg,1.7)
+ const p=teamPlayers(team)[3];p.x=0;p.z=0;setOwner(p);M.restart=1.1;M.stealWait=1.4;note(msg,1.7)
 }
 function move(p,tx,tz,dt,speed){let dx=tx-p.x,dz=tz-p.z,l=Math.hypot(dx,dz),v=Math.min(speed,l/dt);
  if(l>.001){dx*=v/l;dz*=v/l}else dx=dz=0;
@@ -75,7 +76,16 @@ function shoot(p,aim=0){if(M.ball.owner!==p||p.role===0)return;const dir=directi
  launch(p,'shot',null,x,gz,y)
 }
 function controlPlayer(){const p=M.players[M.selected];return p?.team===0&&p.role!==0?p:field(0)[2]}
-function switchPlayer(){const own=M.ball.owner;if(own?.team===0&&own.role!==0){M.selected=own.id;return}const sorted=field(0).sort((a,b)=>dist(a,M.ball)-dist(b,M.ball));let i=sorted.findIndex(p=>p.id===M.selected);M.selected=sorted[(i+1)%Math.min(3,sorted.length)].id}
+// Držitel míče má přednost. Jinak volíme nejbližšího hráče v poli.
+function selectNearestBall(force=false){
+ const own=M.ball.owner;
+ const q=own?.team===0&&own.role!==0?own:nearest(field(0),own||M.ball);
+ if(!q||q.id===M.selected)return;
+ const p=controlPlayer(),point=own||M.ball;
+ // Malá hystereze a krátká prodleva zabraňují přeskakování mezi stejně vzdálenými hráči.
+ if(force||(!M.selectWait&&dist(p,point)-dist(q,point)>.45)){M.selected=q.id;M.selectWait=.28}
+}
+function switchPlayer(){selectNearestBall(true)}
 function defensiveAction(){const p=controlPlayer(),o=M.ball.owner;if(!o||o.team===0||o.role===0){switchPlayer();return}
  if(dist(p,o)<1.25&&M.stealWait<=0){p.action=.32;M.stealWait=.8;setOwner(p,true)}else note('PŘIBLIŽ SE K HRÁČI S MÍČEM',1.0)}
 function userAction(action,ux=0,uz=0){if(M.phase!=='play'||M.restart>0)return;const p=controlPlayer(),o=M.ball.owner;
@@ -107,10 +117,10 @@ function formation(p,owner){const dir=direction(p.team),has=owner?.team===p.team
 }
 function advance(dt,ux=0,uz=0,sprint=false){
  if(M.phase!=='play')return;
- M.tipTime=Math.max(0,M.tipTime-dt);M.aiWait=Math.max(0,M.aiWait-dt);M.stealWait=Math.max(0,M.stealWait-dt);
+ M.tipTime=Math.max(0,M.tipTime-dt);M.aiWait=Math.max(0,M.aiWait-dt);M.stealWait=Math.max(0,M.stealWait-dt);M.selectWait=Math.max(0,M.selectWait-dt);
  if(M.restart>0){M.restart=Math.max(0,M.restart-dt);return}
  M.clock+=dt;if(M.clock>=M.halfLength){M.clock=M.halfLength;M.phase=M.half===1?'halftime':'finished';return}
- const o=M.ball.owner,controlled=controlPlayer(),redChaser=o&&o.team===0&&o.role!==0?nearest(field(1),o):null;
+ selectNearestBall();const o=M.ball.owner,controlled=controlPlayer(),redChaser=o&&o.team===0&&o.role!==0?nearest(field(1),o):null;
  if(o)o.hold+=dt;
  for(const p of M.players){
   p.action=Math.max(0,p.action-dt);
@@ -196,7 +206,22 @@ function instance(mesh,i,x,y,z,sx,sy,sz,rotation=0,color){obj.position.set(x,y,z
 function segment(mesh,i,a,b,r,color){aV.set(...a);bV.set(...b);dv.subVectors(bV,aV);obj.position.copy(aV).add(bV).multiplyScalar(.5);const length=dv.length();obj.quaternion.setFromUnitVectors(Y,dv.normalize());obj.scale.set(r,length,r);obj.updateMatrix();mesh.setMatrixAt(i,obj.matrix);if(!colorsReady&&color!==undefined)mesh.setColorAt(i,new THREE.Color(color))}
 const badges=[];for(let i=0;i<14;i++){const c=document.createElement('canvas');c.width=64;c.height=64;const g=c.getContext('2d');g.fillStyle='#fff';g.textAlign='center';g.font='900 37px Arial';g.fillText(String(i%7+1),32,44);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const m=new THREE.Mesh(new THREE.PlaneGeometry(.27,.27),new THREE.MeshBasicMaterial({map:t,transparent:true,depthWrite:false,side:THREE.DoubleSide}));scene.add(m);badges.push(m)}
 const marker=new THREE.Mesh(new THREE.RingGeometry(.37,.45,32),new THREE.MeshBasicMaterial({color:0x9cf4ff,side:THREE.DoubleSide}));marker.rotation.x=-Math.PI/2;scene.add(marker);
-const ball=new THREE.Mesh(new THREE.SphereGeometry(.095,16,12),mat(0xf5b72b,.64));scene.add(ball);
+const ball=new THREE.Mesh(new THREE.SphereGeometry(.095,16,12),new THREE.MeshStandardMaterial({color:0xf9ff32,emissive:0x9f4d0c,emissiveIntensity:.42,roughness:.65}));scene.add(ball);
+const ballRing=new THREE.Mesh(new THREE.RingGeometry(.19,.28,24),new THREE.MeshBasicMaterial({color:0xfff039,side:THREE.DoubleSide,depthTest:false,depthWrite:false}));ballRing.rotation.x=-Math.PI/2;ballRing.renderOrder=10;scene.add(ballRing);
+const ballProjection=new THREE.Vector3(),ballTag=$('ballTag');
+function updateBallTag(){
+ camera.updateMatrixWorld(true);ballProjection.copy(ball.position).project(camera);
+ const x=(ballProjection.x*.5+.5)*innerWidth,y=(.5-ballProjection.y*.5)*innerHeight;
+ const lo=innerHeight<520?62:118,hi=innerHeight-(innerHeight<520?62:138);
+ const px=clamp(x,31,innerWidth-31),py=clamp(y-14,lo,Math.max(lo,hi));
+ const edge=Math.abs(px-x)>2||Math.abs(py-(y-14))>2||ballProjection.z>1||ballProjection.z<-1;
+ ballTag.style.transform='translate3d('+Math.round(px)+'px,'+Math.round(py)+'px,0) translate(-50%,-100%)';
+ const arrow=x<px-2?'← ':x>px+2?'→ ':y<py+12?'↑ ':y>py+16?'↓ ':'';
+ const label=edge?arrow+'MÍČ':'MÍČ';
+ if(ballTag.textContent!==label)ballTag.textContent=label;
+ if(ballTag.dataset.edge!==String(edge))ballTag.dataset.edge=String(edge);
+ ballTag.hidden=M.phase!=='play';
+}
 function renderPlayers(){for(const p of M.players){const i=p.id,c=teamColor(p),s=skin[p.role],h=hair[(p.role+p.team*2)%7],angle=p.angle,sn=Math.sin(angle),cs=Math.cos(angle),speed=Math.hypot(p.vx,p.vz),cycle=p.step;
  const point=(x,y,z)=>[p.x+x*cs+z*sn,y,p.z-x*sn+z*cs],put=(m,k,x,y,z,sx,sy,sz,col)=>{const a=point(x,y,z);instance(m,k,...a,sx,sy,sz,angle,col)};
  const bob=.025*Math.sin(cycle*2)*Math.min(1,speed/2),reach=p.action>0?Math.sin(p.action/.35*Math.PI):0;
@@ -222,6 +247,7 @@ function renderPlayers(){for(const p of M.players){const i=p.id,c=teamColor(p),s
  colorsReady=true;const p=controlPlayer();marker.position.set(p.x,.035,p.z);
  const o=M.ball.owner;if(o){const angle=o.angle,dribble=Math.abs(Math.sin(o.step*1.65)),moving=Math.hypot(o.vx,o.vz)>.4;ball.position.set(o.x+.30*Math.cos(angle)+.28*Math.sin(angle),moving?1.18-dribble*.99:1.18,o.z-.30*Math.sin(angle)+.28*Math.cos(angle));}
  else ball.position.set(M.ball.x,M.ball.y,M.ball.z);
+ ballRing.position.set(ball.position.x,.046,ball.position.z);updateBallTag();
 }
 let input={x:0,y:0,sprint:false},pointer=null,viewAll=false,last=performance.now(),accum=0,uiTime=0;
 const keys=new Set(),joy=$('joy'),knob=$('knob');
@@ -240,16 +266,22 @@ $('pause').addEventListener('click',()=>{if(M.phase==='play'){beforePause=M.phas
 menu.addEventListener('cancel',e=>{e.preventDefault();if(M.phase==='paused')$('resume').click()});
 $('view').addEventListener('click',()=>{viewAll=!viewAll;$('view').textContent=viewAll?'Pohled: hřiště':'Pohled: hráč'});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&M.phase==='play')$('pause').click()});
-function cameraUpdate(dt){const p=controlPlayer(),dir=direction(0),aspect=innerWidth/innerHeight;let lookX=viewAll?0:p.x*.49,lookZ=viewAll?0:clamp(p.z+dir*4.5,-11,11);const height=viewAll?(aspect<.9?47:35):(aspect<.9?23:16),back=viewAll?24:12;const target=new THREE.Vector3(lookX,height,lookZ-dir*back);camera.position.lerp(target,1-Math.exp(-dt*5));camera.lookAt(lookX,0,lookZ)}
+const cameraFocus=new THREE.Vector3(),cameraTarget=new THREE.Vector3();
+function cameraUpdate(dt){const p=controlPlayer(),dir=direction(0),aspect=innerWidth/innerHeight,b=M.ball;
+ const lookX=viewAll?0:clamp(p.x*.42+b.x*.38,-7,7),lookZ=viewAll?0:clamp(p.z*.55+b.z*.45+dir*2.7,-16,16);
+ const height=viewAll?(aspect<.9?47:35):(aspect<.9?23:16),back=viewAll?24:12,blend=1-Math.exp(-dt*5);
+ cameraTarget.set(lookX,height,lookZ-dir*back);camera.position.lerp(cameraTarget,blend);
+ cameraTarget.set(lookX,0,lookZ);cameraFocus.lerp(cameraTarget,blend);camera.lookAt(cameraFocus);
+}
 const ctx=$('mini').getContext('2d');
 function updateUI(){const q=controlPlayer(),o=M.ball.owner;
  $('blueScore').textContent=M.score[0];$('redScore').textContent=M.score[1];const t=Math.floor(M.clock);$('clock').textContent=String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');$('half').textContent=M.half+'. POLOČAS';$('who').textContent=roles[q.role];$('message').textContent=M.tipTime>0?M.tip:o?.team===0?'CEMENT • ÚTOK':o?.team===1?'CEMENT • OBRANA':'VOLNÝ MÍČ';$('shoot').textContent=o===q?'STŘELA':'ZÍSKAT MÍČ';$('pass').disabled=o!==q;$('switch').disabled=o===q;
  ctx.clearRect(0,0,208,126);ctx.strokeStyle='#e1ecf3a5';ctx.lineWidth=2;ctx.strokeRect(5,5,198,116);ctx.beginPath();ctx.moveTo(104,5);ctx.lineTo(104,121);ctx.stroke();
- const px=z=>104+(z*-direction(0))*4.9,py=x=>63+x*5.7;for(const p of M.players){ctx.fillStyle=p.team===0?'#64cbff':'#ff7777';ctx.beginPath();ctx.arc(px(p.z),py(p.x),p.id===M.selected?5:3.6,0,Math.PI*2);ctx.fill();if(p.id===M.selected){ctx.strokeStyle='white';ctx.stroke()}}ctx.fillStyle='#ffe45b';ctx.beginPath();ctx.arc(px(M.ball.z),py(M.ball.x),3,0,Math.PI*2);ctx.fill()
+ const px=z=>104+(z*-direction(0))*4.9,py=x=>63+x*5.7;for(const p of M.players){ctx.fillStyle=p.team===0?'#64cbff':'#ff7777';ctx.beginPath();ctx.arc(px(p.z),py(p.x),p.id===M.selected?5:3.6,0,Math.PI*2);ctx.fill();if(p.id===M.selected){ctx.strokeStyle='white';ctx.stroke()}}ctx.fillStyle='#fff13b';ctx.beginPath();ctx.arc(px(M.ball.z),py(M.ball.x),5.2,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#142936';ctx.lineWidth=2;ctx.stroke();ctx.beginPath();ctx.arc(px(M.ball.z),py(M.ball.x),7.3,0,Math.PI*2);ctx.strokeStyle='#fff9bb';ctx.lineWidth=1.4;ctx.stroke()
 }
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 startMatch(180);M.phase='menu';camera.position.set(0,23,14);
-showMenu('Zápas 7 proti 7','Ovládej modrý Cement Hranice. Joystickem se pohybuj, přihrávej a střílej. V obraně přepínej hráče a získávej míč. Brankáři hrají automaticky.');
+showMenu('Zápas 7 proti 7','Ovládej modrý Cement Hranice. Joystickem se pohybuj, přihrávej a střílej. V obraně se automaticky přepíná nejbližší hráč k míči. Brankáři hrají automaticky.');
 function frame(now){requestAnimationFrame(frame);let dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;accum+=dt;let v=inputVector();
  while(accum>=1/60){advance(1/60,v.x,v.z,input.sprint||keys.has('shift'));accum-=1/60}
  if(M.phase==='halftime'&&!menu.open){showMenu('Poločas',M.score[0]+' : '+M.score[1]+' • týmy si vymění strany.',true);$('resume').textContent='DRUHÝ POLOČAS'}
