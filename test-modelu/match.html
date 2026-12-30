@@ -6,12 +6,12 @@
 <style>
 *{box-sizing:border-box}[hidden]{display:none!important}html,body{margin:0;height:100%;overflow:hidden;background:#142b3b;color:#f5fbff;font:600 14px system-ui,sans-serif;touch-action:none;overscroll-behavior:none}canvas{display:block}#world{position:fixed;inset:0}#hud{position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;align-items:center;padding:max(8px,env(safe-area-inset-top)) 10px max(14px,env(safe-area-inset-bottom))}button,a,select{font:inherit;color:inherit;pointer-events:auto;touch-action:manipulation;-webkit-tap-highlight-color:transparent}button,a{border:1px solid #6b9eb6;background:#153b52df;border-radius:12px;padding:10px 12px;text-align:center;text-decoration:none;box-shadow:0 3px 12px #06141b65}button:active{transform:scale(.97)}button:disabled{opacity:.42}#score{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center;background:#102b40f0;border:1px solid #6d9db9;border-radius:15px;box-shadow:0 5px 16px #132a4766;padding:8px 14px;width:min(490px,100%);text-align:center}.club{display:grid;gap:2px;align-items:center;font-size:10px;letter-spacing:.04em}.club strong{font-size:29px;line-height:1;font-variant-numeric:tabular-nums}.blue{color:#8edbff}.red{color:#ffacaa}#clock{font-size:23px;font-variant-numeric:tabular-nums;font-weight:850}#half{font-size:10px;color:#c7e1ed}#tools{display:flex;gap:6px;margin-top:6px}#tools button,#tools a{padding:7px 10px;font-size:11px}#message{margin-top:7px;background:#102b40e8;padding:5px 10px;border-radius:8px;font-size:12px;max-width:90%;text-align:center}#message:empty{display:none}#mini{position:absolute;right:11px;top:132px;border:1px solid #bad7e5;background:#0b243bcf;border-radius:8px;width:104px;height:63px}#controls{margin-top:auto;width:100%;display:flex;justify-content:space-between;align-items:flex-end;gap:14px;max-width:900px}#joy{width:128px;height:128px;position:relative;flex:0 0 128px;border-radius:50%;border:2px solid #a2cde1;background:#0b253c80;box-shadow:inset 0 2px 12px #081c2c75;pointer-events:auto;touch-action:none}#knob{position:absolute;left:50%;top:50%;width:51px;height:51px;border-radius:50%;transform:translate(-50%,-50%);background:linear-gradient(145deg,#8dcced,#266292);border:2px solid #dbf1ff;box-shadow:0 3px 8px #08182388;pointer-events:none}#actions{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(68px,1fr));min-width:145px}#actions button{font-size:12px;min-height:53px;padding:8px 6px;border-radius:15px;font-weight:800}#shoot{background:#1b6799ee;border-color:#a1dbfa}#pass{background:#1d5169e8}#who{grid-column:span 2;font-size:11px;text-align:right;color:#e5f7ff;text-shadow:0 2px 4px #000}dialog{border:1px solid #70a7c3;border-radius:20px;max-width:min(400px,calc(100% - 24px));width:100%;background:linear-gradient(155deg,#173e57,#0a2033);color:#eaf7ff;padding:22px;box-shadow:0 10px 45px #0008}dialog::backdrop{background:#071722af}dialog h1{font-size:24px;margin:0 0 12px}dialog p{font-weight:500;line-height:1.55;color:#cee4ef}dialog label{display:grid;gap:5px;margin:15px 0}dialog select{background:#12384f;border:1px solid #6b9eb6;border-radius:10px;padding:10px}dialog button,dialog a{display:block;width:100%;margin-top:8px}#start,#resume{background:#207bb0;border-color:#9bd3f4;font-weight:800}#error{position:fixed;inset:25% 15px auto;background:#102b40;border-radius:15px;padding:18px;text-align:center}#error[hidden]{display:none}@media (max-width:400px){#joy{width:112px;height:112px;flex-basis:112px}#actions{gap:7px}#mini{width:88px;height:53px}}@media (orientation:landscape) and (max-height:520px){#score{width:370px;padding:4px 10px}#clock{font-size:18px}.club strong{font-size:23px}#tools{position:absolute;top:8px;right:8px;flex-direction:column}#mini{top:12px;left:10px;right:auto}#message{margin-top:3px}#joy{width:112px;height:112px;flex-basis:112px}}
 #aimDock{pointer-events:none;position:absolute;top:auto;bottom:max(28px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:12px;padding:12px 14px;background:#102b40ec;border:1px solid #6b9eb6;border-radius:14px;max-width:94%;text-align:left}#aimDock button{pointer-events:auto;font-size:12px;white-space:nowrap}#aimDock strong{display:block;color:#fff4ab;font-size:14px}#aimDock small{display:block;color:#d4e5ee;font-size:11px;margin-top:3px}
-#aimGrid{position:fixed;pointer-events:none;border:1px solid #e8f9ff80;background-image:linear-gradient(to right,#dbedfa50 1px,transparent 1px),linear-gradient(to bottom,#dbedfa50 1px,transparent 1px);background-size:33.333% 33.333%}
+#aimGrid{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;background:none;border:0}
 body[data-aim="true"] #score,body[data-aim="true"] #controls,body[data-aim="true"] #tools,body[data-aim="true"] #mini,body[data-aim="true"] #message{visibility:hidden;pointer-events:none}
 body[data-aim="true"] #aimDock{top:max(5px,env(safe-area-inset-top));bottom:auto;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 20px);padding:4px 5px 4px 10px;gap:12px;border-radius:20px;background:#102b40b0;box-shadow:none}
 body[data-aim="true"] #aimDock button{padding:7px 10px;min-height:32px;border-radius:18px;box-shadow:none}
 body[data-aim="true"] #aimDock strong{font-size:12px;white-space:nowrap}body[data-aim="true"] #aimDock small{display:none}
-#aimGrid{border-color:#e8f9ff38;background-image:linear-gradient(to right,#dbedfa20 1px,transparent 1px),linear-gradient(to bottom,#dbedfa20 1px,transparent 1px)}
+
 #actions button[aria-disabled="true"]{opacity:.42}body[data-aim="true"] #world canvas{cursor:crosshair}
 html:has(dialog[open]),body:has(dialog[open]){touch-action:pan-y}dialog{max-height:calc(100dvh - 24px);overflow:auto;touch-action:pan-y}#switch[data-pivot="true"]{background:#216e91;border-color:#a1dbfa;color:#f5fbff}
 </style>
@@ -22,7 +22,7 @@ html:has(dialog[open]),body:has(dialog[open]){touch-action:pan-y}dialog{max-heig
 <div id="score"><div class="club blue"><span>CEMENT HRANICE</span><strong id="blueScore">0</strong></div><div><div id="clock">00:00</div><div id="half">1. POLOČAS</div></div><div class="club red"><span>SOUPEŘ</span><strong id="redScore">0</strong></div></div>
 <div id="tools"><button id="pause">Ⅱ Pauza</button><button id="view" aria-label="Změnit pohled kamery" title="Přepíná blízký, taktický a nízký pohled">Pohled: blízko</button><a href="./">Trénink</a></div>
 <div id="message" aria-live="polite"></div><canvas id="mini" width="208" height="126" aria-label="Přehled hřiště"></canvas>
-<div id="aimGrid" hidden aria-hidden="true"></div><div id="aimDock" hidden><div><strong id="aimHint">Klepni do brány</strong><small>Vyber místo střely · zápas je pozastavený</small></div><button id="aimCancel">ZRUŠIT</button></div><div id="controls"><div id="joy" aria-label="Joystick"><div id="knob"></div></div><div id="actions"><div id="who">STŘEDNÍ SPOJKA</div><button id="pass">PŘIHRÁT</button><button id="shoot">STŘELA</button><button id="switch">PŘEPNOUT</button><button id="sprint">ZRYCHLIT</button></div></div>
+<canvas id="aimGrid" hidden aria-hidden="true"></canvas><div id="aimDock" hidden><div><strong id="aimHint">Klepni do brány</strong><small>Vyber místo střely · zápas je pozastavený</small></div><button id="aimCancel">ZRUŠIT</button></div><div id="controls"><div id="joy" aria-label="Joystick"><div id="knob"></div></div><div id="actions"><div id="who">STŘEDNÍ SPOJKA</div><button id="pass">PŘIHRÁT</button><button id="shoot">STŘELA</button><button id="switch">PŘEPNOUT</button><button id="sprint">ZRYCHLIT</button></div></div>
 </div>
 <dialog id="menu"><h1 id="menuTitle">Zápas 7 proti 7</h1><p id="menuInfo">Ovládej Cement joystickem. PŘIHRÁT volí spoluhráče, NA PIVOTA přímo hráče na brankovišti. STŘELA otevře zamíření. Vlastní výhoz provádíš tlačítkem ROZEHRÁT. Oba týmy brání 6–0. Tlačítkem Pohled měníš kameru.</p><label id="lengthLabel">Délka poločasu<select id="length"><option value="180">3 minuty – rychlý zápas</option><option value="300">5 minut</option><option value="600">10 minut</option><option value="1800">30 minut – plný zápas</option></select></label><label id="difficultyLabel">Obtížnost soupeře<select id="difficulty"><option value="easy">Lehká</option><option value="medium" selected>Střední</option><option value="hard">Těžká</option></select></label><button id="start">ZAHÁJIT ZÁPAS</button><button id="resume" hidden>POKRAČOVAT</button><a href="./">Zpět do tréninku</a></dialog>
 <div id="error" hidden>3D grafiku se nepodařilo spustit. Zkus otevřít hru v prohlížeči s podporou WebGL. <a href="./">Zpět</a></div>
@@ -1228,19 +1228,39 @@ function syncAimView(){
  }
  return active
 }
+// True shooter perspective. Adjust only the lens so the goal stays tappable;
+// camera position stays just in front of the shooter's eyes.
+function shotCameraPlan(p,dir,aspect){
+ const goalZ=dir*20,dx=-p.x,dz=goalZ-p.z,h=Math.hypot(dx,dz)||1;
+ const eye={x:p.x+dx/h*.16,y:1.67,z:p.z+dz/h*.16},center={x:0,y:1,z:goalZ};
+ const fx=center.x-eye.x,fy=center.y-eye.y,fz=center.z-eye.z,fl=Math.hypot(fx,fy,fz),forward=[fx/fl,fy/fl,fz/fl];
+ const right=[-forward[2],0,forward[0]],rl=Math.hypot(right[0],right[2])||1;right[0]/=rl;right[2]/=rl;
+ const up=[right[1]*forward[2]-right[2]*forward[1],right[2]*forward[0]-right[0]*forward[2],right[0]*forward[1]-right[1]*forward[0]];
+ let need=0;
+ for(const x of [-1.5,1.5])for(const y of [0,2]){
+  const v=[x-eye.x,y-eye.y,goalZ-eye.z],dot=a=>a[0]*v[0]+a[1]*v[1]+a[2]*v[2],depth=Math.max(.15,dot(forward));
+  need=Math.max(need,Math.abs(dot(right))/(depth*Math.max(.2,aspect)*.78),Math.abs(dot(up))/(depth*.70));
+ }
+ const distanceFov=clamp(35-h*.68,12,32),fov=clamp(Math.max(distanceFov,2*Math.atan(need)*180/Math.PI),8,82);
+ return {eye,center,fov};
+}
+let aimGridKey='';
 function configureGoalCamera(){
- const d=direction(0),z=d*20,dist=4.8,aspect=camera.aspect;
- const safe=Math.min(.29,54/innerHeight);
- camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(Math.max(1.5,1.82/aspect,1.13/(1-2*safe))/dist));
- camera.updateProjectionMatrix();camera.position.set(0,1.13,z-d*dist);camera.lookAt(0,1.13,z);camera.updateMatrixWorld(true);
- const a=new THREE.Vector3(-1.5,2,z).project(camera),b=new THREE.Vector3(1.5,0,z).project(camera);
- const x1=(a.x*.5+.5)*innerWidth,x2=(b.x*.5+.5)*innerWidth,y1=(.5-a.y*.5)*innerHeight,y2=(.5-b.y*.5)*innerHeight;
- aimGrid.style.left=Math.min(x1,x2)+'px';aimGrid.style.width=Math.abs(x1-x2)+'px';aimGrid.style.top=Math.min(y1,y2)+'px';aimGrid.style.height=Math.abs(y1-y2)+'px';
+ const p=M.aimOwner||controlPlayer(),d=direction(p.team),z=d*20,plan=shotCameraPlan(p,d,camera.aspect);
+ camera.fov=plan.fov;camera.updateProjectionMatrix();camera.position.set(plan.eye.x,plan.eye.y,plan.eye.z);camera.lookAt(plan.center.x,plan.center.y,plan.center.z);camera.updateMatrixWorld(true);
+ // Project actual goal-plane lines, including foreshortening from the wings.
+ const rect=renderer.domElement.getBoundingClientRect(),width=rect.width,height=rect.height,key=[p.x,p.z,d,width,height,plan.fov].join(':');
+ if(key===aimGridKey)return;aimGridKey=key;
+ if(aimGrid.width!==Math.round(width)||aimGrid.height!==Math.round(height)){aimGrid.width=Math.round(width);aimGrid.height=Math.round(height)}
+ const g=aimGrid.getContext('2d');g.clearRect(0,0,width,height);g.lineWidth=1;g.strokeStyle='rgba(232,249,255,.32)';
+ const screen=(x,y)=>{const a=new THREE.Vector3(x,y,z).project(camera);return [(a.x*.5+.5)*width,(.5-a.y*.5)*height]};
+ const line=(x1,y1,x2,y2)=>{g.beginPath();g.moveTo(...screen(x1,y1));g.lineTo(...screen(x2,y2));g.stroke()};
+ for(let i=0;i<=3;i++){line(-1.5+i,0,-1.5+i,2);line(-1.5,i*2/3,1.5,i*2/3)}
 }
 function goalPointAt(clientX,clientY){
  const rect=renderer.domElement.getBoundingClientRect();
  aimNdc.set((clientX-rect.left)/rect.width*2-1,-(clientY-rect.top)/rect.height*2+1);
- aimRay.setFromCamera(aimNdc,camera);aimPlane.constant=-direction(0)*20;
+ aimRay.setFromCamera(aimNdc,camera);aimPlane.constant=-direction(M.aimOwner?.team??0)*20;
  return aimRay.ray.intersectPlane(aimPlane,aimHit);
 }
 renderer.domElement.addEventListener('pointerdown',e=>{
