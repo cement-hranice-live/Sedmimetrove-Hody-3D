@@ -5824,8 +5824,8 @@ function drawBallPreview(canvas,design,panels){
  function soundForResult(role,outcome){
    stopFanChant();
    if(!soundEnabled||document.hidden)return;
-   if(outcome==='goal')sportSound('whistle',.98,0,2);
-   // Domácí tribuna slaví vlastního střelce, v roli brankáře vlastní zákrok.
+   if(outcome==='goal'){sportSound('whistle',.98,0,2);return;}
+   // Při gólu zůstane pouze píšťalka a atmosféra haly; jméno se nehlásí. Následuje oslava zákroku brankáře.
    if(!isCelebratedOutcome(role,outcome))return;
    const name=jerseys[role==='keeper'?'keeper':'shooter'].name
      .toLocaleLowerCase('cs').replace(/[^\p{L}\p{M}\p{N}\s'-]/gu,' ').replace(/\s+/g,' ').trim()
@@ -5846,7 +5846,7 @@ function drawBallPreview(canvas,design,panels){
        utterance.onend=utterance.onerror=()=>{if(chantUtterance===utterance)chantUtterance=null;};
        speech.speak(utterance);
      }catch(e){chantUtterance=null;}
-   },outcome==='goal'?1280:260);
+   },260);
  }
  function spinBall(dt){
    const speed=ballSpin.length();if(speed>.001&&dt>0){
