@@ -57,11 +57,11 @@ function startMatch(length=180,difficulty=M.difficulty){M.difficulty=Object.hasO
  for(let team=0;team<2;team++)for(let role=0;role<7;role++)M.players.push({id:team*7+role,team,role,x:0,z:0,vx:0,vz:0,angle:0,step:0,action:0,hold:0});
  M.phase='play';kickoff(0,'ZAČÁTEK ZÁPASU');
 }
-function setOwner(p,announce=false){M.ball.owner=p;M.ball.flight=null;p.hold=0;M.aiWait=.38;M.ball.x=p.x;M.ball.z=p.z;M.ball.y=1.1;
+function setOwner(p,announce=false){const caught=M.ball.flight?.kind==='pass'&&M.ball.flight.target===p;p.catchTime=caught?.28:0;M.ball.owner=p;M.ball.flight=null;p.hold=0;M.aiWait=.38;M.ball.x=p.x;M.ball.z=p.z;M.ball.y=1.1;
  selectNearestBall(true);
  if(announce)note(p.team===0?'CEMENT ZÍSKAL MÍČ':'MÍČ PRO SOUPEŘE',.8)
 }
-function kickoff(team,msg){for(const p of M.players){const dir=direction(p.team);p.x=lanes[p.role]*.86;p.z=p.role===0?ownGoal(p.team)-Math.sign(ownGoal(p.team))*1.1:-dir*(p.role===6?3.2:7+Math.abs(p.x)*.24);if(p.role!==0&&p.team!==team){const t=zoneBase(p,0);p.x=t.x;p.z=t.z}p.vx=p.vz=0;p.angle=dir<0?Math.PI:0;p.action=0;p.keeperSave=null;}
+function kickoff(team,msg){for(const p of M.players){const dir=direction(p.team);p.x=lanes[p.role]*.86;p.z=p.role===0?ownGoal(p.team)-Math.sign(ownGoal(p.team))*1.1:-dir*(p.role===6?3.2:7+Math.abs(p.x)*.24);if(p.role!==0&&p.team!==team){const t=zoneBase(p,0);p.x=t.x;p.z=t.z}p.vx=p.vz=0;p.angle=dir<0?Math.PI:0;p.action=0;p.keeperSave=null;p.throwAnim=null;p.catchTime=0;p.motion=null;p.step=0;}
  M.goalPause=null;M.attackPlan=null;const p=teamPlayers(team)[3];p.x=0;p.z=0;setOwner(p);M.manualKickoff=team===0;M.restart=team===0?0:1.1;M.stealWait=1.4;note(msg,1.7)
 }
 function move(p,tx,tz,dt,speed){let dx=tx-p.x,dz=tz-p.z,l=Math.hypot(dx,dz),v=Math.min(speed,l/dt);
@@ -94,11 +94,78 @@ function passChoice(p,ux=0,uz=0){
   return {q,score}
  }).sort((a,b)=>b.score-a.score)[0]?.q;
 }
-function launch(p,kind,target,x,z,y){const from={x:p.x,y:1.45,z:p.z},d=Math.hypot(x-p.x,z-p.z);p.action=.35;
- M.ball.owner=null;M.ball.flight={kind,team:p.team,from,to:{x,y,z},target,elapsed:0,duration:clamp(d/(kind==='shot'?20:13),.18,kind==='shot'?1.0:1.25),checked:false};M.aiWait=.45;M.stealWait=.35;
+// Lightweight two-bone poses shared by the rendered players and the ball release.
+const mix=(a,b,t)=>a+(b-a)*t, ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
+const mix3=(a,b,t)=>a.map((v,i)=>mix(v,b[i],t));
+function jointIK(a,b,l1,l2,hint){
+ let v=b.map((n,i)=>n-a[i]),d=Math.hypot(...v)||.0001;v=v.map(n=>n/d);
+ d=clamp(d,Math.abs(l1-l2)+.002,l1+l2-.002);
+ const along=(l1*l1-l2*l2+d*d)/(2*d),bend=Math.sqrt(Math.max(0,l1*l1-along*along)),dot=hint.reduce((n,x,i)=>n+x*v[i],0);
+ let h=hint.map((n,i)=>n-dot*v[i]),hl=Math.hypot(...h);
+ if(hl<.001){h=[-v[1],v[0],0];hl=Math.hypot(...h)||1}
+ h=h.map(n=>n/hl);
+ return {mid:a.map((n,i)=>n+v[i]*along+h[i]*bend),end:a.map((n,i)=>n+v[i]*d)};
+}
+function localToMatch(p,a,angle=p.angle){const sn=Math.sin(angle),cs=Math.cos(angle);return [p.x+a[0]*cs+a[2]*sn,a[1],p.z-a[0]*sn+a[2]*cs]}
+function throwKey(t,shot){
+ const up=shot?.15:0;
+ const keys=[[0,[.18,1.22,.35],[-.13,1.23,.34]],[.44,[.40,1.59+up,-.16],[-.18,1.43,.34]],[1,[.24,1.83+up,.37],[-.23,1.34,.27]],[1.35,[.12,1.46,.44],[-.22,1.20,.17]],[2.05,[.24,1.10,.16],[-.24,1.09,.12]]];
+ for(let i=1;i<keys.length;i++)if(t<=keys[i][0]){const a=keys[i-1],b=keys[i],k=ease((t-a[0])/(b[0]-a[0]));return [mix3(a[1],b[1],k),mix3(a[2],b[2],k)]}
+ return [keys[4][1],keys[4][2]];
+}
+function fieldPose(p,holder=false,defending=false,receiver=false,override=null){
+ const m=p.motion||{x:0,z:0,def:defending?1:0,hold:holder?1:0,receive:0},tr=override||p.throwAnim;
+ const sn=Math.sin(p.angle),cs=Math.cos(p.angle),vx=m.x*cs-m.z*sn,vz=m.x*sn+m.z*cs,vel=Math.hypot(vx,vz),run=clamp(vel/3.8,0,1),move=clamp(vel/.65,0,1),sideMove=vel>.01?vx/vel:0,forward=vel>.01?vz/vel:0;
+ const def=p.role===0?Math.max(.7,m.def):m.def,hold=holder?Math.max(m.hold,.65):m.hold,receive=m.receive,throwT=tr?tr.age/tr.windup:0,shot=tr?.kind==='shot';
+ const throwWeight=tr?1-ease((throwT-1.6)/.45):0,prep=tr?Math.sin(Math.PI*clamp(throwT/.85,0,1)):0;
+ const jump=shot&&tr?.jump?Math.sin(Math.PI*clamp((throwT-.48)/1.50,0,1))*.29:0;
+ const bob=(.012+.025*run)*Math.cos(p.step*2)*move,root=-.095*def-.035*run-.055*prep+bob+jump;
+ const pitch=.115*forward*run+.09*def,roll=-.07*sideMove*run;
+ const torso=(x,y,z)=>[x+roll*(y-1),y+root,z+pitch*(y-1)];
+ const limbs=[];
+ for(const side of [-1,1]){
+  const phase=((p.step/(2*Math.PI)+(side===1?.5:0))%1+1)%1;
+  const stance=phase<.60,u=stance?phase/.60:(phase-.60)/.40;
+  const travel=stance?mix(1,-1,u):mix(-1,1,ease(u)),lift=stance?0:Math.sin(Math.PI*u)*(.09+.10*run)*move;
+  const stride=(.13+.16*run)*(1-.32*def)*move,wide=.115+.09*def;
+  const hip=[side*.107,.98+root,0];
+  const ankle=[side*wide+travel*stride*sideMove,.13+lift+jump,travel*stride*forward+.025];
+  if(tr){ankle[2]=mix(ankle[2],side===-1?.20:-.16,throwWeight*.85);ankle[1]+=jump>0?(side===1?.075:.02)*Math.sin(Math.PI*clamp(throwT/2,0,1)):0}
+  const leg=jointIK(hip,ankle,.445,.425,[side*.09,0,1]);
+  const shoulder=torso(side*.22,1.48,0),swing=-travel*.25*move;
+  let hand=torso(side*.26,1.08+.10*run,.17+swing);
+  const guard=torso(side*(.37+.06*run),1.43+.15*(1-run),.32);
+  hand=mix3(hand,guard,def);
+  const dribblePhase=((p.step/(Math.PI*1.35))%1+1)%1;
+  const dribbleDepth=Math.sin(Math.PI*dribblePhase);
+  const carry=side===1?torso(.22,1.19-.24*move*dribbleDepth,.34+.04*move):torso(-.12-.13*move,1.19-.08*move,.34-.11*move);
+  hand=mix3(hand,carry,hold);
+  hand=mix3(hand,torso(side*.14,1.31,.45),receive*(1-hold));
+  if(tr){const k=throwKey(throwT,shot)[side===1?0:1];hand=mix3(hand,torso(...k),throwWeight)}
+  const arm=jointIK(shoulder,hand,.295,.275,[side*.8,-.52,-.13]);
+  limbs.push({side,hip,knee:leg.mid,foot:leg.end,shoulder,elbow:arm.mid,hand:arm.end});
+ }
+ const right=limbs[1].hand,left=limbs[0].hand;
+ const bounce=Math.pow(Math.sin(Math.PI*(((p.step/(Math.PI*1.35))%1+1)%1)),2);
+ const moving=clamp(vel/.85,0,1);
+ let ballLocal=tr?right.map((n,i)=>n+(i===2?.065:0)):mix3(left,right,.5+.5*moving);
+ if(!tr){ballLocal=[ballLocal[0],mix(ballLocal[1]+.045,.10,bounce*moving),ballLocal[2]+.07]}
+ return {limbs,root,pitch,roll,torso,ballLocal};
+}
+function syncMotion(p,dt,attackTeam){
+ const m=p.motion||(p.motion={x:0,z:0,def:0,hold:0,receive:0});
+ const t=1-Math.exp(-dt*13),owner=M.ball.owner===p,receiving=M.ball.flight?.target===p&&M.ball.flight.kind==='pass';
+ m.x=mix(m.x,p.vx,t);m.z=mix(m.z,p.vz,t);m.def=mix(m.def,p.role!==0&&attackTeam!==undefined&&attackTeam!==p.team?1:0,t);
+ m.hold=mix(m.hold,owner?1:0,t);m.receive=mix(m.receive,receiving||p.catchTime>0?1:0,t);
+ p.catchTime=Math.max(0,(p.catchTime||0)-dt);
+ if(p.throwAnim){p.throwAnim.age+=dt;if(p.throwAnim.age>=p.throwAnim.windup*2.08)p.throwAnim=null}
+}
+function launch(p,kind,target,x,z,y){const d=Math.hypot(x-p.x,z-p.z),windup=kind==='shot'?.28:.19,angle=Math.atan2(x-p.x,z-p.z);p.action=.35;p.throwAnim={kind,age:0,windup,angle,startAngle:p.angle,jump:kind==='shot'&&p.role!==0&&d<13};p.vx=p.vz=0;
+ const release=fieldPose(p,false,false,false,{...p.throwAnim,age:windup}),xyz=localToMatch(p,release.ballLocal,angle),from={x:xyz[0],y:xyz[1],z:xyz[2]};
+ M.ball.owner=null;M.ball.flight={kind,team:p.team,from,to:{x,y,z},target,thrower:p,elapsed:-windup,duration:clamp(d/(kind==='shot'?20:13),.18,kind==='shot'?1.0:1.25),checked:false};M.aiWait=.45;M.stealWait=.35;
  if(kind==='shot'){
   const g=keeper(1-p.team),f=M.ball.flight,t=clamp((g.z-from.z)/(z-from.z||.001),.12,1);
-  g.keeperSave={goalY:y,x:from.x+(x-from.x)*t,y:from.y+(y-from.y)*t+Math.sin(Math.PI*t)*.40,z:g.z,age:0,at:t*f.duration,duration:f.duration};
+  g.keeperSave={goalY:y,x:from.x+(x-from.x)*t,y:from.y+(y-from.y)*t+Math.sin(Math.PI*t)*.40,z:g.z,age:-windup,at:t*f.duration,duration:f.duration};
  }
  note(kind==='shot'?'STŘELA!':'PŘIHRÁVKA',.65)
 }
@@ -140,9 +207,12 @@ function userAction(action,ux=0,uz=0){if(M.phase!=='play'||M.restart>0)return;co
  else if(action==='shoot')defensiveAction();
 }
 function updateFlight(dt){let f=M.ball.flight;if(!f)return;
- f.elapsed+=dt;let t=clamp(f.elapsed/f.duration,0,1);
+ f.elapsed+=dt;
+ if(f.elapsed<0){const p=f.thrower,pose=fieldPose(p),v=localToMatch(p,pose.ballLocal);M.ball.x=v[0];M.ball.y=v[1];M.ball.z=v[2];return}
+ if(f.elapsed-dt<0&&f.thrower){const p=f.thrower,pose=fieldPose(p,false,false,false,{...p.throwAnim,age:p.throwAnim.windup}),v=localToMatch(p,pose.ballLocal);f.from={x:v[0],y:v[1],z:v[2]}}
+ let t=clamp(f.elapsed/f.duration,0,1);
  if(f.kind==='pass'&&f.target){f.to.x=f.target.x;f.to.z=f.target.z}
- const b=M.ball;b.x=f.from.x+(f.to.x-f.from.x)*t;b.z=f.from.z+(f.to.z-f.from.z)*t;b.y=f.from.y+(f.to.y-f.from.y)*t+Math.sin(Math.PI*t)*(f.kind==='pass'?.65:.40);
+ const b=M.ball;b.x=f.from.x+(f.to.x-f.from.x)*t;b.z=f.from.z+(f.to.z-f.from.z)*t;b.y=f.from.y+(f.to.y-f.from.y)*t+Math.sin(Math.PI*t)*(f.kind==='pass'?.43:.40);
  if(f.kind==='pass'&&t>.24&&t<.84&&b.y<2.1){let e=nearest(field(1-f.team),b);if(e&&dist(e,b)<defenseProfile(1-f.team).intercept){setOwner(e,true);return}}
  if(t<1)return;
  if(f.kind==='pass'){setOwner(f.target);return}
@@ -240,6 +310,7 @@ function advance(dt,ux=0,uz=0,sprint=false){
  M.tipTime=Math.max(0,M.tipTime-dt);M.aiWait=Math.max(0,M.aiWait-dt);M.stealWait=Math.max(0,M.stealWait-dt);M.selectWait=Math.max(0,M.selectWait-dt);
  for(const g of M.players){if(g.keeperSave){g.keeperSave.age+=dt;if(g.keeperSave.age>g.keeperSave.duration+.72)g.keeperSave=null}}
  if(M.goalPause){
+  for(const p of M.players){p.vx=p.vz=0;syncMotion(p,dt,undefined)}
   M.goalPause.time-=dt;const g=M.goalPause;
   if(g.time<=0){kickoff(g.team,g.msg);return}
   // The goal is already awarded. Let the ball continue visibly into the net.
@@ -257,6 +328,7 @@ function advance(dt,ux=0,uz=0,sprint=false){
  makeAttackPlan(attackTeam,o,dt);
  for(const p of M.players){
   p.action=Math.max(0,p.action-dt);
+  if(p.throwAnim&&p.throwAnim.age<p.throwAnim.windup+.055){p.vx=p.vz=0;const tr=p.throwAnim,delta=Math.atan2(Math.sin(tr.angle-tr.startAngle),Math.cos(tr.angle-tr.startAngle));p.angle=tr.startAngle+delta*ease((tr.age+dt)/(tr.windup*.60));continue}
   if(p.role===0){
  const gz=ownGoal(p.team),dir=direction(p.team),b=M.ball,depth=Math.max(.2,(b.z-gz)*dir),baseAngle=dir<0?Math.PI:0;
  const threat=o?.team===p.team?0:1-clamp((depth-5)/19,0,1),wing=clamp(Math.abs(b.x)/9,0,1);
@@ -276,6 +348,7 @@ function advance(dt,ux=0,uz=0,sprint=false){
  }
  // Soft separation prevents players from occupying the same spot.
  for(let i=0;i<M.players.length;i++)for(let j=i+1;j<M.players.length;j++){let p=M.players[i],q=M.players[j];if(p.role===0||q.role===0)continue;let dx=q.x-p.x,dz=q.z-p.z,d=Math.hypot(dx,dz);if(d<.58){if(d<.001){dx=.01;dz=0;d=.01}const k=(.58-d)*.5/d;for(const [r,s] of [[p,-1],[q,1]]){const pt=legal(r,r.x+dx*k*s,r.z+dz*k*s);r.x=pt.x;r.z=pt.z}}}
+ for(const p of M.players)syncMotion(p,dt,attackTeam);
  if(M.ball.flight){updateFlight(dt);return}
  if(!o)return;M.ball.x=o.x;M.ball.z=o.z;M.ball.y=1.22;
  if(o.role===0){if(o.team===1&&M.aiWait<=0)pass(o);return}
@@ -874,7 +947,7 @@ parts.body.material=shirtMat;
 parts.shadow.material=new THREE.MeshBasicMaterial({color:0x493a2a,transparent:true,opacity:.18,depthWrite:false,side:THREE.DoubleSide});
 const skin=[0xd6a47d,0xc58b67,0xe7bd99,0xb68160,0xe3b48e,0x9e6d50,0xd3a080],hair=[0x30231c,0x4c3426,0x221f1c,0x9c7951,0x392c21,0x4c3a2e,0x605144];
 const teamColor=p=>p.role===0?(p.team===0?0xe58a2a:0x31a86a):p.team===0?0x1767b8:0xc52c41;
-function instance(mesh,i,x,y,z,sx,sy,sz,rotation=0,color){obj.position.set(x,y,z);obj.rotation.set(0,rotation,0);obj.scale.set(sx,sy,sz);obj.updateMatrix();mesh.setMatrixAt(i,obj.matrix);if(!colorsReady&&color!==undefined)mesh.setColorAt(i,new THREE.Color(color))}
+function instance(mesh,i,x,y,z,sx,sy,sz,rotation=0,color,pitch=0,roll=0){obj.position.set(x,y,z);obj.rotation.set(pitch,rotation,roll,'YXZ');obj.scale.set(sx,sy,sz);obj.updateMatrix();mesh.setMatrixAt(i,obj.matrix);if(!colorsReady&&color!==undefined)mesh.setColorAt(i,new THREE.Color(color))}
 function segment(mesh,i,a,b,r,color){aV.set(...a);bV.set(...b);dv.subVectors(bV,aV);obj.position.copy(aV).add(bV).multiplyScalar(.5);const length=dv.length();obj.quaternion.setFromUnitVectors(Y,dv.normalize());obj.scale.set(r,length,r);obj.updateMatrix();mesh.setMatrixAt(i,obj.matrix);if(!colorsReady&&color!==undefined)mesh.setColorAt(i,new THREE.Color(color))}
 const badges=[];for(let i=0;i<14;i++){const c=document.createElement('canvas');c.width=128;c.height=128;const g=c.getContext('2d');g.textAlign='center';g.lineJoin='round';g.strokeStyle='#233142';g.fillStyle='#fff';g.font='bold 17px Arial';g.lineWidth=3;g.strokeText(i<7?'CEMENT':'HOSTÉ',64,25,116);g.fillText(i<7?'CEMENT':'HOSTÉ',64,25,116);g.font='900 77px Arial';g.lineWidth=6;g.strokeText(String(i%7+1),64,100);g.fillText(String(i%7+1),64,100);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const m=new THREE.Mesh(new THREE.PlaneGeometry(.285,.32),new THREE.MeshBasicMaterial({map:t,transparent:true,depthWrite:false,side:THREE.DoubleSide}));scene.add(m);badges.push(m)}
 const marker=new THREE.Mesh(new THREE.RingGeometry(.37,.45,32),new THREE.MeshBasicMaterial({color:0x9cf4ff,side:THREE.DoubleSide,depthTest:false,depthWrite:false}));marker.rotation.x=-Math.PI/2;marker.renderOrder=9;scene.add(marker);
@@ -1044,6 +1117,7 @@ function updateDetailedKeeper(k,p){
   else{const balance=pos(arm).addScaledVector(dir(sign*.78,.60,.25),aa).addScaledVector(dir(sign*.25,.83,.44),bb);targetHand.lerp(balance,clamp(lateral*.83+.12*kick+.08*split,0,1))}
   const armReach=reach*(1-gapGuard)*(1-.32*kick),desired=ready.lerp(targetHand,armReach);
   if(hold>0){const chest=pos(joints.RightArm).add(pos(joints.LeftArm)).multiplyScalar(.5);desired.lerp(chest.addScaledVector(keeperUp,-.24).addScaledVector(front,.40).addScaledVector(right,sign*.105),hold)}
+  if(p.throwAnim){const t=p.throwAnim.age/p.throwAnim.windup,handPose=throwKey(t,false)[name==='Right'?0:1],target=group.localToWorld(new THREE.Vector3(...handPose));desired.lerp(target,1-ease((t-1.6)/.45))}
   keeperLeg(arm,fore,hand,desired,upper.clone().lerp(dir(sign*.90,-.20+.35*high,.18),armReach).normalize());
   const neutral=dir(sign*.10,.91,.26),finger=dir(side*lateral*(.55+.28*middle),.16+.86*high-.96*low,.22);
   if(!leading)finger.lerp(neutral,lateral*.9).normalize();
@@ -1065,40 +1139,46 @@ async function loadDetailedKeepers(){
  }catch(e){console.warn('Model brankáře nedostupný:',e)}
 }
 // MATCH_KEEPER_END
-function renderPlayers(){for(const p of M.players){
+function renderPlayers(){const attackTeam=M.ball.owner?.team??M.ball.flight?.team;let ownerBall=null;
+ for(const p of M.players){
  const detail=p.role===0&&detailedKeepers[p.team];
  if(detail){updateDetailedKeeper(detail,p);obj.position.set(p.x,.028,p.z);obj.rotation.set(-Math.PI/2,0,0);obj.scale.set(.36,.26,1);obj.updateMatrix();parts.shadow.setMatrixAt(p.id,obj.matrix);continue}
-const i=p.id,c=teamColor(p),s=skin[p.role],h=hair[(p.role+p.team*2)%7],angle=p.angle,sn=Math.sin(angle),cs=Math.cos(angle),speed=Math.hypot(p.vx,p.vz),cycle=p.step;
- const point=(x,y,z)=>[p.x+x*cs+z*sn,y,p.z-x*sn+z*cs],put=(m,k,x,y,z,sx,sy,sz,col)=>{const a=point(x,y,z);instance(m,k,...a,sx,sy,sz,angle,col)};
- const bob=.025*Math.sin(cycle*2)*Math.min(1,speed/2),reach=p.action>0?Math.sin(p.action/.35*Math.PI):0;
- put(parts.body,i,0,1.25+bob,0,1,1,.71,c);put(parts.stripe,i,0,1.54+bob,0,.082,.026,.076,0xe8eff5);put(parts.waist,i,0,1.012+bob,0,.193,.10,.118,0x222b37);
- put(parts.neck,i,0,1.55+bob,0,.065,.13,.065,s);if(matchHeadMeshes.length&&p.role!==0){put(parts.head,i,0,0,0,0,0,0,s);put(parts.hair,i,0,0,0,0,0,0,h);for(const mesh of matchHeadMeshes)put(mesh,i,0,1.715+bob,.003,1,1,1)}else{put(parts.head,i,0,1.70+bob,.005,.105,.139,.111,s);put(parts.hair,i,0,1.772+bob,-.027,.109,.080,.111,h)}
- for(let side of [-1,1]){let j=side===1?1:0,ix=i*2+j,k=i*4+j*2,w=Math.sin(cycle+(side===1?Math.PI:0))*Math.min(1,speed/2),swing=.29*w;
-  put(parts.shoulders,ix,side*.212,1.458+bob,0,.097,.100,.103,c);
-  put(parts.shorts,ix,side*.103,.92+bob,.005,.107,.24,.13,p.role===0?0x26303c:0x222b37);
-  const hip=point(side*.103,.98+bob,0),knee=point(side*.117,.53,swing*.75),foot=point(side*.118,.14+Math.max(0,-w)*.10,swing);
-  segment(parts.legs,k,hip,knee,.083,p.role===0?0x26303c:s);segment(parts.legs,k+1,knee,foot,.067,p.role===0?0x26303c:s);
-  instance(parts.knees,ix,...knee,.071,.075,.068,angle,p.role===0?0x26303c:s);
-  const shinEnd=[foot[0]+(knee[0]-foot[0])*.42,foot[1]+(knee[1]-foot[1])*.42,foot[2]+(knee[2]-foot[2])*.42];segment(parts.socks,ix,shinEnd,foot,.069,p.role===0?0x26303c:0xf1f0eb);
-  put(parts.shoes,ix,side*.118,foot[1]-.057,swing+.052,.084,.073,.147,p.team===0?0xe5ebef:0xeeeeeb);put(parts.soles,ix,side*.118,Math.max(.024,foot[1]-.105),swing+.057,.088,.023,.153,0x384657);
-  const isOwner=M.ball.owner===p,attackTeam=M.ball.owner?.team??M.ball.flight?.team,defending=p.role!==0&&attackTeam!==undefined&&attackTeam!==p.team,raise=p.role===0?.34:defending?.19:0;
-  let elbow=point(side*(.27+raise*.30),1.16+raise+bob,-w*.16),hand=point(side*(.27+raise*.52),1.00+raise*1.4+bob,-w*.22+.15);
-  if(defending){elbow=point(side*.36,1.40+bob,.09);hand=point(side*.42,1.65+bob,.26)}
-  if(isOwner&&side===1){elbow=point(.28,1.28+bob,.12);hand=point(.30,1.18+bob,.28)}
-  if(reach>0&&side===1){elbow=point(.29,1.48+reach*.22,.10);hand=point(.29,1.56+reach*.39,.25+reach*.16)}
-  const shoulder=point(side*.22,1.48+bob,0),sleeveEnd=shoulder.map((v,j)=>v+(elbow[j]-v)*.46);
+ const i=p.id,c=teamColor(p),s=skin[p.role],h=hair[(p.role+p.team*2)%7],angle=p.angle,owner=M.ball.owner===p,defending=p.role!==0&&attackTeam!==undefined&&attackTeam!==p.team;
+ const pose=fieldPose(p,owner,defending,M.ball.flight?.target===p),point=(x,y,z)=>localToMatch(p,[x,y,z]);
+ const put=(m,k,x,y,z,sx,sy,sz,col,upper=false)=>{const a=point(...(upper?pose.torso(x,y,z):[x,y,z]));instance(m,k,...a,sx,sy,sz,angle,col,upper?pose.pitch:0,upper?-pose.roll:0)};
+ put(parts.body,i,0,1.25,0,1,1,.71,c,true);put(parts.stripe,i,0,1.54,0,.082,.026,.076,0xe8eff5,true);put(parts.waist,i,0,1.012,0,.193,.10,.118,0x222b37,true);
+ put(parts.neck,i,0,1.55,0,.065,.13,.065,s,true);
+ if(matchHeadMeshes.length&&p.role!==0){put(parts.head,i,0,0,0,0,0,0,s);put(parts.hair,i,0,0,0,0,0,0,h);for(const mesh of matchHeadMeshes)put(mesh,i,0,1.715,.003,1,1,1,undefined,true)}
+ else{put(parts.head,i,0,1.70,.005,.105,.139,.111,s,true);put(parts.hair,i,0,1.772,-.027,.109,.080,.111,h,true)}
+ for(const limb of pose.limbs){const side=limb.side,j=side===1?1:0,ix=i*2+j,k=i*4+j*2;
+  const hip=point(...limb.hip),knee=point(...limb.knee),foot=point(...limb.foot),shoulder=point(...limb.shoulder),elbow=point(...limb.elbow),hand=point(...limb.hand);
+  const pants=p.role===0?0x26303c:0x222b37,legColor=p.role===0?pants:s;
+  const hem=hip.map((v,j)=>mix(v,knee[j],.52));
+  segment(parts.shorts,ix,hip,hem,.112,pants);
+  segment(parts.legs,k,hem,knee,.083,legColor);segment(parts.legs,k+1,knee,foot,.067,legColor);
+  instance(parts.knees,ix,...knee,.071,.075,.068,angle,legColor);
+  const shinEnd=foot.map((v,j)=>mix(v,knee[j],.42));segment(parts.socks,ix,shinEnd,foot,.069,p.role===0?pants:0xf1f0eb);
+  const f=limb.foot;
+  put(parts.shoes,ix,f[0],Math.max(.074,f[1]-.057),f[2]+.052,.084,.073,.147,p.team===0?0xe5ebef:0xeeeeeb);
+  put(parts.soles,ix,f[0],Math.max(.024,f[1]-.105),f[2]+.057,.088,.023,.153,0x384657);
+  instance(parts.shoulders,ix,...shoulder,.097,.100,.103,angle,c);
+  const sleeveEnd=shoulder.map((v,j)=>mix(v,elbow[j],.46));
   segment(parts.arms,k,shoulder,elbow,.069,s);segment(parts.arms,k+1,elbow,hand,.054,s);segment(parts.sleeves,ix,shoulder,sleeveEnd,.082,c);
   instance(parts.elbows,ix,...elbow,.056,.055,.055,angle,s);instance(parts.hands,ix,...hand,.048,.067,.041,angle,s);
  }
- const badge=badges[i];badge.position.set(...point(0,1.32+bob,-.177));badge.rotation.y=angle+Math.PI;
+ const badge=badges[i];badge.position.set(...point(...pose.torso(0,1.32,-.177)));badge.rotation.set(-pose.pitch,angle+Math.PI,pose.roll,'YXZ');
  obj.position.set(p.x,.028,p.z);obj.rotation.set(-Math.PI/2,0,0);obj.scale.set(.36,.26,1);obj.updateMatrix();parts.shadow.setMatrixAt(i,obj.matrix);
+ if(owner)ownerBall=point(...pose.ballLocal);
  }
  for(const m of matchHeadMeshes)m.instanceMatrix.needsUpdate=true;
  for(const m of Object.values(parts)){m.instanceMatrix.needsUpdate=true;if(!colorsReady&&m.instanceColor)m.instanceColor.needsUpdate=true}
  colorsReady=true;const p=controlPlayer();marker.position.set(p.x,.067,p.z);marker.visible=M.phase==='play';facingArrow.position.set(p.x,.074,p.z);facingArrow.rotation.y=p.angle;facingArrow.visible=M.phase==='play';
- const o=M.ball.owner;if(o?.role===0&&detailedKeepers[o.team]&&(!o.keeperSave||o.keeperSave.age>o.keeperSave.duration+.25)){
+ const o=M.ball.owner,f=M.ball.flight;
+ if(o?.role===0&&detailedKeepers[o.team]&&(!o.keeperSave||o.keeperSave.age>o.keeperSave.duration+.25)){
   const d=detailedKeepers[o.team].detail;ball.position.copy(d.handCenter('Right')).add(d.handCenter('Left')).multiplyScalar(.5);
- }else if(o){const angle=o.angle,dribble=Math.abs(Math.sin(o.step*1.65)),moving=Math.hypot(o.vx,o.vz)>.4;ball.position.set(o.x+.30*Math.cos(angle)+.28*Math.sin(angle),moving?1.18-dribble*.99:1.18,o.z-.30*Math.sin(angle)+.28*Math.cos(angle));}
+ }else if(o&&ownerBall)ball.position.set(...ownerBall);
+ else if(f?.elapsed<0&&f.thrower?.role===0&&detailedKeepers[f.team])ball.position.copy(detailedKeepers[f.team].detail.handCenter('Right'));
+ else if(f?.elapsed<0&&f.thrower){const q=f.thrower;ball.position.set(...localToMatch(q,fieldPose(q).ballLocal))}
  else ball.position.set(M.ball.x,M.ball.y,M.ball.z);
  ballRing.position.set(ball.position.x,.059,ball.position.z);ballRing.visible=M.phase!=='aim'&&!M.goalPause;
 }
