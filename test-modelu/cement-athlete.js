@@ -74,20 +74,26 @@ export function makeCementAthlete(model,{keeper=false}={}){
   });
   updateElbowHelpers();
  }
+ // The solver runs for every active detailed athlete. Reuse its scratch
+ // values so repeated saves/throws do not generate garbage on Android.
+ const elbowScratch={a:new THREE.Matrix4(),b:new THREE.Matrix4(),pa:new THREE.Vector3(),pb:new THREE.Vector3(),
+  qa:new THREE.Quaternion(),qb:new THREE.Quaternion(),sa:new THREE.Vector3(),sb:new THREE.Vector3(),
+  pivotA:new THREE.Vector3(),pivotB:new THREE.Vector3(),p:new THREE.Vector3(),offset:new THREE.Vector3(),
+  scale:new THREE.Vector3(),rotation:new THREE.Quaternion()};
  function updateElbowHelpers(){
+  const {a,b,pa,pb,qa,qb,sa,sb,pivotA,pivotB,p,offset,scale,rotation}=elbowScratch;
   for(const patch of elbowPatches){
    for(const bank of patch.banks){
     const src=patch.source;
-    const a=new THREE.Matrix4().multiplyMatrices(src.bones[bank.upper].matrixWorld,src.boneInverses[bank.upper]);
-    const b=new THREE.Matrix4().multiplyMatrices(src.bones[bank.fore].matrixWorld,src.boneInverses[bank.fore]);
-    const pa=new THREE.Vector3(),pb=new THREE.Vector3(),qa=new THREE.Quaternion(),qb=new THREE.Quaternion(),sa=new THREE.Vector3(),sb=new THREE.Vector3();
+    a.multiplyMatrices(src.bones[bank.upper].matrixWorld,src.boneInverses[bank.upper]);
+    b.multiplyMatrices(src.bones[bank.fore].matrixWorld,src.boneInverses[bank.fore]);
     a.decompose(pa,qa,sa);b.decompose(pb,qb,sb);
-    const pivotA=bank.pivot.clone().applyMatrix4(a),pivotB=bank.pivot.clone().applyMatrix4(b);
+    pivotA.copy(bank.pivot).applyMatrix4(a);pivotB.copy(bank.pivot).applyMatrix4(b);
     for(let i=0;i<bank.helpers.length;i++){
-     const t=(i+1)/ELBOW_STEPS,rotation=qa.clone().slerp(qb,t),scale=sa.clone().lerp(sb,t);
-     // Both transforms meet at the joint. Keep that pivot fixed, rotating
-     // the whole cross section instead of averaging two distant surfaces.
-     const p=pivotA.clone().lerp(pivotB,t).sub(bank.pivot.clone().multiply(scale).applyQuaternion(rotation));
+     const t=(i+1)/ELBOW_STEPS;
+     rotation.copy(qa).slerp(qb,t);scale.copy(sa).lerp(sb,t);
+     offset.copy(bank.pivot).multiply(scale).applyQuaternion(rotation);
+     p.copy(pivotA).lerp(pivotB,t).sub(offset);
      bank.helpers[i].matrixWorld.compose(p,rotation,scale);
     }
    }
@@ -259,7 +265,12 @@ export function makeCementAthlete(model,{keeper=false}={}){
   if(torso&&t>0){
     const twist=-.20*Math.sin(Math.PI*Math.min(1,t/.78))+.15*Math.sin(Math.PI*THREE.MathUtils.clamp((t-.72)/.66,0,1));
     const world=torso.getWorldQuaternion(new THREE.Quaternion()),parent=torso.parent.getWorldQuaternion(new THREE.Quaternion());
-    torso.quaternion.copy(parent.invert().multiply(new THREE.Quaternion().setFromAxisAngle(up,twist)).multiply(world));model.updateMatrixWorld(true);
+    const axis=pos(joints.RightArm).sub(pos(joints.LeftArm));axis.y=0;axis.normalize();
+    // The trunk follows the arm after the ball has gone, then returns to rest.
+    const follow=.065*Math.sin(Math.PI*THREE.MathUtils.clamp((t-.86)/.65,0,1));
+    const turn=new THREE.Quaternion().setFromAxisAngle(up,twist);
+    const lean=new THREE.Quaternion().setFromAxisAngle(axis,follow);
+    torso.quaternion.copy(parent.invert().multiply(lean).multiply(turn).multiply(world));model.updateMatrixWorld(true);
   }
   const right=pos(joints.RightArm).sub(pos(joints.LeftArm));right.y=0;right.normalize();const forward=up.clone().cross(right).normalize();
   const toWorld=v=>right.clone().multiplyScalar(v.x).addScaledVector(up,v.y).addScaledVector(forward,v.z).normalize();
@@ -479,6 +490,10 @@ export function attachCementKit(rig,textures,getJersey,refresh,{keeperPrints=nul
  if(keeper)mesh.geometry.setAttribute('cementKeeperMask',new THREE.BufferAttribute(keeperMasks,3));
  const keeperMain={value:new THREE.Color()},keeperAccent={value:new THREE.Color()},keeperTrim={value:new THREE.Color()};
  const mat=mesh.material.clone();mesh.material=mat;
+ // Shared PBR response for every detailed athlete (training, defence and match).
+ // Keep the existing scanned colours, normal maps and custom jersey prints.
+ mat.metalness=0;mat.roughness=Math.max(.70,mat.roughness);
+ mat.envMapIntensity=.32;
  mat.onBeforeCompile=shader=>{
   shader.uniforms.cementFront={value:front.texture};shader.uniforms.cementBack={value:back.texture};
   shader.vertexShader='attribute vec3 cementKitPos; varying vec3 vCementKitPos;\n'+shader.vertexShader;
@@ -502,7 +517,13 @@ export function attachCementKit(rig,textures,getJersey,refresh,{keeperPrints=nul
     float stripes=(1.-smoothstep(.005,.010,abs(abs(kp.x)-.24)))*arm;
     sleeves=mix(sleeves,cementKeeperTrim,stripes*.72);
     vec3 shirt=mix(printColor,sleeves,arm);
-    float knit=1.+.025*sin(kp.y*1150.)*sin(kp.x*970.);
+    // Fade the weave at subpixel scale instead of shimmering on mobile.
+    vec2 weave=vec2(kp.x*510.,kp.y*620.);
+    float weaveAA=1.-smoothstep(.65,3.14159,max(fwidth(weave.x),fwidth(weave.y)));
+    float knit=1.+.035*sin(weave.x)*sin(weave.y)*weaveAA;
+    float seam=1.-smoothstep(.0015,.0045,abs(abs(kp.x)-.185));
+    float fabricFold=sin(kp.y*48.+kp.z*19.)*.018;
+    shirt*=1.+fabricFold-.055*seam;
     float clothShade=clamp(.84+.16*dot(diffuseColor.rgb,vec3(.2126,.7152,.0722)),.84,1.);
     float pantFold=sin(kp.y*63.+kp.z*16.)*.047+sin(kp.y*109.-kp.x*25.)*.023;
     float ankleCuff=1.-smoothstep(.128,.178,kp.y);
@@ -520,8 +541,8 @@ export function attachCementKit(rig,textures,getJersey,refresh,{keeperPrints=nul
    shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',
      'vec3 pantBaseNormal=normal;\n#include <normal_fragment_maps>\nnormal=normalize(mix(normal,pantBaseNormal,vCementKeeperMask.y));');
    shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',
-     '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.88,vCementKeeperMask.y);');
-  }else shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+     '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.84,max(vCementKeeperMask.x,vCementKeeperMask.y));');
+  }else {shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
   vec2 cuv=vec2((vCementKitPos.x+.37)/.74,(vCementKitPos.y-.87)/.66);
   vec4 cfront=texture2D(cementFront,clamp(cuv,vec2(0.),vec2(1.)));
   vec4 cback=texture2D(cementBack,clamp(vec2(1.-cuv.x,cuv.y),vec2(0.),vec2(1.)));
@@ -532,12 +553,23 @@ export function attachCementKit(rig,textures,getJersey,refresh,{keeperPrints=nul
   float cmask=(1.-smoothstep(.18,.205,abs(vCementKitPos.x)))*step(.97,vCementKitPos.y)*step(vCementKitPos.y,1.47);
   diffuseColor.rgb=mix(diffuseColor.rgb,cback.rgb,cback.a*cmask*rear);
   diffuseColor.rgb=mix(diffuseColor.rgb,cfront.rgb,cfront.a*cmask*fore);
+  // Textile relief remains in the bind pose, so it travels with the jersey.
+  vec3 cp=vCementKitPos;
+  float torsoCloth=(1.-smoothstep(.19,.235,abs(cp.x)))*smoothstep(.94,.99,cp.y)*(1.-smoothstep(1.43,1.48,cp.y));
+  vec2 weave=vec2(cp.x*510.,cp.y*620.);
+  float aa=1.-smoothstep(.65,3.14159,max(fwidth(weave.x),fwidth(weave.y)));
+  float seam=1.-smoothstep(.0015,.005,abs(abs(cp.x)-.175));
+  float folds=.018*sin(cp.y*48.+cp.z*19.)+.012*sin(cp.x*35.+cp.y*19.);
+  diffuseColor.rgb*=1.+torsoCloth*(folds+.035*sin(weave.x)*sin(weave.y)*aa-.045*seam);
   // Extend the fabric sock below the shoe opening; there is no skin-coloured heel.
   float sockLower=1.-smoothstep(.133,.158,vCementKitPos.y);
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.77,.81,.85),sockLower);
   `);
+   shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',
+     '#include <roughnessmap_fragment>\nfloat clothMask=(1.-smoothstep(.19,.235,abs(vCementKitPos.x)))*smoothstep(.94,.99,vCementKitPos.y)*(1.-smoothstep(1.43,1.48,vCementKitPos.y));\nroughnessFactor=mix(roughnessFactor,.82,clothMask);');
+  }
  };
- mat.customProgramCacheKey=()=> keeper?'cement-detail-keeper-v4':'cement-jersey-v2';
+ mat.customProgramCacheKey=()=> keeper?'cement-detail-keeper-v5':'cement-jersey-v3';
  function label(ctx,value,x,y,height,width){
    if(!value)return;let font=Math.round(size*height/.66);
    ctx.font='900 '+font+'px Arial, sans-serif';
@@ -553,7 +585,7 @@ export function attachCementKit(rig,textures,getJersey,refresh,{keeperPrints=nul
  function repaint(){
   if(keeper){
    const c=getKeeperColors();keeperMain.value.set(c.main);keeperAccent.value.set(c.accent);keeperTrim.value.set(c.trim);
-   mat.needsUpdate=true;return;
+   return;
   }
   for(const p of [front,back])p.ctx.clearRect(0,0,size,size);
   const jersey=getJersey(),number=String(jersey.number);
@@ -561,7 +593,7 @@ export function attachCementKit(rig,textures,getJersey,refresh,{keeperPrints=nul
   label(back.ctx,jersey.name,0,1.399,.082,.31);
   label(back.ctx,number,0,1.226,.275,.25);
   front.texture.needsUpdate=back.texture.needsUpdate=true;
-  mat.map=textures[jersey.kit==='alternate'?1:0];mat.needsUpdate=true;
+  const nextMap=textures[jersey.kit==='alternate'?1:0];if(mat.map!==nextMap){mat.map=nextMap;mat.needsUpdate=true;}
  }
  repaint();refresh.push(repaint);
 }
