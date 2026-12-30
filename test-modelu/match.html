@@ -109,9 +109,10 @@ function jointIK(a,b,l1,l2,hint){
 function localToMatch(p,a,angle=p.angle){const sn=Math.sin(angle),cs=Math.cos(angle);return [p.x+a[0]*cs+a[2]*sn,a[1],p.z-a[0]*sn+a[2]*cs]}
 function throwKey(t,shot){
  const up=shot?.15:0;
- const keys=[[0,[.18,1.22,.35],[-.13,1.23,.34]],[.44,[.40,1.59+up,-.16],[-.18,1.43,.34]],[1,[.24,1.83+up,.37],[-.23,1.34,.27]],[1.35,[.12,1.46,.44],[-.22,1.20,.17]],[2.05,[.24,1.10,.16],[-.24,1.09,.12]]];
+ const keys=[[0,[.18,1.22,.35],[-.13,1.23,.34]],[.27,[.32,1.45+up,-.06],[-.15,1.40,.36]],[.62,[.30,1.67+up,-.22],[-.21,1.47,.36]],[1,[.21,1.79+up,.41],[-.27,1.34,.24]],[1.28,[.05,1.48,.46],[-.26,1.20,.13]],[1.62,[-.10,1.19,.28],[-.23,1.08,.08]],[2.05,[.23,1.10,.13],[-.23,1.09,.12]]];
+ const end=keys.length-1;
  for(let i=1;i<keys.length;i++)if(t<=keys[i][0]){const a=keys[i-1],b=keys[i],k=ease((t-a[0])/(b[0]-a[0]));return [mix3(a[1],b[1],k),mix3(a[2],b[2],k)]}
- return [keys[4][1],keys[4][2]];
+ return [keys[end][1],keys[end][2]];
 }
 function fieldPose(p,holder=false,defending=false,receiver=false,override=null){
  const m=p.motion||{x:0,z:0,def:defending?1:0,hold:holder?1:0,receive:0},tr=override||p.throwAnim;
@@ -119,22 +120,26 @@ function fieldPose(p,holder=false,defending=false,receiver=false,override=null){
  const def=p.role===0?Math.max(.7,m.def):m.def,hold=holder?Math.max(m.hold,.65):m.hold,receive=m.receive,throwT=tr?tr.age/tr.windup:0,shot=tr?.kind==='shot';
  const throwWeight=tr?1-ease((throwT-1.6)/.45):0,prep=tr?Math.sin(Math.PI*clamp(throwT/.85,0,1)):0;
  const jump=shot&&tr?.jump?Math.sin(Math.PI*clamp((throwT-.48)/1.50,0,1))*.29:0;
- const bob=(.012+.025*run)*Math.cos(p.step*2)*move,root=-.095*def-.035*run-.055*prep+bob+jump;
- const pitch=.115*forward*run+.09*def,roll=-.07*sideMove*run;
- const torso=(x,y,z)=>[x+roll*(y-1),y+root,z+pitch*(y-1)];
+ const gait=p.step,weight=Math.sin(gait)*move;
+ const bob=(.010+.019*run)*Math.cos(gait*2)*move,root=-.095*def-.025*run-.045*prep+bob+jump;
+ const drive=tr?Math.sin(Math.PI*clamp((throwT-.70)/.75,0,1))*throwWeight:0;
+ const coil=tr?Math.sin(Math.PI*clamp(throwT/.85,0,1))*throwWeight:0;
+ const pitch=.10*forward*run+.09*def+.12*drive-.045*coil,roll=-.065*sideMove*run+.022*weight+.035*coil-.035*drive;
+ const twist=-.10*weight*(1-def)+.28*coil-.24*drive,ct=Math.cos(twist),st=Math.sin(twist);
+ const torso=(x,y,z)=>{const a=clamp((y-1)/.45,0,1),tx=x+(x*ct+z*st-x)*a,tz=z+(-x*st+z*ct-z)*a;return [tx+roll*(y-1),y+root,tz+pitch*(y-1)]};
  const limbs=[];
  for(const side of [-1,1]){
   const phase=((p.step/(2*Math.PI)+(side===1?.5:0))%1+1)%1;
   const stance=phase<.60,u=stance?phase/.60:(phase-.60)/.40;
   const travel=stance?mix(1,-1,u):mix(-1,1,ease(u)),lift=stance?0:Math.sin(Math.PI*u)*(.09+.10*run)*move;
-  const stride=(.13+.16*run)*(1-.32*def)*move,wide=.115+.09*def;
-  const hip=[side*.107,.98+root,0];
-  const ankle=[side*wide+travel*stride*sideMove,.13+lift+jump,travel*stride*forward+.025];
+  const stride=(.12+.25*run)*(1-.24*def)*move,wide=.115+.09*def;
+  const hip=[side*.107+.025*weight,.98+root,0];
+  const ankle=[side*wide+travel*stride*sideMove,.12+lift+jump,travel*stride*forward+.025];
   if(tr){ankle[2]=mix(ankle[2],side===-1?.20:-.16,throwWeight*.85);ankle[1]+=jump>0?(side===1?.075:.02)*Math.sin(Math.PI*clamp(throwT/2,0,1)):0}
   const leg=jointIK(hip,ankle,.445,.425,[side*.09,0,1]);
   const shoulder=torso(side*.22,1.48,0),swing=-travel*.27*move;
   // The arms stay close to the ribs; the forearms swing opposite the legs.
-  const runnerHand=torso(side*(.223-.018*run),1.06+.18*run+.06*Math.max(0,swing/.27),.075+.13*run+swing);
+  const runnerHand=torso(side*(.225-.018*run),1.05+.22*run+.065*Math.max(0,swing/.27),.055+.16*run+swing);
   let hand=runnerHand;
   // Keep the high defensive guard only when planted or moving slowly.
   // Even a defender returning at speed uses a compact running arm action.
@@ -159,7 +164,7 @@ function fieldPose(p,holder=false,defending=false,receiver=false,override=null){
  const moving=clamp(vel/.85,0,1);
  let ballLocal=tr?right.map((n,i)=>n+(i===2?.065:0)):mix3(left,right,.5+.5*moving);
  if(!tr){ballLocal=[ballLocal[0],mix(ballLocal[1]+.045,.10,bounce*moving),ballLocal[2]+.07]}
- return {limbs,root,pitch,roll,torso,ballLocal};
+ return {limbs,root,pitch,roll,twist,torso,ballLocal};
 }
 function syncMotion(p,dt,attackTeam){
  const m=p.motion||(p.motion={x:0,z:0,def:0,hold:0,receive:0});
@@ -169,7 +174,7 @@ function syncMotion(p,dt,attackTeam){
  p.catchTime=Math.max(0,(p.catchTime||0)-dt);
  if(p.throwAnim){p.throwAnim.age+=dt;if(p.throwAnim.age>=p.throwAnim.windup*2.08)p.throwAnim=null}
 }
-function launch(p,kind,target,x,z,y){const d=Math.hypot(x-p.x,z-p.z),windup=kind==='shot'?.28:.19,angle=Math.atan2(x-p.x,z-p.z);p.action=.35;p.throwAnim={kind,age:0,windup,angle,startAngle:p.angle,jump:kind==='shot'&&p.role!==0&&d<13};p.vx=p.vz=0;
+function launch(p,kind,target,x,z,y){const d=Math.hypot(x-p.x,z-p.z),windup=kind==='shot'?.36:.26,angle=Math.atan2(x-p.x,z-p.z);p.action=.35;p.throwAnim={kind,age:0,windup,angle,startAngle:p.angle,jump:kind==='shot'&&p.role!==0&&d<13};p.vx=p.vz=0;
  const release=fieldPose(p,false,false,false,{...p.throwAnim,age:windup}),xyz=localToMatch(p,release.ballLocal,angle),from={x:xyz[0],y:xyz[1],z:xyz[2]};
  M.ball.owner=null;M.ball.flight={kind,team:p.team,from,to:{x,y,z},target,thrower:p,elapsed:-windup,duration:clamp(d/(kind==='shot'?20:13),.18,kind==='shot'?1.0:1.25),checked:false};M.aiWait=.45;M.stealWait=.35;
  if(kind==='shot'){
@@ -337,7 +342,7 @@ function advance(dt,ux=0,uz=0,sprint=false){
  makeAttackPlan(attackTeam,o,dt);
  for(const p of M.players){
   p.action=Math.max(0,p.action-dt);
-  if(p.throwAnim&&p.throwAnim.age<p.throwAnim.windup+.055){p.vx=p.vz=0;const tr=p.throwAnim,delta=Math.atan2(Math.sin(tr.angle-tr.startAngle),Math.cos(tr.angle-tr.startAngle));p.angle=tr.startAngle+delta*ease((tr.age+dt)/(tr.windup*.60));continue}
+  if(p.throwAnim&&p.throwAnim.age<p.throwAnim.windup+.10){p.vx=p.vz=0;const tr=p.throwAnim,delta=Math.atan2(Math.sin(tr.angle-tr.startAngle),Math.cos(tr.angle-tr.startAngle));p.angle=tr.startAngle+delta*ease((tr.age+dt)/(tr.windup*.60));continue}
   if(p.role===0){
  const gz=ownGoal(p.team),dir=direction(p.team),b=M.ball,depth=Math.max(.2,(b.z-gz)*dir),baseAngle=dir<0?Math.PI:0;
  const threat=o?.team===p.team?0:1-clamp((depth-5)/19,0,1),wing=clamp(Math.abs(b.x)/9,0,1);
@@ -1187,7 +1192,7 @@ function updateCloseField(k,p,pose){
  const world=a=>group.localToWorld(new THREE.Vector3(...a));
  const setWorld=(b,q)=>{b.quaternion.copy(b.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q)).normalize();b.updateWorldMatrix(true,true)};
  const spine=joints.Spine01||joints.Spine,front=new THREE.Vector3(Math.sin(p.angle),0,Math.cos(p.angle)),right=new THREE.Vector3(front.z,0,-front.x);
- if(spine){const pitch=new THREE.Quaternion().setFromAxisAngle(right,pose.pitch),roll=new THREE.Quaternion().setFromAxisAngle(front,-pose.roll);setWorld(spine,roll.multiply(pitch).multiply(spine.getWorldQuaternion(new THREE.Quaternion())))}
+ if(spine){const pitch=new THREE.Quaternion().setFromAxisAngle(right,pose.pitch),roll=new THREE.Quaternion().setFromAxisAngle(front,-pose.roll),twist=new THREE.Quaternion().setFromAxisAngle(keeperUp,pose.twist||0);setWorld(spine,twist.multiply(roll).multiply(pitch).multiply(spine.getWorldQuaternion(new THREE.Quaternion())))}
  for(const [index,name] of ['Right','Left'].entries()){
   const limb=pose.limbs[name==='Right'?1:0],thigh=joints[name+'UpLeg'],shin=joints[name+'Leg'],foot=joints[name+'Foot'];
   keeperLeg(thigh,shin,foot,world(limb.foot),world(limb.knee).sub(pos(thigh)));
