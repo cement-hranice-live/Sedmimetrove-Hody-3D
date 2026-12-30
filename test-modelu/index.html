@@ -2797,8 +2797,32 @@ function shooterYawDelta(forwardX,forwardZ,x,z){
      mesh.material=Array.isArray(original.material)?original.material.map(patch):patch(original.material);
    });
  }
+ // Obranné paže: směry nadloktí a předloktí se řídí odděleně, nikoliv
+ // natažením zápěstí k často nedosažitelnému míči. Osa X je anatomická pravá.
+ function defenderArmDirections(sign,active,wave,reach,block,ballDir){
+   const v=(x,y,z)=>new THREE.Vector3(x,y,z).normalize();
+   const upper=v(sign*(.28+.07*(1-active)),-.94,.18+.12*active+.065*wave);
+   const lower=v(sign*(-.09+.13*(1-active)),.64+.13*active+.055*wave,.79);
+   if(ballDir&&reach>0){
+     // Loket zůstává u těla a pod ramenem, předloktí reaguje na míč.
+     upper.lerp(v(sign*.25,-.72,.67),reach*.78).normalize();
+     const side=THREE.MathUtils.clamp(sign*ballDir.x,-.23,.32);
+     lower.lerp(v(sign*side,THREE.MathUtils.clamp(ballDir.y,-.18,.90),Math.max(.58,ballDir.z)),reach*.82).normalize();
+   }
+   // Ruce se zvednou až při skutečném nápřahu střelce, jedna výše než druhá.
+   upper.lerp(v(sign*.32,.48+.28*active,.71),block).normalize();
+   lower.lerp(v(sign*.035,.98,.18+.09*(1-active)),block).normalize();
+   // Zaručená flexe v lokti: i při bloku nikdy nevznikne rovná tyč.
+   const limit=THREE.MathUtils.lerp(.35,.82,block),dot=upper.dot(lower);
+   if(dot>limit){
+     const bend=lower.clone().addScaledVector(upper,-dot);
+     if(bend.lengthSq()<1e-8)bend.set(0,1,0).addScaledVector(upper,-upper.y);
+     if(bend.lengthSq()>1e-8)lower.copy(upper).multiplyScalar(limit).addScaledVector(bend.normalize(),Math.sqrt(1-limit*limit));
+   }
+   return {upper,lower};
+ }
  function makeBreakDefender(index){
-   const anchor=new THREE.Group(),joints={},rest=new Map();
+   const anchor=new THREE.Group(),joints={},rest=new Map(),fallbackArms=[];
    let rig=null;
    try{
      if(!defenderTemplateReady){
@@ -2832,12 +2856,17 @@ function shooterYawDelta(forwardX,forwardZ,x,z){
      const hairMat=new THREE.MeshStandardMaterial({color:face.hair,roughness:.92});part(new THREE.SphereGeometry(.115,10,6,0,Math.PI*2,0,Math.PI*.52),hairMat,0,1.77+face.style[0],0);
      for(const side of [-1,1]){
        part(new THREE.CapsuleGeometry(.105,.66,4,8),dark,side*.13,.47,0);
-       const arm=part(new THREE.CapsuleGeometry(.075,.46,4,8),skin,side*.32,1.40,0);arm.rotation.z=-side*.65;
+       const shoulder=new THREE.Vector3(-side*.215,1.46,0);
+       const upper=part(new THREE.CapsuleGeometry(.067,.18,4,8),skin,0,0,0);
+       const fore=part(new THREE.CapsuleGeometry(.055,.18,4,8),skin,0,0,0);
+       const hand=part(new THREE.SphereGeometry(.062,10,8),skin,0,0,0);
+       hand.scale.set(.78,1.15,.84);
+       fallbackArms.push({sign:side,shoulder,upper,fore,hand});
        part(new THREE.BoxGeometry(.18,.12,.27),dark,side*.13,.08,.05);
      }
    }
    scene.add(anchor);anchor.visible=false;
-   const d={anchor,rig,joints,rest,index,x:0,z:0,home:null,speed:0,phase:0,lastPose:-100,baseY:rig?.position.y??0,footY:0,footRest:{},headRest:null,lead:-1,leadBlend:-1,reachBlend:0,moveX:0,moveZ:0};
+   const d={anchor,rig,joints,rest,fallbackArms,guardBall:{},index,x:0,z:0,home:null,speed:0,phase:0,lastPose:-100,baseY:rig?.position.y??0,footY:0,footRest:{},headRest:null,lead:-1,leadBlend:-1,reachBlend:0,moveX:0,moveZ:0};
    anchor.updateMatrixWorld(true);
    if(rig){
      const inv=anchor.getWorldQuaternion(new THREE.Quaternion()).invert();
@@ -2858,7 +2887,7 @@ function shooterYawDelta(forwardX,forwardZ,x,z){
    for(let i=0;i<positions.length;i++){
      if(!defenderPool[i])defenderPool[i]=makeBreakDefender(i);
      const d=defenderPool[i],home=positions[i];
-     Object.assign(d,{home:{...home},x:home.x,z:home.z,speed:0,phase:0,lastPose:-100,lead:-1,leadBlend:-1,reachBlend:0,moveX:0,moveZ:0});
+     Object.assign(d,{guardBall:{},home:{...home},x:home.x,z:home.z,speed:0,phase:0,lastPose:-100,lead:-1,leadBlend:-1,reachBlend:0,moveX:0,moveZ:0});
      d.anchor.visible=true;defenderActive.push(d);poseBreakDefender(d,true);
    }
  }
@@ -2867,12 +2896,40 @@ function shooterYawDelta(forwardX,forwardZ,x,z){
    d.anchor.position.set(d.x,0,d.z);
    d.anchor.rotation.y=Math.atan2(breakPosition.x-d.x,breakPosition.y-d.z);
    d.anchor.updateMatrixWorld(true);
-   if(!d.rig||(!force&&keeperTime-d.lastPose<1/24))return;
+   if(!force&&keeperTime-d.lastPose<1/24)return;
    const dt=force?1:Math.min(.12,Math.max(.025,keeperTime-d.lastPose));d.lastPose=keeperTime;
    const rig=d.rig,j=d.joints,level=defenseLevels[breakSetup.level];
    const gap=Math.hypot(d.x-breakPosition.x,d.z-breakPosition.y);
    const close=1-THREE.MathUtils.smoothstep(gap,1.05,3.8);
    const block=activeShot?THREE.MathUtils.smoothstep(activeShot.time,.15,.68)*(1-THREE.MathUtils.smoothstep(activeShot.time,releaseTime+.13,releaseTime+.46)):0;
+   const moving=Math.min(1,d.speed/1.5);
+   if(!rig){
+     // Také záložní model má skutečný loket a pohyblivé předloktí.
+     const ballLocal=ball&&(!activeShot||activeShot.time<releaseTime+.05)&&gap<3.1?d.anchor.worldToLocal(ball.position.clone()):null;
+     const near=ballLocal&&Math.abs(ballLocal.z)<3;
+     if(near&&gap<2.1){if(ballLocal.x<-.23)d.lead=1;else if(ballLocal.x>.23)d.lead=-1;}
+     else if(gap>3.1)d.lead=-1;
+     d.leadBlend=THREE.MathUtils.lerp(d.leadBlend,d.lead,1-Math.exp(-dt*5.5));
+     d.reachBlend=THREE.MathUtils.lerp(d.reachBlend,near?close*level.reach:0,1-Math.exp(-dt*9));
+     const yAxis=new THREE.Vector3(0,1,0),local=v=>new THREE.Vector3(-v.x,v.y,v.z);
+     for(const arm of d.fallbackArms){
+       const sign=arm.sign,active=(1+sign*d.leadBlend)*.5,wave=Math.sin(d.phase+sign*1.57)*moving;
+       if(near){
+         const observed=local(ballLocal.clone().sub(arm.shoulder)).normalize();
+         d.guardBall[sign]=(d.guardBall[sign]||observed.clone()).lerp(observed,1-Math.exp(-dt*12)).normalize();
+       }
+       const guard=defenderArmDirections(sign,active,wave,active*d.reachBlend,block*(.85+.15*active)*(.88+.12*level.reach),d.guardBall[sign]);
+       const upper=local(guard.upper),lower=local(guard.lower);
+       arm.upper.position.copy(arm.shoulder).addScaledVector(upper,.13);
+       arm.upper.quaternion.setFromUnitVectors(yAxis,upper);
+       const elbow=arm.shoulder.clone().addScaledVector(upper,.26);
+       arm.fore.position.copy(elbow).addScaledVector(lower,.125);
+       arm.fore.quaternion.setFromUnitVectors(yAxis,lower);
+       arm.hand.position.copy(elbow).addScaledVector(lower,.27);
+       arm.hand.quaternion.copy(arm.fore.quaternion);
+     }
+     d.anchor.updateMatrixWorld(true);return;
+   }
    rig.position.y=d.baseY-.095-.055*close;
    d.rest.forEach((q,b)=>b.quaternion.copy(q));d.anchor.updateMatrixWorld(true);
    const up=new THREE.Vector3(0,1,0),right=pos('RightArm').sub(pos('LeftArm'));right.y=0;right.normalize();
@@ -2910,7 +2967,6 @@ function shooterYawDelta(forwardX,forwardZ,x,z){
    d.leadBlend=THREE.MathUtils.lerp(d.leadBlend,d.lead,1-Math.exp(-dt*5.5));
    const reach=ballNear?close*level.reach:0;
    d.reachBlend=THREE.MathUtils.lerp(d.reachBlend,reach,1-Math.exp(-dt*9));
-   const moving=Math.min(1,d.speed/1.5);
    const lateralSpeed=THREE.MathUtils.clamp((d.moveX*right.x+d.moveZ*right.z)/1.8,-1,1);
    const forwardSpeed=THREE.MathUtils.clamp((d.moveX*front.x+d.moveZ*front.z)/1.8,-1,1);
    const center=new THREE.Vector3(d.x,d.footY,d.z);
@@ -2930,16 +2986,16 @@ function shooterYawDelta(forwardX,forwardZ,x,z){
      const sign=side==='Right'?1:-1,active=(1+sign*d.leadBlend)*.5;
      const shoulder=pos(side+'Arm');
      const wave=Math.sin(d.phase+sign*1.57)*moving;
-     // Jedna paže pracuje před tělem, druhá kryje prostor; žádná souměrná strnulá póza.
-     const target=shoulder.clone().add(dir(sign*(.28-.13*active),-.19+.045*wave,.22+.19*active));
+     // Základ: lokty pod rameny, ruce před hrudníkem. Dosah na míč je
+     // omezený a asymetrický; paže při pohybu zůstávají kompaktní.
      if(ballNear){
-       const ballTarget=ball.position.clone();
-       ballTarget.y=THREE.MathUtils.clamp(ballTarget.y,.68,2.1);
-       target.lerp(ballTarget,active*d.reachBlend*.92);
+       const delta=ball.position.clone().sub(shoulder).normalize();
+       const observed=new THREE.Vector3(delta.dot(right),delta.y,delta.dot(front));
+       d.guardBall[sign]=(d.guardBall[sign]||observed.clone()).lerp(observed,1-Math.exp(-dt*12)).normalize();
      }
-     const high=shoulder.clone().add(dir(sign*(.30-.10*active),.30+.13*active,.22+.12*active));
-     target.lerp(high,block*(.65+.35*active)*level.reach);
-     solve(side+'Arm',side+'ForeArm',side+'Hand',target,dir(sign*.85,-.65,.08));
+     const guard=defenderArmDirections(sign,active,wave,active*d.reachBlend,block*(.85+.15*active)*(.88+.12*level.reach),d.guardBall[sign]);
+     aim(side+'Arm',side+'ForeArm',dir(guard.upper.x,guard.upper.y,guard.upper.z));
+     aim(side+'ForeArm',side+'Hand',dir(guard.lower.x,guard.lower.y,guard.lower.z));
      const h=j[side+'Hand'],finger=h.children.find(c=>c.isBone&&/Middle1|MiddleFinger1/i.test(c.name));
      if(finger){
        const along=pos(side+'Hand').sub(pos(side+'ForeArm')).normalize(),fingerPos=finger.getWorldPosition(new THREE.Vector3()).sub(pos(side+'Hand')).normalize();
@@ -3022,7 +3078,11 @@ function shooterYawDelta(forwardX,forwardZ,x,z){
      if(d.rig)for(const side of ['Right','Left']){
        const a=d.joints[side+'Arm'].getWorldPosition(new THREE.Vector3()),b=d.joints[side+'ForeArm'].getWorldPosition(new THREE.Vector3()),h=d.joints[side+'Hand'].getWorldPosition(new THREE.Vector3());
        for(const t of [0,.5,1]){consider(a.clone().lerp(b,t),.105);consider(b.clone().lerp(h,t),.09+.025*cfg.reach);}
-     }else for(const sign of [-1,1])consider(new THREE.Vector3(d.x+sign*.40,1.55,d.z),.14);
+     }else for(const arm of d.fallbackArms){
+       consider(arm.upper.getWorldPosition(new THREE.Vector3()),.105);
+       consider(arm.fore.getWorldPosition(new THREE.Vector3()),.10+.025*cfg.reach);
+       consider(arm.hand.getWorldPosition(new THREE.Vector3()),.10+.025*cfg.reach);
+     }
    }
    return best;
  }
