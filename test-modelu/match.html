@@ -29,7 +29,7 @@ import * as THREE from 'three';
 const clamp=(v,a,b)=>Math.max(a,Math.min(v,b)),dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const roles=['BRANKÁŘ','LEVÉ KŘÍDLO','LEVÁ SPOJKA','STŘEDNÍ SPOJKA','PRAVÁ SPOJKA','PRAVÉ KŘÍDLO','PIVOT'];
 const lanes=[0,-8,-4.7,0,4.7,8,0];
-const M={players:[],score:[0,0],half:1,clock:0,halfLength:180,phase:'menu',selected:3,ball:{owner:null,flight:null,x:0,y:.12,z:0},restart:0,tip:'',tipTime:0,seed:4001,aiWait:0,stealWait:0,selectWait:0,aimOwner:null};
+const M={players:[],score:[0,0],half:1,clock:0,halfLength:180,phase:'menu',selected:3,ball:{owner:null,flight:null,x:0,y:.12,z:0},restart:0,tip:'',tipTime:0,seed:4001,aiWait:0,stealWait:0,selectWait:0,aimOwner:null,goalPause:null};
 function random(){M.seed=(Math.imul(M.seed,1664525)+1013904223)>>>0;return M.seed/4294967296}
 const direction=team=>(team===0?-1:1)*(M.half===1?1:-1);
 function teamPlayers(team){return M.players.filter(p=>p.team===team)}
@@ -46,7 +46,7 @@ function legal(p,x,z){x=clamp(x,-9.65,9.65);z=clamp(z,-19.65,19.65);
   x=clamp(base+dx*k,-9.65,9.65);z=s*(20-dz*k);
  }return {x,z:clamp(z,-19.65,19.65)}
 }
-function startMatch(length=180){M.halfLength=length;M.half=1;M.clock=0;M.score=[0,0];M.players=[];M.seed=4001;M.selectWait=0;M.aimOwner=null;
+function startMatch(length=180){M.halfLength=length;M.half=1;M.clock=0;M.score=[0,0];M.players=[];M.seed=4001;M.selectWait=0;M.aimOwner=null;M.goalPause=null;
  for(let team=0;team<2;team++)for(let role=0;role<7;role++)M.players.push({id:team*7+role,team,role,x:0,z:0,vx:0,vz:0,angle:0,step:0,action:0,hold:0});
  M.phase='play';kickoff(0,'ZAČÁTEK ZÁPASU');
 }
@@ -54,8 +54,8 @@ function setOwner(p,announce=false){M.ball.owner=p;M.ball.flight=null;p.hold=0;M
  selectNearestBall(true);
  if(announce)note(p.team===0?'CEMENT ZÍSKAL MÍČ':'MÍČ PRO SOUPEŘE',.8)
 }
-function kickoff(team,msg){for(const p of M.players){const dir=direction(p.team);p.x=lanes[p.role]*.86;p.z=p.role===0?ownGoal(p.team)-Math.sign(ownGoal(p.team))*1.1:-dir*(p.role===6?3.2:7+Math.abs(p.x)*.24);p.vx=p.vz=0;p.angle=dir<0?Math.PI:0;p.action=0;}
- const p=teamPlayers(team)[3];p.x=0;p.z=0;setOwner(p);M.restart=1.1;M.stealWait=1.4;note(msg,1.7)
+function kickoff(team,msg){for(const p of M.players){const dir=direction(p.team);p.x=lanes[p.role]*.86;p.z=p.role===0?ownGoal(p.team)-Math.sign(ownGoal(p.team))*1.1:-dir*(p.role===6?3.2:7+Math.abs(p.x)*.24);p.vx=p.vz=0;p.angle=dir<0?Math.PI:0;p.action=0;p.keeperSave=null;}
+ M.goalPause=null;const p=teamPlayers(team)[3];p.x=0;p.z=0;setOwner(p);M.restart=1.1;M.stealWait=1.4;note(msg,1.7)
 }
 function move(p,tx,tz,dt,speed){let dx=tx-p.x,dz=tz-p.z,l=Math.hypot(dx,dz),v=Math.min(speed,l/dt);
  if(l>.001){dx*=v/l;dz*=v/l}else dx=dz=0;
@@ -69,7 +69,12 @@ function passChoice(p,ux=0,uz=0){const dir=direction(p.team),opponents=field(1-p
  }).sort((a,b)=>b.score-a.score)[0]?.q;
 }
 function launch(p,kind,target,x,z,y){const from={x:p.x,y:1.45,z:p.z},d=Math.hypot(x-p.x,z-p.z);p.action=.35;
- M.ball.owner=null;M.ball.flight={kind,team:p.team,from,to:{x,y,z},target,elapsed:0,duration:clamp(d/(kind==='shot'?20:13),.18,kind==='shot'?1.0:1.25),checked:false};M.aiWait=.45;M.stealWait=.35;note(kind==='shot'?'STŘELA!':'PŘIHRÁVKA',.65)
+ M.ball.owner=null;M.ball.flight={kind,team:p.team,from,to:{x,y,z},target,elapsed:0,duration:clamp(d/(kind==='shot'?20:13),.18,kind==='shot'?1.0:1.25),checked:false};M.aiWait=.45;M.stealWait=.35;
+ if(kind==='shot'){
+  const g=keeper(1-p.team),f=M.ball.flight,t=clamp((g.z-from.z)/(z-from.z||.001),.12,1);
+  g.keeperSave={goalY:y,x:from.x+(x-from.x)*t,y:from.y+(y-from.y)*t+Math.sin(Math.PI*t)*.40,z:g.z,age:0,at:t*f.duration,duration:f.duration};
+ }
+ note(kind==='shot'?'STŘELA!':'PŘIHRÁVKA',.65)
 }
 function pass(p,ux=0,uz=0){const q=passChoice(p,ux,uz);if(q)launch(p,'pass',q,q.x,q.z,1.35)}
 function shoot(p,aim=0,aimPoint=null){if(M.ball.owner!==p||p.role===0)return;const dir=direction(p.team),gz=dir*20,d=Math.hypot(p.x,gz-p.z),g=keeper(1-p.team);
@@ -111,8 +116,8 @@ function updateFlight(dt){let f=M.ball.flight;if(!f)return;
  if(f.kind==='pass'){setOwner(f.target);return}
  const g=keeper(1-f.team),valid=Math.abs(f.to.x)<1.39&&f.to.y<1.89&&f.to.y>.11;
  const save=valid&&random()<clamp(.70-Math.abs(f.to.x-g.x)*.34-Math.abs(f.to.y-1.1)*.25,.12,.76);
- if(valid&&!save){M.score[f.team]++;kickoff(1-f.team,f.team===0?'GÓL CEMENTU!':'GÓL SOUPEŘE!');return}
- setOwner(g);note(save?'ZÁKROK BRANKÁŘE':'STŘELA MIMO',1.3);M.aiWait=.65
+ if(valid&&!save){M.score[f.team]++;M.ball.flight=null;M.goalPause={time:.65,team:1-f.team,msg:f.team===0?'GÓL CEMENTU!':'GÓL SOUPEŘE!'};note(M.goalPause.msg,1.3);return}
+ setOwner(g);note(save?'ZÁKROK BRANKÁŘE':'STŘELA MIMO',1.3);M.aiWait=.78
 }
 function formation(p,owner){const dir=direction(p.team),has=owner?.team===p.team||(M.ball.flight?.team===p.team);
  const role=p.role,x=lanes[role],b=M.ball,progress=clamp(b.z*dir,-9,10);
@@ -127,13 +132,24 @@ function formation(p,owner){const dir=direction(p.team),has=owner?.team===p.team
 function advance(dt,ux=0,uz=0,sprint=false){
  if(M.phase!=='play')return;
  M.tipTime=Math.max(0,M.tipTime-dt);M.aiWait=Math.max(0,M.aiWait-dt);M.stealWait=Math.max(0,M.stealWait-dt);M.selectWait=Math.max(0,M.selectWait-dt);
+ for(const g of M.players){if(g.keeperSave){g.keeperSave.age+=dt;if(g.keeperSave.age>g.keeperSave.duration+.72)g.keeperSave=null}}
+ if(M.goalPause){M.goalPause.time-=dt;if(M.goalPause.time<=0){const {team,msg}=M.goalPause;kickoff(team,msg)}return}
  if(M.restart>0){M.restart=Math.max(0,M.restart-dt);return}
  M.clock+=dt;if(M.clock>=M.halfLength){M.clock=M.halfLength;M.phase=M.half===1?'halftime':'finished';return}
  selectNearestBall();const o=M.ball.owner,controlled=controlPlayer(),redChaser=o&&o.team===0&&o.role!==0?nearest(field(1),o):null;
  if(o)o.hold+=dt;
  for(const p of M.players){
   p.action=Math.max(0,p.action-dt);
-  if(p.role===0){const gz=ownGoal(p.team),x=clamp(M.ball.x*.40,-1.12,1.12);move(p,x,gz-Math.sign(gz)*1.05,dt,3.05);p.angle=direction(p.team)<0?Math.PI:0;continue}
+  if(p.role===0){
+ const gz=ownGoal(p.team),dir=direction(p.team),b=M.ball,depth=Math.max(.2,(b.z-gz)*dir),baseAngle=dir<0?Math.PI:0;
+ const threat=o?.team===p.team?0:1-clamp((depth-5)/19,0,1),wing=clamp(Math.abs(b.x)/9,0,1);
+ const pose=p.keeperSave,react=pose&&pose.age>.12&&pose.age<pose.duration,holding=o===p;
+ const x=react?clamp(pose.x*.66,-1.12,1.12):holding?p.x:clamp(b.x*(.12+threat*.24),-1.10,1.10);
+ const z=react||holding?p.z:gz+dir*(.72+threat*(1.12-.60*wing)),prev=p.angle;
+ move(p,x,z,dt,2.5);
+ const yaw=holding?0:clamp(Math.atan2((b.x-p.x)*dir,Math.max(.5,(b.z-p.z)*dir)),-.92,.92),wanted=baseAngle+yaw;
+ p.angle=prev+Math.atan2(Math.sin(wanted-prev),Math.cos(wanted-prev))*Math.min(1,dt*9);continue
+ }
   if(p===controlled){let l=Math.hypot(ux,uz);if(l>1){ux/=l;uz/=l}let s=sprint?4.7:3.8;move(p,p.x+ux*s,p.z+uz*s,dt,s*Math.min(1,l));continue}
   let target=formation(p,o),speed=2.8;
   if(p===o&&p.team===1){const dir=direction(1),goal=dir*20;target={x:clamp(p.x*.96,-7.3,7.3),z:goal-dir*(Math.abs(p.x)>5?5.7:7.2)};speed=3.15}
@@ -256,7 +272,7 @@ function hideSimpleKeeper(i){
   const mesh=parts[name];for(let j=0;j<count;j++)mesh.setMatrixAt(i*count+j,obj.matrix);mesh.instanceMatrix.needsUpdate=true
  }badges[i].visible=false
 }
-function addDetailedKeeper(rig,team,attach){
+function addDetailedKeeper(rig,team,attach,makeAthlete){
  const palette={main:team===0?'#e98b27':'#2e9b65',accent:'#243447',trim:'#edf4f6'};
  attach(rig,null,()=>({name:team===0?'CEMENT':'HOSTÉ',number:1,kit:'original'}),[],{keeperPrints:[keeperPrint(team,false),keeperPrint(team,true)],getKeeperColors:()=>palette});
  rig.updateMatrixWorld(true);rig.traverse(o=>{if(o.isSkinnedMesh){o.skeleton.update();o.computeBoundingBox();o.computeBoundingSphere()}if(o.isMesh){o.castShadow=false;o.receiveShadow=false;o.frustumCulled=false}});
@@ -269,8 +285,9 @@ function addDetailedKeeper(rig,team,attach){
  const right=pos(joints.RightArm).sub(pos(joints.LeftArm));right.y=0;right.normalize();const front=keeperUp.clone().cross(right).normalize();
  rig.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(keeperUp,-Math.atan2(front.x,front.z)));rig.updateMatrixWorld(true);
  const middle=pos(joints.RightFoot).add(pos(joints.LeftFoot)).multiplyScalar(.5);rig.position.x-=middle.x;rig.position.z-=middle.z;rig.updateMatrixWorld(true);
- const rest=required.map(n=>[joints[n],joints[n].quaternion.clone()]),feet=sides.map(s=>({position:pos(joints[s+'Foot']),rotation:joints[s+'Foot'].getWorldQuaternion(new THREE.Quaternion())}));
- const group=new THREE.Group();group.add(rig);scene.add(group);const k={group,rig,joints,rest,feet,baseY:rig.position.y,last:-100,team};
+ const detail=makeAthlete(rig,{keeper:true}),neutralHead=joints.Head?.getWorldQuaternion(new THREE.Quaternion());
+ const rest=Object.values(joints).map(b=>[b,b.quaternion.clone()]),feet=sides.map(s=>({position:pos(joints[s+'Foot']),rotation:joints[s+'Foot'].getWorldQuaternion(new THREE.Quaternion())}));
+ const group=new THREE.Group();group.add(rig);scene.add(group);const k={group,rig,joints,rest,feet,detail,neutralHead,base:rig.position.clone(),last:-100,team};
  detailedKeepers[team]=k;hideSimpleKeeper(team*7);return k
 }
 function keeperAimBone(b,child,wanted){
@@ -280,38 +297,87 @@ function keeperAimBone(b,child,wanted){
 }
 function keeperLeg(top,mid,end,target,hint){
  const pos=b=>b.getWorldPosition(new THREE.Vector3()),p=pos(top),m=pos(mid),e=pos(end),a=p.distanceTo(m),b=m.distanceTo(e),axis=target.clone().sub(p),raw=axis.length();
- if(raw<.001||a<.001||b<.001)return;axis.divideScalar(raw);const d=clamp(raw,Math.abs(a-b)+.0001,a+b-.0001),bend=hint.clone().addScaledVector(axis,-hint.dot(axis)).normalize(),along=(a*a-b*b+d*d)/(2*d);
+ if(raw<.001||a<.001||b<.001)return;axis.divideScalar(raw);const d=clamp(raw,Math.abs(a-b)+.0001,a+b-.0001),bend=hint.clone().addScaledVector(axis,-hint.dot(axis));if(bend.lengthSq()<1e-8)bend.copy(keeperUp).addScaledVector(axis,-keeperUp.dot(axis));if(bend.lengthSq()<1e-8)bend.set(1,0,0).addScaledVector(axis,-axis.x);bend.normalize();const along=(a*a-b*b+d*d)/(2*d);
  const knee=p.clone().addScaledVector(axis,along).addScaledVector(bend,Math.sqrt(Math.max(0,a*a-along*along)));
  keeperAimBone(top,mid,knee.sub(p));keeperAimBone(mid,end,p.clone().addScaledVector(axis,d).sub(pos(mid)))
 }
+// Match adaptation of the training stance, two-bone IK and save techniques.
 function updateDetailedKeeper(k,p){
- k.group.position.set(p.x,0,p.z);k.group.rotation.y=p.angle;
+ const {group,rig,joints,rest,feet,detail}=k,sides=['Right','Left'];
+ group.position.set(p.x,0,p.z);group.rotation.y=p.angle;
  const now=performance.now()/1000;
- if(now-k.last<1/15)return;k.last=now;
- const {group,rig,joints,rest,feet}=k,sides=['Right','Left'];const motion=Math.min(1,Math.hypot(p.vx,p.vz)/2.5),cycle=p.step;
- rig.position.y=k.baseY-.08+.018*Math.sin(cycle*2)*motion;
- for(const [bone,q] of rest)bone.quaternion.copy(q);group.updateMatrixWorld(true);
- const pos=b=>b.getWorldPosition(new THREE.Vector3()),right=pos(joints.RightArm).sub(pos(joints.LeftArm));right.y=0;right.normalize();const front=keeperUp.clone().cross(right).normalize();
+ if(now-k.last<1/(mobile?18:24))return;k.last=now;
+ const smooth=THREE.MathUtils.smoothstep,lerp=THREE.MathUtils.lerp;
+ const pos=b=>b.getWorldPosition(new THREE.Vector3()),front=new THREE.Vector3(Math.sin(p.angle),0,Math.cos(p.angle)),right=new THREE.Vector3(front.z,0,-front.x);
  const dir=(x,y,z)=>right.clone().multiplyScalar(x).addScaledVector(keeperUp,y).addScaledVector(front,z).normalize();
- const shot=M.ball.flight?.kind==='shot'&&M.ball.flight.team!==p.team?M.ball.flight:null;
- const holds=M.ball.owner===p;
- const reaction=shot?clamp(shot.elapsed/shot.duration,0,1):0,reach=shot?clamp((shot.to.x-p.x)*right.x,-1,1)*reaction:0,high=shot?clamp(shot.to.y-1.0,-.8,.85)*reaction:0;
- for(let i=0;i<2;i++){
-  const side=sides[i],s=i===0?1:-1,foot=feet[i],target=group.localToWorld(foot.position.clone()).addScaledVector(right,s*.10);
-  target.y+=Math.max(0,Math.sin(cycle+i*Math.PI))*.07*motion;target.addScaledVector(front,.028*motion*Math.sin(cycle+i*Math.PI));
-  keeperLeg(joints[side+'UpLeg'],joints[side+'Leg'],joints[side+'Foot'],target,front.clone().addScaledVector(right,s*.18));
-  const q=group.quaternion.clone().multiply(foot.rotation),feetBone=joints[side+'Foot'];feetBone.quaternion.copy(feetBone.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q));feetBone.updateWorldMatrix(true,true);
-  keeperAimBone(joints[side+'Arm'],joints[side+'ForeArm'],holds?dir(s*.22,-.79,.50):dir(s*.82+reach*.22,.10+high*.45,.27));
-  keeperAimBone(joints[side+'ForeArm'],joints[side+'Hand'],holds?dir(-s*.23,.08,.96):dir(s*.30+reach*.38,.86+high*.25,.26));
+ const setWorld=(b,q)=>{b.quaternion.copy(b.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q)).normalize();b.updateWorldMatrix(true,true)};
+ const motion=clamp(Math.hypot(p.vx,p.vz)/2.5,0,1),cycle=p.step,s=p.keeperSave,holds=M.ball.owner===p;
+ const px=s?new THREE.Vector3(s.x-p.x,0,s.z-p.z).dot(right):0,py=s?s.y:1.26,side=Math.sign(px)||1;
+ const age=s?Math.max(0,s.age-.12):0,recovery=s?smooth(s.age,s.duration+.06,s.duration+.62):1;
+ const reach=s?smooth(age,0,.225)*(1-recovery):0,hold=holds?(s?smooth(s.age,s.duration+.06,s.duration+.35):1):0,bodyReach=reach*(1-hold);
+ const low=1-smooth(py,.43,.85),high=smooth(py,1.28,1.72),middle=Math.max(0,1-low-high),lateral=smooth(Math.abs(px),.16,1.12);
+ const gap=Math.max((1-smooth(Math.abs(px),.22,.42))*(1-smooth(py,.48,.72)),s&&s.goalY<.35&&Math.abs(px)<.28?1:0),gapGuard=smooth(gap,.15,.65);
+ const split=smooth(Math.abs(px),.26,1)*(1-gapGuard)*(1-smooth(py,.30,.68))*bodyReach;
+ const kick=smooth(Math.abs(px),.26,1)*(1-gapGuard)*smooth(py,.29,.51)*(1-smooth(py,.87,1.23))*bodyReach;
+ const stretch=smooth(Math.abs(px),.26,1)*smooth(py,1.27,1.82)*bodyReach;
+ const close=gapGuard*smooth(age,0,.135)*(1-recovery)*(1-hold);
+ const jumpT=s&&py>1.53?clamp((s.age-Math.max(.12,s.at-.22))/.52,0,1):0;
+ const jump=4*(.20+.13*high)*jumpT*(1-jumpT)*(1-hold);
+ const shift=clamp(px,-.49,.49)*bodyReach+side*(.13*split+.075*kick+.10*stretch);
+ const pulse=.5+.5*Math.sin(now*4.8),idle=(1-bodyReach)*(1-hold);
+ rig.position.copy(k.base);rig.position.x+=shift;
+ rig.position.y+=-.13-.033*pulse*idle+bodyReach*(.04*high-.18*low-.055*middle)-.035*close-.17*split-.055*kick+.035*stretch + .10*smooth(jump,0,.20);
+ for(const [bone,q] of rest)bone.quaternion.copy(q);
+ group.updateMatrixWorld(true);
+ const spine=joints.Spine01||joints.Spine;
+ if(spine){
+  const pitch=new THREE.Quaternion().setFromAxisAngle(right,-(.075+.13*low*bodyReach+.035*pulse*idle+.13*split));
+  const lean=new THREE.Quaternion().setFromAxisAngle(front,-side*(lateral*bodyReach*(.12+.25*low+.08*middle)+.21*split+.10*kick+.14*stretch));
+  setWorld(spine,lean.multiply(pitch).multiply(spine.getWorldQuaternion(new THREE.Quaternion())));
  }
- group.updateMatrixWorld(true)
+ const localVx=p.vx*right.x+p.vz*right.z,localVz=p.vx*front.x+p.vz*front.z;
+ for(let i=0;i<2;i++){
+  const name=sides[i],sign=i===0?-1:1,leading=sign===side,foot=feet[i],wave=Math.sin(cycle+i*Math.PI);
+  const target=group.localToWorld(foot.position.clone()),stride=wave*.105*motion*idle;
+  target.addScaledVector(right,sign*.15+stride*(Math.abs(localVx)>Math.abs(localVz)?Math.sign(localVx):0));
+  target.addScaledVector(front,stride*(Math.abs(localVz)>=Math.abs(localVx)?Math.sign(localVz):0));
+  target.y+=Math.max(0,wave)*.065*motion*idle;
+  if(leading){
+   target.addScaledVector(right,clamp(px,-.69,.69)*bodyReach*(.8+.2*low)+side*(.20*split+.15*kick+.06*stretch));
+   target.y+=lateral*(.052*low+.069*high)*Math.sin(Math.PI*bodyReach)+middle*lateral*.43*bodyReach*(jump>.02?0:1);
+   target.addScaledVector(front,.14*low*bodyReach+.10*middle*lateral*bodyReach+.13*kick);
+   if(jump<.02)target.y=lerp(target.y,clamp(py-.06,.29,.93),Math.min(1,kick*.95));
+  }else{target.addScaledVector(right,-side*.24*split);target.addScaledVector(front,.07*split)}
+  const closed=group.localToWorld(new THREE.Vector3(sign*.065,foot.position.y,sign>0?.10:.025));target.lerp(closed,close);target.y+=.021*Math.sin(Math.PI*close);
+  const thigh=joints[name+'UpLeg'],shin=joints[name+'Leg'],footBone=joints[name+'Foot'];
+  keeperLeg(thigh,shin,footBone,target,front.clone().addScaledVector(right,sign*((leading?.22*middle+.28*kick:.13*split)-.16*close)));
+  const footTurn=new THREE.Quaternion().setFromAxisAngle(keeperUp,sign*(.22*bodyReach*lateral*(leading?1:.35)+.18*split+.12*kick*(leading?1:0)));
+  setWorld(footBone,footTurn.multiply(group.quaternion.clone()).multiply(foot.rotation));
+  const arm=joints[name+'Arm'],fore=joints[name+'ForeArm'],hand=joints[name+'Hand'],aa=pos(arm).distanceTo(pos(fore)),bb=pos(fore).distanceTo(pos(hand));
+  const armPulse=Math.sin(now*3.4+sign*.85)*idle,upper=dir(sign*(.87+.035*armPulse),.30+.065*armPulse,.23+.045*pulse*idle),lower=dir(sign*.26,.90,.34+.065*pulse*idle);
+  const ready=pos(arm).addScaledVector(upper,aa).addScaledVector(lower,bb);
+  const targetHand=new THREE.Vector3(p.x,clamp(py+.065*low-jump,.25,2.01),p.z).addScaledVector(right,px+sign*lerp(.105,.025,lateral)).addScaledVector(front,.45);
+  if(leading){targetHand.y-=.075*stretch;targetHand.addScaledVector(right,-side*.065*stretch)}
+  else{const balance=pos(arm).addScaledVector(dir(sign*.78,.60,.25),aa).addScaledVector(dir(sign*.25,.83,.44),bb);targetHand.lerp(balance,clamp(lateral*.83+.12*kick+.08*split,0,1))}
+  const armReach=reach*(1-gapGuard)*(1-.32*kick),desired=ready.lerp(targetHand,armReach);
+  if(hold>0){const chest=pos(joints.RightArm).add(pos(joints.LeftArm)).multiplyScalar(.5);desired.lerp(chest.addScaledVector(keeperUp,-.24).addScaledVector(front,.40).addScaledVector(right,sign*.105),hold)}
+  keeperLeg(arm,fore,hand,desired,upper.clone().lerp(dir(sign*.90,-.20+.35*high,.18),armReach).normalize());
+  const neutral=dir(sign*.10,.91,.26),finger=dir(side*lateral*(.55+.28*middle),.16+.86*high-.96*low,.22);
+  if(!leading)finger.lerp(neutral,lateral*.9).normalize();
+  neutral.lerp(finger,armReach).lerp(dir(sign*.15,.50,.70),hold).normalize();detail.aimPalm(name,neutral,front);
+ }
+ if(joints.Head&&k.neutralHead){
+  const delta=new THREE.Vector3(M.ball.x,M.ball.y,M.ball.z).sub(pos(joints.Head)),yaw=clamp(Math.atan2(delta.dot(right),Math.max(.35,delta.dot(front))),-.31,.31),pitch=clamp(-Math.atan2(delta.y,Math.hypot(delta.x,delta.z)),-.45,.25);
+  setWorld(joints.Head,new THREE.Quaternion().setFromAxisAngle(keeperUp,yaw*.65).multiply(new THREE.Quaternion().setFromAxisAngle(right,pitch*.65)).multiply(group.quaternion).multiply(k.neutralHead));
+ }
+ rig.position.y+=jump;group.updateMatrixWorld(true);detail.updateElbows();
 }
 async function loadDetailedKeepers(){
  try{
-  const [{GLTFLoader},{attachCementKit}]=await Promise.all([import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js'),import('./cement-athlete.js?v=42a1cef6b003a3b344d4')]);
-  const model=await new GLTFLoader().loadAsync('../test-postav/cement-player.glb?v=2b653434fc04b7f1f323');
+  const [{GLTFLoader},{attachCementKit,makeCementAthlete}]=await Promise.all([import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js'),import('./cement-athlete.js?v=__ATHLETE_HASH__')]);
+  const model=await new GLTFLoader().loadAsync('../test-postav/cement-player.glb?v=__MODEL_HASH__');
   const rigs=[model.scene,copyMatchRig(model.scene)];let i=0;
-  const next=()=>{try{addDetailedKeeper(rigs[i],i,attachCementKit)}catch(e){console.warn('Detailní brankář:',e)}i++;if(i<2){if(typeof requestIdleCallback==='function')requestIdleCallback(next,{timeout:1500});else setTimeout(next,80)}};
+  const next=()=>{try{addDetailedKeeper(rigs[i],i,attachCementKit,makeCementAthlete)}catch(e){console.warn('Detailní brankář:',e)}i++;if(i<2){if(typeof requestIdleCallback==='function')requestIdleCallback(next,{timeout:1500});else setTimeout(next,80)}};
   if(typeof requestIdleCallback==='function')requestIdleCallback(next,{timeout:1800});else setTimeout(next,80)
  }catch(e){console.warn('Model brankáře nedostupný:',e)}
 }
@@ -342,7 +408,9 @@ const i=p.id,c=teamColor(p),s=skin[p.role],h=hair[(p.role+p.team*2)%7],angle=p.a
  }
  for(const m of Object.values(parts)){m.instanceMatrix.needsUpdate=true;if(!colorsReady&&m.instanceColor)m.instanceColor.needsUpdate=true}
  colorsReady=true;const p=controlPlayer();marker.position.set(p.x,.035,p.z);facingArrow.position.set(p.x,.038,p.z);facingArrow.rotation.y=p.angle;facingArrow.visible=M.phase!=='aim';
- const o=M.ball.owner;if(o){const angle=o.angle,dribble=Math.abs(Math.sin(o.step*1.65)),moving=Math.hypot(o.vx,o.vz)>.4;ball.position.set(o.x+.30*Math.cos(angle)+.28*Math.sin(angle),moving?1.18-dribble*.99:1.18,o.z-.30*Math.sin(angle)+.28*Math.cos(angle));}
+ const o=M.ball.owner;if(o?.role===0&&detailedKeepers[o.team]&&(!o.keeperSave||o.keeperSave.age>o.keeperSave.duration+.25)){
+  const d=detailedKeepers[o.team].detail;ball.position.copy(d.handCenter('Right')).add(d.handCenter('Left')).multiplyScalar(.5);
+ }else if(o){const angle=o.angle,dribble=Math.abs(Math.sin(o.step*1.65)),moving=Math.hypot(o.vx,o.vz)>.4;ball.position.set(o.x+.30*Math.cos(angle)+.28*Math.sin(angle),moving?1.18-dribble*.99:1.18,o.z-.30*Math.sin(angle)+.28*Math.cos(angle));}
  else ball.position.set(M.ball.x,M.ball.y,M.ball.z);
  ballRing.position.set(ball.position.x,.046,ball.position.z);updateBallTag();
 }
