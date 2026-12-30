@@ -1254,12 +1254,15 @@ addEventListener('keydown',e=>{if(M.phase!=='aim')return;if(e.key==='Escape'){e.
 // Three views retain the same attacking direction and touch controls.
 function cameraPlan(mode,p,b,dir,aspect){
  const portrait=aspect<.9,gap=Math.hypot(p.x-b.x,p.z-b.z);
- if(mode===2){const z=clamp(p.z*.72+b.z*.28+dir*2.0,-15,15),spread=clamp((gap-4)*.26,0,3);return {x:clamp(p.x*.72+b.x*.28,-8,8),z,height:(portrait?10.3:7.1)+spread,back:Math.min((portrait?11.2:9.6)+spread*.4,Math.max(4,21.1+dir*z)),fov:portrait?62:57}}
+ if(mode===2){
+  const z=clamp(p.z*.75+b.z*.25+dir*1.65,-15,15),spread=clamp((gap-4)*.26,0,3);
+  return {x:clamp(p.x*.75+b.x*.25,-8,8),z,height:(portrait?8.8:5.9)+spread,back:Math.min((portrait?10.0:8.5)+spread*.4,Math.max(4,21.1+dir*z)),fov:portrait?62:57}
+ }
  if(mode===1)return {x:clamp(p.x*.42+b.x*.38,-7,7),z:clamp(p.z*.55+b.z*.45+dir*2.7,-16,16),height:portrait?23:16,back:12,fov:49};
- // Lower, slightly wider behind-player view; pull back in long passing situations.
- const spread=clamp((gap-4)*.43,0,5);
- return {x:clamp(p.x*.64+b.x*.36,-8,8),z:clamp(p.z*.66+b.z*.34+dir*2.2,-15,15),
- height:(portrait?16.8:11.4)+spread,back:(portrait?9.5:8.3)+spread*.42,fov:portrait?56:51};
+ // Lower and closer to the controlled player, with room for a long pass.
+ const spread=clamp((gap-4)*.43,0,5),z=clamp(p.z*.70+b.z*.30+dir*1.85,-15,15);
+ return {x:clamp(p.x*.68+b.x*.32,-8,8),z,
+ height:(portrait?13.9:9.4)+spread,back:Math.min((portrait?8.6:7.5)+spread*.42,Math.max(4,21.1+dir*z)),fov:portrait?57:51};
 }
 function cameraUpdate(dt){
  if(syncAimView()){configureGoalCamera();return}
