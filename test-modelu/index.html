@@ -1579,10 +1579,10 @@ for(let z=-7.65;z<33;z+=5.2)for(let row=0;row<2;row++){
    const count=4;
    for(let i=0;i<count;i++)seatSpectator(row.x,row.y,row.z+(i-1.5)*.81,row.yaw,row.drop,1,true,row.team,++benchNumbers[row.team]+5);
  }
- const benchFacePeople=spectators.filter(p=>p.lowerBench);
+ const benchFacePeople=spectators.filter(p=>p.lowerBench&&!p.team);
  let benchFaceMeshes=[],benchFaceBounds=null;
  const teamPeople=spectators.filter(p=>p.team);
- let benchKitTextures=null,benchKitBounds=null,benchKitMeshes=null;
+ let benchKitTextures=null,benchKitBounds=null,benchKitMeshes=null,benchModelsStarted=false;
  // Osm rozdílných sedů: ruce na stehnech, předklon, sepnuté ruce,
  // opření o lavičku, přemýšlivá poloha, překřížené paže a asymetrické držení.
  const teamSeatStyles=[
@@ -1595,7 +1595,7 @@ for(let z=-7.65;z<33;z+=5.2)for(let row=0;row<2;row++){
    {lean:.10,slouch:-.04,side:-.038,spread:.13,knees:[.28,.26],feet:[.33,.25],arms:[[-.22,.25,.23,-.14,.14,.30],[.21,.24,.22,.11,.15,.29]]},
    {lean:-.012,slouch:.0,side:.018,spread:.115,knees:[.26,.21],feet:[.30,.23],arms:[[-.24,.29,.13,-.11,.16,.27],[.23,.30,-.04,.28,.10,-.04]]}
  ];
- teamPeople.forEach((p,i)=>{p.seatPose=teamSeatStyles[(i+(p.team==='red'?3:0))%teamSeatStyles.length];});
+ teamPeople.forEach((p,i)=>{p.poseIndex=(i+(p.team==='red'?3:0))%teamSeatStyles.length;p.seatPose=teamSeatStyles[p.poseIndex];});
  const fanMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.88,envMapIntensity:.22});
 const fanSphere=new THREE.SphereGeometry(.5,lowEnd?8:10,lowEnd?5:7);
 const fanLimb=new THREE.CylinderGeometry(.43,.5,1,7,1);
@@ -1693,7 +1693,7 @@ function fanSegment(mesh,i,p,a,b,width,color){
    // Pod skutečným dresem zůstává mírně menší tělo jako výplň.
    fanEllipsoid(fanBody,b++,p,sx*.65,.37+y+sy*.6,-.04+shift+sz*.65,kit?.35:.43,kit?.50:.58,kit?.24:.32,force?p.shirt:undefined);
    fanEllipsoid(fanBody,b++,p,0,.105+y,-.015+shift,.37,.24,.31,force?p.pants:undefined);
-   fanEllipsoid(fanBody,b++,p,sx,.66+y+sy,-.02+shift+sz,.093,.125,.095,force?p.skin:undefined);
+   fanEllipsoid(fanBody,b++,p,sx,.655+y+sy,-.02+shift+sz,.10,.17,.105,force?p.skin:undefined);
    const simple=p.faceSlot===undefined?1:0;
    fanEllipsoid(fanHeads,h++,p,sx,.806+y+sy,-.023+shift+sz,.165*simple,.225*simple,.195*simple,force?p.skin:undefined);
    fanEllipsoid(fanHeads,h++,p,sx,.866+y+sy,-.047+shift+sz,.171*simple,(p.hairStyle>.6?.14:.112)*simple,.199*simple,force?p.hair:undefined);
@@ -1706,12 +1706,11 @@ function fanSegment(mesh,i,p,a,b,width,color){
      const limb=side===-1?0:1;
      const knee=[side*(pose?.spread??.108),.065+y*.28,(pose?pose.knees[limb]:p.lowerBench?.235:.30)+y*(p.lowerBench?.035:.17)],foot=[side*(pose?pose.spread*.93:.11),-p.drop/p.scale+.075,pose?pose.feet[limb]:p.lowerBench?.27:.43];
      fanSegment(fanLegs,l++,p,[side*.10,.105+y,.035+shift],knee,.17,force?p.pants:undefined);
-     fanSegment(fanLegs,l++,p,knee,foot,.12,force?(p.team?p.skin:p.pants):undefined);
+     // Lýtko a ponožka mají společný spoj, ale žádný překryv ploch.
+     const sockTop=p.team?foot.map((v,j)=>v+(knee[j]-v)*.44):foot;
+     fanSegment(fanLegs,l++,p,knee,sockTop,.12,force?(p.team?p.skin:p.pants):undefined);
      fanEllipsoid(fanBody,b++,p,foot[0],foot[1]-.028,foot[2]+.045,.125,.11,.25,force?(p.team?0xe6e9ed:0x303337):undefined);
-     if(p.team){
-       const sockTop=foot.map((v,j)=>v+(knee[j]-v)*.44);
-       fanSegment(teamSocks,p.teamSlot*2+(side===1?1:0),p,foot,sockTop,.123,force?0xe9edf2:undefined);
-     }
+     if(p.team)fanSegment(teamSocks,p.teamSlot*2+(side===1?1:0),p,sockTop,foot,.123,force?0xe9edf2:undefined);
    }
    fanSegment(fanLegs,l++,p,[sx,.59+y+sy,.114+shift+sz],[sx*.7,.41+y+sy*.6,.13+shift+sz*.65],kit?0:.075,force?(p.club?0x2868a8:p.shirt):undefined);
    if(p.teamBadge){
@@ -1856,6 +1855,7 @@ function fanSegment(mesh,i,p,a,b,width,color){
    if(!head)return;
    source.updateMatrixWorld(true);
    const origin=head.getWorldPosition(new THREE.Vector3()),min=tpl.smileMin,max=min.clone().add(tpl.smileSize);
+   const neckY=source.getObjectByName('Neck')?.getWorldPosition(new THREE.Vector3()).y??(origin.y-.09);
    const bounds=new THREE.Box3(),parts=[],point=new THREE.Vector3();
    source.traverse(mesh=>{
      if(!mesh.isMesh||!mesh.geometry?.attributes.position)return;
@@ -1864,7 +1864,9 @@ function fanSegment(mesh,i,p,a,b,width,color){
      for(let i=0;i<position.count;i++){
        mesh.getVertexPosition(i,point).applyMatrix4(mesh.matrixWorld);
        xyz.set([point.x,point.y,point.z],i*3);
-       valid[i]=point.y>=min.y-.016&&point.y<=max.y+.025&&Math.abs(point.x-origin.x)<.18&&Math.abs(point.z-origin.z)<.23?1:0;
+       // Pod čelistí ponecháme pouze krk, ne zbytky límce a ramen.
+       const neckBand=point.y<origin.y+.015;
+       valid[i]=point.y>=Math.max(min.y-.006,neckY+.045)&&point.y<=max.y+.025&&Math.abs(point.x-origin.x)<(neckBand?.079:.18)&&Math.abs(point.z-origin.z)<(neckBand?.115:.23)?1:0;
      }
      const index=geo.index,count=index?index.count:position.count;
      const groups=geo.groups.length?geo.groups:[{start:0,count,materialIndex:0}];
@@ -1919,55 +1921,159 @@ function fanSegment(mesh,i,p,a,b,width,color){
  }
  // Použijeme originální UV potisk obou dresů TJ Cement Hranice;
  // výřez trupu z modelu má vlastní 3D tvar a jeho textura se nemění.
+ // Kompletní model bez oddělených částí: jednou nastavíme kostru do sedu
+ // a uložíme z ní sdílenou zjednodušenou geometrii. Žádné živé kostry navíc.
  function buildTeamJerseys(tpl){
-   if(benchKitMeshes||!benchKitTextures||!teamPeople.length)return;
-   let source=null;
-   tpl.rig.traverse(m=>{if(m.isSkinnedMesh&&m.geometry.getAttribute('fanRestPos'))source=m;});
-   if(!source)return;
-   const g=source.geometry,p=g.getAttribute('fanRestPos'),uv=g.attributes.uv,mask=g.getAttribute('fanClothMask');
-   if(!p||!uv||!mask)return;
-   const idx=g.index,limit=idx?idx.count:p.count,vertices=[],tex=[],indices=[],map=new Map(),bbox=new THREE.Box3();
-   const pt=new THREE.Vector3(),valid=new Uint8Array(p.count);
-   // Omezení na látku trupu, mimo paže a krk. Rukávy se hýbou s instancemi paží.
-   for(let i=0;i<p.count;i++){
-     const x=p.getX(i),y=p.getY(i);
-     valid[i]=y>.925&&y<1.515&&Math.abs(x)<.245&&mask.getX(i)>.17?1:0;
+   if(benchModelsStarted||!benchKitTextures||!teamPeople.length)return;
+   benchModelsStarted=true;
+   const rig=clonePlayerRig(tpl.rig),joints={},rest=new Map();
+   rig.traverse(o=>{if(o.isBone){joints[o.name]=o;rest.set(o,o.quaternion.clone());}});
+   const required=['Hips','Spine',...['Right','Left'].flatMap(s=>['Arm','ForeArm','Hand','UpLeg','Leg','Foot'].map(n=>s+n))];
+   if(required.some(n=>!joints[n]))throw new Error('Neúplná kostra náhradníka.');
+   const base=rig.position.clone(),up=new THREE.Vector3(0,1,0),pos=b=>b.getWorldPosition(new THREE.Vector3());
+   const vec=(x,y,z)=>new THREE.Vector3(x,y,z),forward=vec(0,0,1);
+   const worldRotate=(bone,q)=>{
+     const w=bone.getWorldQuaternion(new THREE.Quaternion()),parent=bone.parent.getWorldQuaternion(new THREE.Quaternion());
+     bone.quaternion.copy(parent.invert().multiply(q).multiply(w)).normalize();bone.updateWorldMatrix(true,true);
+   };
+   function aim(b,c,target){
+     if(!b||!c||target.lengthSq()<1e-8)return;
+     const old=pos(c).sub(pos(b)).normalize();
+     if(old.lengthSq()>1e-8)worldRotate(b,new THREE.Quaternion().setFromUnitVectors(old,target.clone().normalize()));
    }
-   for(let j=0;j+2<limit;j+=3){
-     const ids=[idx?idx.getX(j):j,idx?idx.getX(j+1):j+1,idx?idx.getX(j+2):j+2];
-     if(ids.some(i=>!valid[i]))continue;
-     const tri=[];
-     for(const i of ids){
-       pt.fromBufferAttribute(p,i);
-       // Sdílený nízkopoly výřez bez zbytečných vrcholů, UV švy zůstávají.
-       const step=lowEnd?.007:.0045;
-       const u=uv.getX(i),v=uv.getY(i);
-       const key=limit>55000?[Math.round(pt.x/step),Math.round(pt.y/step),Math.round(pt.z/step),Math.round(u*150),Math.round(v*150)].join(','):i;
-       let next=map.get(key);
-       if(next===undefined){
-         next=vertices.length/3;map.set(key,next);bbox.expandByPoint(pt);
-         vertices.push(pt.x,pt.y,pt.z);tex.push(u,v);
-       }
-       tri.push(next);
+   function solve(top,mid,end,target,hint){
+     const root=pos(top),l1=root.distanceTo(pos(mid)),l2=pos(mid).distanceTo(pos(end));
+     const d=target.clone().sub(root),raw=d.length();
+     if(raw<1e-5||l1<1e-5||l2<1e-5)return;
+     d.divideScalar(raw);const reach=THREE.MathUtils.clamp(raw,Math.abs(l1-l2)+.002,l1+l2-.002);
+     const along=(l1*l1-l2*l2+reach*reach)/(2*reach);
+     const bend=hint.clone().addScaledVector(d,-hint.dot(d));
+     if(bend.lengthSq()<1e-8)bend.copy(forward).addScaledVector(d,-forward.dot(d));
+     if(bend.lengthSq()<1e-8)bend.copy(up).addScaledVector(d,-up.dot(d));
+     bend.normalize();
+     const wanted=root.clone().addScaledVector(d,along).addScaledVector(bend,Math.sqrt(Math.max(0,l1*l1-along*along)));
+     aim(top,mid,wanted.sub(root));aim(mid,end,root.addScaledVector(d,reach).sub(pos(mid)));
+   }
+   function pose(index){
+     const p=teamSeatStyles[index];
+     rig.position.copy(base);rest.forEach((q,b)=>b.quaternion.copy(q));rig.updateMatrixWorld(true);
+     const hip=pos(joints.Hips);
+     rig.position.add(vec(-hip.x,.105-hip.y,-hip.z));rig.updateMatrixWorld(true);
+     const rightSign=Math.sign(pos(joints.RightArm).x-pos(joints.LeftArm).x)||-1;
+     const sides=[['Right',rightSign],['Left',-rightSign]];
+     // Jedna souvislá anatomie: stehna dopředu, kolena přirozeně pokrčená,
+     // obě chodidla pevně u podlahy, nikoli volně visící části.
+     for(const [side,sign] of sides){
+       const i=sign<0?0:1,hipBone=joints[side+'UpLeg'],knee=joints[side+'Leg'],foot=joints[side+'Foot'];
+       const toe=joints[side+'ToeBase'],spread=p.spread,footZ=.32+(p.feet[i]-.27)*.64;
+       solve(hipBone,knee,foot,vec(sign*spread,-.355,footZ),vec(sign*.18,.02,1));
+       if(toe)aim(foot,toe,vec(sign*.08,-.05,1));
      }
-     if(tri[0]!==tri[1]&&tri[0]!==tri[2]&&tri[1]!==tri[2])indices.push(...tri);
+     worldRotate(joints.Spine,new THREE.Quaternion().setFromEuler(new THREE.Euler(p.lean*.78,0,-p.side*1.1,'YXZ')));
+     if(joints.Spine1)worldRotate(joints.Spine1,new THREE.Quaternion().setFromAxisAngle(vec(1,0,0),p.lean*.18));
+     if(joints.Head)worldRotate(joints.Head,new THREE.Quaternion().setFromEuler(new THREE.Euler(-p.lean*.30,(index-3.5)*.045,p.side*.22,'YXZ')));
+     for(const [side,sign] of sides){
+       const i=sign<0?0:1,arm=p.arms[i],shoulder=joints[side+'Arm'],elbow=joints[side+'ForeArm'],hand=joints[side+'Hand'];
+       const target=vec(arm[3],arm[4],arm[5]),hint=vec(arm[0],arm[1],arm[2]).sub(pos(shoulder));
+       solve(shoulder,elbow,hand,target,hint);
+       // Natočení dlaní k nohám nebo k tělu; zápěstí zůstává u předloktí.
+       const axes=tpl.handAxes?.[side];
+       if(axes){
+         const along=pos(hand).sub(pos(elbow)).normalize();
+         const axis=axes.axis.clone().applyQuaternion(hand.getWorldQuaternion(new THREE.Quaternion())).normalize();
+         if(along.lengthSq()>1e-8)worldRotate(hand,new THREE.Quaternion().setFromUnitVectors(axis,along));
+         const normal=axes.palm.clone().applyQuaternion(hand.getWorldQuaternion(new THREE.Quaternion()));
+         const targetNormal=arm[4]>.52?vec(-sign,0,.2):vec(0,-1,.1);
+         normal.addScaledVector(along,-normal.dot(along));targetNormal.addScaledVector(along,-targetNormal.dot(along));
+         if(normal.lengthSq()>1e-8&&targetNormal.lengthSq()>1e-8){
+           normal.normalize();targetNormal.normalize();
+           worldRotate(hand,new THREE.Quaternion().setFromAxisAngle(along,Math.atan2(along.dot(normal.clone().cross(targetNormal)),normal.dot(targetNormal))));
+         }
+       }
+     }
+     rig.updateMatrixWorld(true);rig.traverse(o=>{if(o.isSkinnedMesh)o.skeleton.update();});
    }
-   const size=bbox.getSize(new THREE.Vector3()),center=bbox.getCenter(new THREE.Vector3());
-   if(indices.length<60||size.x<.18||size.y<.25||size.z<.1)return;
-   for(let i=0;i<vertices.length;i+=3){vertices[i]-=center.x;vertices[i+1]-=center.y;vertices[i+2]-=center.z;}
-   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
-   geo.setAttribute('uv',new THREE.Float32BufferAttribute(tex,2));geo.setIndex(indices);geo.computeVertexNormals();geo.computeBoundingSphere();
-   const meshes={};
-   for(const [team,i] of [['blue',0],['red',1]]){
-     const players=teamPeople.filter(p=>p.team===team);
-     const material=new THREE.MeshStandardMaterial({map:benchKitTextures[i],roughness:.82,envMapIntensity:.22,side:THREE.DoubleSide});
-     const mesh=new THREE.InstancedMesh(geo,material,players.length);
-     mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.castShadow=false;mesh.receiveShadow=false;
-     players.forEach((p,i)=>{p.kitSlot=i;p.lastRise=-1;p.lastLean=-1;});
-     meshes[team]=mesh;hallDecor.add(mesh);
+   // Každý sed je jednou přepočítaný do statické sítě, kterou mohou sdílet dva
+   // hráči s různou texturou. Tím neplatíme průběžně za 16 animovaných koster.
+   function bake(){
+     const parts=[],bounds=new THREE.Box3(),point=new THREE.Vector3();
+     rig.traverse(mesh=>{
+       if(!mesh.isMesh||!mesh.geometry?.attributes.position)return;
+       const g=mesh.geometry,uv=g.attributes.uv,n=g.attributes.position.count,idx=g.index,count=idx?idx.count:n,xyz=new Float32Array(n*3);
+       for(let i=0;i<n;i++){mesh.getVertexPosition(i,point).applyMatrix4(mesh.matrixWorld);xyz.set([point.x,point.y,point.z],i*3);}
+       const groups=Array.isArray(mesh.material)&&g.groups.length?g.groups:[{start:0,count,materialIndex:0}];
+       for(const group of groups){
+         const material=Array.isArray(mesh.material)?mesh.material[group.materialIndex]:mesh.material;if(!material)continue;
+         const map=new Map(),vertices=[],tex=[],indices=[];
+         const end=Math.min(count,group.start+group.count);
+         for(let j=group.start;j+2<end;j+=3){
+           const tri=[];
+           for(let k=0;k<3;k++){
+             const id=idx?idx.getX(j+k):j+k,offset=id*3,x=xyz[offset],y=xyz[offset+1],z=xyz[offset+2];
+             const u=uv?uv.getX(id):0,v=uv?uv.getY(id):0;
+             // Zachovat detail tváře, na oblečení použít větší zjednodušení.
+             const step=y>.69?(lowEnd?.006:.004):(lowEnd?.012:.008);
+             const key=count>18000?[Math.round(x/step),Math.round(y/step),Math.round(z/step),Math.round(u*100),Math.round(v*100)].join(','):id;
+             let ii=map.get(key);if(ii===undefined){ii=vertices.length/3;map.set(key,ii);vertices.push(x,y,z);tex.push(u,v);bounds.expandByPoint(point.set(x,y,z));}
+             tri.push(ii);
+           }
+           if(tri[0]!==tri[1]&&tri[0]!==tri[2]&&tri[1]!==tri[2])indices.push(...tri);
+         }
+         if(!indices.length)continue;
+         const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+         geo.setAttribute('uv',new THREE.Float32BufferAttribute(tex,2));geo.setIndex(indices);geo.computeVertexNormals();geo.computeBoundingSphere();
+         parts.push({geo,material,body:!!g.getAttribute('fanRestPos')});
+       }
+     });
+     const size=bounds.getSize(new THREE.Vector3());
+     if(!parts.length||size.y<.85||size.y>1.65||size.x>1.15||size.z>1.10)throw new Error('Neplatné rozměry sedícího hráče.');
+     // Malé číslo na skutečném povrchu dresu, nikoli na samostatně visícím trupu.
+     const torso=parts.find(p=>p.body),chest=pos(joints.RightArm).add(pos(joints.LeftArm)).multiplyScalar(.5);
+     let badge=null;
+     if(torso){
+       const test=new THREE.Mesh(torso.geo,new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));
+       const ray=new THREE.Raycaster(vec(.075,chest.y-.095,2),vec(0,0,-1));
+       const hit=ray.intersectObject(test,false)[0];
+       if(hit?.face&&hit.face.normal.z>.35)badge={point:hit.point.clone().addScaledVector(hit.face.normal,.003),normal:hit.face.normal.clone()};
+       test.material.dispose();
+     }
+     return {parts,bounds,badge};
    }
-   benchKitBounds=size;benchKitMeshes=meshes;
-   updateAudience(keeperTime,true);
+   const makeNumber=(person,spot,parent)=>{
+     if(!spot)return;
+     const canvas=document.createElement('canvas');canvas.width=canvas.height=96;const g=canvas.getContext('2d');
+     g.font='900 74px Arial';g.textAlign='center';g.textBaseline='middle';g.strokeStyle='#ffffff';g.lineWidth=7;g.strokeText(String(person.number),48,49);g.fillStyle='#192a42';g.fillText(String(person.number),48,49);
+     const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;
+     const m=new THREE.Mesh(new THREE.PlaneGeometry(.073,.073),new THREE.MeshStandardMaterial({map:tex,transparent:true,alphaTest:.1,roughness:.8,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}));
+     m.position.copy(spot.point);m.quaternion.setFromUnitVectors(forward,spot.normal);parent.add(m);
+   };
+   function place(index,data){
+     for(const p of teamPeople.filter(p=>p.poseIndex===index)){
+       const model=new THREE.Group();model.name='Sedící náhradník TJ Cement '+p.number;
+       for(const part of data.parts){
+         const material=part.material.clone();material.vertexColors=false;material.aoMap=null;material.envMapIntensity=.24;material.roughness=.82;
+         if(part.body)material.map=benchKitTextures[p.team==='blue'?0:1];
+         const mesh=new THREE.Mesh(part.geo,material);mesh.castShadow=false;mesh.receiveShadow=false;model.add(mesh);
+       }
+       makeNumber(p,data.badge,model);
+       model.rotation.y=p.yaw;model.scale.setScalar(p.scale);
+       // Podrážky na podlaze, bez rozpojení trupu od stehen nebo hlavy.
+       model.position.set(p.x,p.y-p.drop-data.bounds.min.y*p.scale,p.z);
+       hallDecor.add(model);p.seatedModel=model;hideBaseFan(p);
+       fanDummy.position.set(0,0,0);fanDummy.rotation.set(0,0,0);fanDummy.scale.set(0,0,0);fanDummy.updateMatrix();
+       teamSocks.setMatrixAt(p.teamSlot*2,fanDummy.matrix);teamSocks.setMatrixAt(p.teamSlot*2+1,fanDummy.matrix);teamSocks.instanceMatrix.needsUpdate=true;
+       if(p.teamBadge)p.teamBadge.visible=false;
+     }
+   }
+   let cursor=0;
+   const next=()=>{
+     if(cursor>=teamSeatStyles.length)return;
+     const i=cursor++;
+     try{pose(i);place(i,bake());}catch(e){console.warn('Sedící náhradníci:',e);}
+     // Přípravu rozložíme do krátkých úloh, hra zůstává použitelná.
+     if(cursor<teamSeatStyles.length){if(typeof requestIdleCallback==='function')requestIdleCallback(next,{timeout:350});else setTimeout(next,55);}
+   };
+   if(typeof requestIdleCallback==='function')requestIdleCallback(next,{timeout:200});else setTimeout(next,70);
  }
  function makeRealFan(){
    const tpl=prepareRealFanTemplate(),rig=clonePlayerRig(tpl.rig),anchor=new THREE.Group(),joints={},rest=new Map();
@@ -2239,7 +2345,7 @@ function fanSegment(mesh,i,p,a,b,width,color){
    if(!force&&time-crowdLastUpdate<(cheering?1/18:1/9))return;
    crowdLastUpdate=time;let bodyChanged=false;
    for(const [i,p] of spectators.entries()){
-     if(p.realFan)continue;
+     if(p.realFan||p.seatedModel)continue;
      const {reaction,standing,style}=audienceReaction(crowdKind,since,p);
      const wave=Math.sin(time*p.tempo+p.phase);
      const rise=standing?reaction*(.32+.045*wave):0,lean=style==='disappoint'?.085*reaction:standing?.025*reaction:0;
