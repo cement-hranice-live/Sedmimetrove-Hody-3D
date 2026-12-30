@@ -1582,15 +1582,31 @@ for(let z=-7.65;z<33;z+=5.2)for(let row=0;row<2;row++){
  const benchFacePeople=spectators.filter(p=>p.lowerBench);
  let benchFaceMeshes=[],benchFaceBounds=null;
  const teamPeople=spectators.filter(p=>p.team);
+ let benchKitTextures=null,benchKitBounds=null,benchKitMeshes=null;
+ // Osm rozdílných sedů: ruce na stehnech, předklon, sepnuté ruce,
+ // opření o lavičku, přemýšlivá poloha, překřížené paže a asymetrické držení.
+ const teamSeatStyles=[
+   {lean:.02,slouch:0,side:0,spread:.125,knees:[.25,.25],feet:[.30,.26],arms:[[-.23,.29,.12,-.14,.12,.25],[.23,.27,.12,.14,.12,.25]]},
+   {lean:.13,slouch:-.055,side:.025,spread:.16,knees:[.30,.30],feet:[.31,.30],arms:[[-.23,.24,.25,-.08,.24,.34],[.24,.24,.25,.08,.23,.34]]},
+   {lean:-.025,slouch:.005,side:-.038,spread:.12,knees:[.22,.30],feet:[.26,.33],arms:[[-.25,.30,-.05,-.27,.09,-.02],[.23,.28,.14,.12,.14,.25]]},
+   {lean:.065,slouch:-.025,side:.035,spread:.10,knees:[.28,.22],feet:[.30,.23],arms:[[-.23,.34,.16,.09,.38,.20],[.23,.35,.15,-.09,.39,.22]]},
+   {lean:.08,slouch:-.032,side:-.024,spread:.145,knees:[.30,.24],feet:[.29,.24],arms:[[-.21,.23,.22,-.13,.14,.29],[.19,.43,.19,.075,.68,.13]]},
+   {lean:.015,slouch:-.01,side:.04,spread:.11,knees:[.22,.28],feet:[.23,.34],arms:[[-.19,.27,.17,-.09,.19,.29],[.24,.32,.08,.23,.20,.16]]},
+   {lean:.10,slouch:-.04,side:-.038,spread:.13,knees:[.28,.26],feet:[.33,.25],arms:[[-.22,.25,.23,-.14,.14,.30],[.21,.24,.22,.11,.15,.29]]},
+   {lean:-.012,slouch:.0,side:.018,spread:.115,knees:[.26,.21],feet:[.30,.23],arms:[[-.24,.29,.13,-.11,.16,.27],[.23,.30,-.04,.28,.10,-.04]]}
+ ];
+ teamPeople.forEach((p,i)=>{p.seatPose=teamSeatStyles[(i+(p.team==='red'?3:0))%teamSeatStyles.length];});
  const fanMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.88,envMapIntensity:.22});
 const fanSphere=new THREE.SphereGeometry(.5,lowEnd?8:10,lowEnd?5:7);
 const fanLimb=new THREE.CylinderGeometry(.43,.5,1,7,1);
-const fanBody=new THREE.InstancedMesh(fanSphere,fanMat,spectators.length*9);
+const fanBody=new THREE.InstancedMesh(fanSphere,fanMat,spectators.length*6);
+ // Vyšší počet polygonů jen u hlav pro hladký přirozený tvar i na telefonu.
+ const fanHeads=new THREE.InstancedMesh(new THREE.SphereGeometry(.5,lowEnd?14:18,lowEnd?10:14),fanMat,spectators.length*3);
 const fanLegs=new THREE.InstancedMesh(fanLimb,fanMat,spectators.length*5);
 const fanArms=new THREE.InstancedMesh(fanLimb,fanMat,spectators.length*4);
 const fanHands=new THREE.InstancedMesh(fanSphere,fanMat,spectators.length*2);
 const fanDummy=new THREE.Object3D(),fanTint=new THREE.Color(),fanUp=new THREE.Vector3(0,1,0),fanA=new THREE.Vector3(),fanB=new THREE.Vector3(),fanAxis=new THREE.Vector3();
-for(const mesh of [fanBody,fanLegs,fanArms,fanHands]){
+for(const mesh of [fanBody,fanHeads,fanLegs,fanArms,fanHands]){
   mesh.castShadow=false;mesh.receiveShadow=false;mesh.frustumCulled=false;hallDecor.add(mesh);
 }
 fanArms.instanceMatrix.setUsage(THREE.DynamicDrawUsage);fanHands.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -1630,7 +1646,7 @@ function fanSegment(mesh,i,p,a,b,width,color){
  for(const p of spectators){p.scarf=p.club&&p.active>.48?scarfCount++:-1;p.lastRise=-1;p.lastLean=-1;}
  const fanScarves=new THREE.InstancedMesh(scarfGeo,new THREE.MeshStandardMaterial({map:scarfTex,side:THREE.DoubleSide,roughness:.96}),scarfCount);
  fanScarves.frustumCulled=false;fanScarves.instanceMatrix.setUsage(THREE.DynamicDrawUsage);hallDecor.add(fanScarves);
- fanBody.instanceMatrix.setUsage(THREE.DynamicDrawUsage);fanLegs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+ fanBody.instanceMatrix.setUsage(THREE.DynamicDrawUsage);fanHeads.instanceMatrix.setUsage(THREE.DynamicDrawUsage);fanLegs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
  // Náhradníci mají oddělené kraťasy, ponožky, čísla a dresové prvky.
  const teamSocks=new THREE.InstancedMesh(fanLimb,fanMat,teamPeople.length*2);
  teamSocks.frustumCulled=false;teamSocks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);hallDecor.add(teamSocks);
@@ -1638,37 +1654,57 @@ function fanSegment(mesh,i,p,a,b,width,color){
    p.teamSlot=i;
    const c=document.createElement('canvas');c.width=128;c.height=128;
    const g=c.getContext('2d');g.clearRect(0,0,128,128);g.fillStyle='rgba(255,255,255,.95)';
-   g.fillRect(6,12,116,8);g.font='bold 14px Arial';g.textAlign='center';g.fillText(p.team==='blue'?'CEMENT':'HOSTÉ',64,38);
-   g.font='bold 62px Arial';g.fillText(String(p.number),64,100);
+   g.font='bold 16px Arial';g.textAlign='center';g.strokeStyle='#142840';g.lineWidth=3;g.strokeText('TJ CEMENT HRANICE',64,32,120);g.fillText('TJ CEMENT HRANICE',64,32,120);
+   g.font='bold 62px Arial';g.strokeText(String(p.number),64,100);g.fillText(String(p.number),64,100);
    const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;
    p.teamBadge=new THREE.Mesh(new THREE.PlaneGeometry(.21,.21),new THREE.MeshStandardMaterial({map:tex,transparent:true,alphaTest:.1,roughness:.88,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}));
    hallDecor.add(p.teamBadge);
  });
+ function updateTeamJersey(p,y,shift){
+   if(p.kitSlot===undefined||!benchKitMeshes||!benchKitBounds)return;
+   const pose=p.seatPose,sx=pose?.side??0,sy=pose?.slouch??0,sz=pose?.lean??0;
+   fanPoint(p,sx*.65,.37+y+sy*.6,-.035+shift+sz*.65,fanDummy.position);
+   fanDummy.rotation.set(sz*.9,p.yaw,-sx*.75,'YXZ');
+   const b=benchKitBounds,k=p.scale*.54/b.y;
+   fanDummy.scale.set(THREE.MathUtils.clamp(k*b.x,.40*p.scale,.44*p.scale)/b.x,k,THREE.MathUtils.clamp(k*b.z,.29*p.scale,.33*p.scale)/b.z);
+   fanDummy.updateMatrix();
+   const mesh=benchKitMeshes[p.team];mesh.setMatrixAt(p.kitSlot,fanDummy.matrix);mesh.instanceMatrix.needsUpdate=true;
+ }
  function updateBenchFace(p,y,shift){
    if(p.faceSlot===undefined||!benchFaceBounds)return;
-   fanPoint(p,0,.80+y,-.015+shift,fanDummy.position);
-   fanDummy.rotation.set(0,p.yaw+(p.hairStyle-.5)*.24,0);
+   const pose=p.seatPose;
+   fanPoint(p,pose?.side??0,.806+y+(pose?.slouch??0),-.023+shift+(pose?.lean??0),fanDummy.position);
+   fanDummy.rotation.set((pose?.lean??0)*.35,p.yaw+(p.hairStyle-.5)*.28,-(pose?.side??0)*.50,'YXZ');
    const size=benchFaceBounds;
-   fanDummy.scale.set(.205*p.scale/size.x*(.94+.12*p.hairStyle),.26*p.scale/size.y*(1.04-.08*p.hairStyle),.215*p.scale/size.z);
+   // Skutečný sken škálujeme primárně rovnoměrně, nikoli do předem
+   // dané krychle. Hlava je menší vůči trupu a zachová přirozenou hloubku.
+   const k=p.scale*.228/size.y;
+   const width=THREE.MathUtils.clamp(size.x*k,.145*p.scale,.185*p.scale)/size.x;
+   const depth=THREE.MathUtils.clamp(size.z*k,.185*p.scale,.218*p.scale)/size.z;
+   fanDummy.scale.set(width*(.97+.06*p.hairStyle),k,depth);
    fanDummy.updateMatrix();
    for(const m of benchFaceMeshes){m.setMatrixAt(p.faceSlot,fanDummy.matrix);m.instanceMatrix.needsUpdate=true;}
  }
  function updateFanBody(i,p,rise,lean,force){
-   let b=i*9,l=i*5;
-   const shift=lean+rise*.20,y=rise;
-   fanEllipsoid(fanBody,b++,p,0,.37+y,-.04+shift,.43,.58,.32,force?p.shirt:undefined);
+   let b=i*6,l=i*5,h=i*3;
+   const shift=lean+rise*.20,y=rise,pose=p.seatPose;
+   const sx=pose?.side??0,sy=pose?.slouch??0,sz=pose?.lean??0;
+   const kit=p.kitSlot!==undefined&&benchKitMeshes;
+   // Pod skutečným dresem zůstává mírně menší tělo jako výplň.
+   fanEllipsoid(fanBody,b++,p,sx*.65,.37+y+sy*.6,-.04+shift+sz*.65,kit?.35:.43,kit?.50:.58,kit?.24:.32,force?p.shirt:undefined);
    fanEllipsoid(fanBody,b++,p,0,.105+y,-.015+shift,.37,.24,.31,force?p.pants:undefined);
-   fanEllipsoid(fanBody,b++,p,0,.66+y,-.02+shift,.105,.15,.11,force?p.skin:undefined);
+   fanEllipsoid(fanBody,b++,p,sx,.66+y+sy,-.02+shift+sz,.093,.125,.095,force?p.skin:undefined);
    const simple=p.faceSlot===undefined?1:0;
-   fanEllipsoid(fanBody,b++,p,0,.80+y,-.015+shift,.205*simple,.26*simple,.215*simple,force?p.skin:undefined);
-   fanEllipsoid(fanBody,b++,p,0,.865+y,-.045+shift,.22*simple,(p.hairStyle>.6?.22:.15)*simple,.22*simple,force?p.hair:undefined);
-   fanEllipsoid(fanBody,b++,p,0,.79+y,.092+shift,.055*simple,.068*simple,.07*simple,force?p.skin:undefined);
-   updateBenchFace(p,y,shift);
-   fanEllipsoid(fanBody,b++,p,0,.625+y,.055+shift,.265,.075,.19,force?(p.club?0xe8ecf1:p.shirt):undefined);
+   fanEllipsoid(fanHeads,h++,p,sx,.806+y+sy,-.023+shift+sz,.165*simple,.225*simple,.195*simple,force?p.skin:undefined);
+   fanEllipsoid(fanHeads,h++,p,sx,.866+y+sy,-.047+shift+sz,.171*simple,(p.hairStyle>.6?.14:.112)*simple,.199*simple,force?p.hair:undefined);
+   fanEllipsoid(fanHeads,h++,p,sx,.794+y+sy,.074+shift+sz,.042*simple,.056*simple,.055*simple,force?p.skin:undefined);
+   updateBenchFace(p,y,shift);updateTeamJersey(p,y,shift);
+   fanEllipsoid(fanBody,b++,p,sx,.625+y+sy,.055+shift+sz,.23,.065,.17,force?(p.club?0xe8ecf1:p.shirt):undefined);
    for(const side of [-1,1]){
      // U spodních lavic jsou chodidla zastrčená pod koleny,
      // aby nepřesahovala do hřiště ani nepronikala do přední řady.
-     const knee=[side*.108,.065+y*.28,(p.lowerBench?.235:.30)+y*(p.lowerBench?.035:.17)],foot=[side*.11,-p.drop/p.scale+.075,p.lowerBench?.27:.43];
+     const limb=side===-1?0:1;
+     const knee=[side*(pose?.spread??.108),.065+y*.28,(pose?pose.knees[limb]:p.lowerBench?.235:.30)+y*(p.lowerBench?.035:.17)],foot=[side*(pose?pose.spread*.93:.11),-p.drop/p.scale+.075,pose?pose.feet[limb]:p.lowerBench?.27:.43];
      fanSegment(fanLegs,l++,p,[side*.10,.105+y,.035+shift],knee,.17,force?p.pants:undefined);
      fanSegment(fanLegs,l++,p,knee,foot,.12,force?(p.team?p.skin:p.pants):undefined);
      fanEllipsoid(fanBody,b++,p,foot[0],foot[1]-.028,foot[2]+.045,.125,.11,.25,force?(p.team?0xe6e9ed:0x303337):undefined);
@@ -1677,10 +1713,12 @@ function fanSegment(mesh,i,p,a,b,width,color){
        fanSegment(teamSocks,p.teamSlot*2+(side===1?1:0),p,foot,sockTop,.123,force?0xe9edf2:undefined);
      }
    }
-   fanSegment(fanLegs,l++,p,[0,.59+y,.114+shift],[0,.41+y,.13+shift],.075,force?(p.club?0x2868a8:p.shirt):undefined);
+   fanSegment(fanLegs,l++,p,[sx,.59+y+sy,.114+shift+sz],[sx*.7,.41+y+sy*.6,.13+shift+sz*.65],kit?0:.075,force?(p.club?0x2868a8:p.shirt):undefined);
    if(p.teamBadge){
-     fanPoint(p,0,.415+y,.128+shift,p.teamBadge.position);p.teamBadge.rotation.y=p.yaw;
-     p.teamBadge.scale.setScalar(p.scale);teamSocks.instanceMatrix.needsUpdate=true;
+     fanPoint(p,sx*.65,.455+y+sy*.6,.145+shift+sz*.72,p.teamBadge.position);
+     p.teamBadge.rotation.set(sz*.9,p.yaw,-sx*.75,'YXZ');
+     // Číslo ponechávat menší na hrudi, aby nezakrývalo skutečný potisk.
+     p.teamBadge.scale.setScalar(p.scale*(kit?.65:1));teamSocks.instanceMatrix.needsUpdate=true;
    }
  }
  const scarfLeft=new THREE.Vector3(),scarfRight=new THREE.Vector3(),scarfX=new THREE.Vector3(),scarfY=new THREE.Vector3(),scarfZ=new THREE.Vector3(),scarfBasis=new THREE.Matrix4();
@@ -1879,6 +1917,58 @@ function fanSegment(mesh,i,p,a,b,width,color){
    for(const mesh of meshes)hallDecor.add(mesh);
    updateAudience(keeperTime,true);
  }
+ // Použijeme originální UV potisk obou dresů TJ Cement Hranice;
+ // výřez trupu z modelu má vlastní 3D tvar a jeho textura se nemění.
+ function buildTeamJerseys(tpl){
+   if(benchKitMeshes||!benchKitTextures||!teamPeople.length)return;
+   let source=null;
+   tpl.rig.traverse(m=>{if(m.isSkinnedMesh&&m.geometry.getAttribute('fanRestPos'))source=m;});
+   if(!source)return;
+   const g=source.geometry,p=g.getAttribute('fanRestPos'),uv=g.attributes.uv,mask=g.getAttribute('fanClothMask');
+   if(!p||!uv||!mask)return;
+   const idx=g.index,limit=idx?idx.count:p.count,vertices=[],tex=[],indices=[],map=new Map(),bbox=new THREE.Box3();
+   const pt=new THREE.Vector3(),valid=new Uint8Array(p.count);
+   // Omezení na látku trupu, mimo paže a krk. Rukávy se hýbou s instancemi paží.
+   for(let i=0;i<p.count;i++){
+     const x=p.getX(i),y=p.getY(i);
+     valid[i]=y>.925&&y<1.515&&Math.abs(x)<.245&&mask.getX(i)>.17?1:0;
+   }
+   for(let j=0;j+2<limit;j+=3){
+     const ids=[idx?idx.getX(j):j,idx?idx.getX(j+1):j+1,idx?idx.getX(j+2):j+2];
+     if(ids.some(i=>!valid[i]))continue;
+     const tri=[];
+     for(const i of ids){
+       pt.fromBufferAttribute(p,i);
+       // Sdílený nízkopoly výřez bez zbytečných vrcholů, UV švy zůstávají.
+       const step=lowEnd?.007:.0045;
+       const u=uv.getX(i),v=uv.getY(i);
+       const key=limit>55000?[Math.round(pt.x/step),Math.round(pt.y/step),Math.round(pt.z/step),Math.round(u*150),Math.round(v*150)].join(','):i;
+       let next=map.get(key);
+       if(next===undefined){
+         next=vertices.length/3;map.set(key,next);bbox.expandByPoint(pt);
+         vertices.push(pt.x,pt.y,pt.z);tex.push(u,v);
+       }
+       tri.push(next);
+     }
+     if(tri[0]!==tri[1]&&tri[0]!==tri[2]&&tri[1]!==tri[2])indices.push(...tri);
+   }
+   const size=bbox.getSize(new THREE.Vector3()),center=bbox.getCenter(new THREE.Vector3());
+   if(indices.length<60||size.x<.18||size.y<.25||size.z<.1)return;
+   for(let i=0;i<vertices.length;i+=3){vertices[i]-=center.x;vertices[i+1]-=center.y;vertices[i+2]-=center.z;}
+   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+   geo.setAttribute('uv',new THREE.Float32BufferAttribute(tex,2));geo.setIndex(indices);geo.computeVertexNormals();geo.computeBoundingSphere();
+   const meshes={};
+   for(const [team,i] of [['blue',0],['red',1]]){
+     const players=teamPeople.filter(p=>p.team===team);
+     const material=new THREE.MeshStandardMaterial({map:benchKitTextures[i],roughness:.82,envMapIntensity:.22,side:THREE.DoubleSide});
+     const mesh=new THREE.InstancedMesh(geo,material,players.length);
+     mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.castShadow=false;mesh.receiveShadow=false;
+     players.forEach((p,i)=>{p.kitSlot=i;p.lastRise=-1;p.lastLean=-1;});
+     meshes[team]=mesh;hallDecor.add(mesh);
+   }
+   benchKitBounds=size;benchKitMeshes=meshes;
+   updateAudience(keeperTime,true);
+ }
  function makeRealFan(){
    const tpl=prepareRealFanTemplate(),rig=clonePlayerRig(tpl.rig),anchor=new THREE.Group(),joints={},rest=new Map();
    const colors={shirt:{value:new THREE.Color()},pants:{value:new THREE.Color()},hair:{value:new THREE.Color()},skin:{value:new THREE.Color()},
@@ -1969,7 +2059,7 @@ function fanSegment(mesh,i,p,a,b,width,color){
  function hideBaseFan(p){
    const i=spectators.indexOf(p);
    fanDummy.position.set(0,0,0);fanDummy.rotation.set(0,0,0);fanDummy.scale.set(0,0,0);fanDummy.updateMatrix();
-   for(const [mesh,count] of [[fanBody,9],[fanLegs,5],[fanArms,4],[fanHands,2]]){
+   for(const [mesh,count] of [[fanBody,6],[fanHeads,3],[fanLegs,5],[fanArms,4],[fanHands,2]]){
      for(let j=0;j<count;j++)mesh.setMatrixAt(i*count+j,fanDummy.matrix);
      mesh.instanceMatrix.needsUpdate=true;
    }
@@ -2159,8 +2249,11 @@ function fanSegment(mesh,i,p,a,b,width,color){
      const y=p.lastRise,shift=p.lastLean+y*.20;
      let a=i*4,h=i*2,left=null,right=null;
      for(const side of [-1,1]){
-       const shoulder=[side*.182,.55+y,-.015+shift];
-       let elbow=[side*.235,.29,.135],hand=[side*.12,.16+(wave*.016),.255];
+       const pose=p.seatPose,sx=pose?.side??0,sy=pose?.slouch??0,sz=pose?.lean??0;
+       const shoulder=[side*.182+sx,.55+y+sy,-.015+shift+sz];
+       const arm=pose?.arms[side===-1?0:1];
+       let elbow=arm?[arm[0]+sx*.5,arm[1]+sy*.5,arm[2]+sz*.55]:[side*.235,.29,.135],
+           hand=arm?[arm[3],arm[4]+wave*.008,arm[5]]:[side*.12,.16+(wave*.016),.255];
        let e=elbow,f=hand;
        if(style==='clap'){
          const open=(1+Math.sin(time*(11+p.tempo)+p.phase))*.5;
@@ -2188,7 +2281,7 @@ function fanSegment(mesh,i,p,a,b,width,color){
      }
      fanScarfPose(p,left,right,style==='scarf'&&reaction>.65);
    }
-   if(bodyChanged){fanBody.instanceMatrix.needsUpdate=true;fanLegs.instanceMatrix.needsUpdate=true;}
+   if(bodyChanged){fanBody.instanceMatrix.needsUpdate=true;fanHeads.instanceMatrix.needsUpdate=true;fanLegs.instanceMatrix.needsUpdate=true;}
    fanArms.instanceMatrix.needsUpdate=true;fanHands.instanceMatrix.needsUpdate=true;fanScarves.instanceMatrix.needsUpdate=true;
  }
  updateAudience(0,true);
@@ -2570,7 +2663,7 @@ try{
  let usingCement=false,cementKeeperSource=null;
  if(cementAssets){
    try{
-     const [body,textures]=cementAssets;
+     const [body,textures]=cementAssets;benchKitTextures=textures;
      // Clone the pristine skin before attaching the shooter elbow helpers.
      cementKeeperSource=clonePlayerRig(body.scene);
       try{realFanSource=clonePlayerRig(body.scene);}catch(e){console.warn('Detailní publikum:',e);}
@@ -2927,7 +3020,10 @@ try{
  if(realFanSource){
    const prep=()=>{
      try{if(!realFanTemplate&&!realFanDisabled)prepareRealFanTemplate();}catch(e){realFanDisabled=true;console.warn('Detailní publikum:',e);}
-     if(realFanTemplate){try{buildBenchFaces(realFanTemplate);}catch(e){console.warn('Obličeje spodních lavic:',e);}}
+     if(realFanTemplate){
+       try{buildBenchFaces(realFanTemplate);}catch(e){console.warn('Obličeje spodních lavic:',e);}
+       try{buildTeamJerseys(realFanTemplate);}catch(e){console.warn('Dresy náhradníků:',e);}
+     }
    };
    if(typeof requestIdleCallback==='function')requestIdleCallback(prep,{timeout:2500});else setTimeout(prep,900);
  }
