@@ -777,7 +777,7 @@ let renderRatio=maxRenderRatio;
 renderer.setPixelRatio(renderRatio);renderer.setSize(innerWidth,innerHeight);
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate=!lowEnd;renderer.shadowMap.needsUpdate=true;
-renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.07;host.appendChild(renderer.domElement);
+renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;host.appendChild(renderer.domElement);
 // Měkké osvětlení haly a PBR odlesky stropních svítidel.
  const envCanvas=document.createElement('canvas');envCanvas.width=1024;envCanvas.height=512;
  const eg=envCanvas.getContext('2d');
@@ -791,14 +791,14 @@ renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFi
  const envSource=new THREE.CanvasTexture(envCanvas);envSource.colorSpace=THREE.SRGBColorSpace;envSource.mapping=THREE.EquirectangularReflectionMapping;
  const pmrem=new THREE.PMREMGenerator(renderer);const envTarget=pmrem.fromEquirectangular(envSource);scene.environment=envTarget.texture;
  envSource.dispose();pmrem.dispose();
- scene.add(new THREE.HemisphereLight(0xf5f7fa,0x92908a,.72));
- const key=new THREE.DirectionalLight(0xfff9f0,2.38);key.position.set(-4.2,9.5,2.5);
+ scene.add(new THREE.HemisphereLight(0xf5f9ff,0xa39a8b,.76));
+ const key=new THREE.DirectionalLight(0xfff8ee,2.45);key.position.set(-4.2,9.5,2.5);
  key.castShadow=true;key.shadow.mapSize.set(lowEnd?1024:2048,lowEnd?1024:2048);
  key.shadow.camera.left=-7;key.shadow.camera.right=7;key.shadow.camera.top=7.5;key.shadow.camera.bottom=-7.5;
  key.shadow.camera.near=.5;key.shadow.camera.far=28;key.shadow.normalBias=.012;key.shadow.bias=-.00022;key.shadow.radius=2.2;key.target.position.set(0,0,-3.3);
  scene.add(key,key.target);
- const fill=new THREE.DirectionalLight(0xe4efff,.83);fill.position.set(6,7,-4);scene.add(fill);
- const rim=new THREE.DirectionalLight(0xfff5e8,.46);rim.position.set(1,5,-10);scene.add(rim);
+ const fill=new THREE.DirectionalLight(0xe3f0ff,.92);fill.position.set(6,7,-4);scene.add(fill);
+ const rim=new THREE.DirectionalLight(0xfff5e8,.58);rim.position.set(1,5,-10);scene.add(rim);
  // Jemná zrnitost, struktura a stopy používání litého sportovního PVC.
  function surfaceTextures(){
    const canvas=document.createElement('canvas');canvas.width=canvas.height=512;
@@ -836,7 +836,7 @@ renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFi
  }
  const sport=surfaceTextures();
  // Mikrozrnitost a nepravidelný lesk stejného šedo-modrého sportovního PVC.
- const floorParameters={map:sport.map,roughnessMap:sport.roughness,bumpMap:sport.height,bumpScale:.002,color:0xc9cbc5,roughness:.75,metalness:0,envMapIntensity:.49};
+ const floorParameters={map:sport.map,roughnessMap:sport.roughness,bumpMap:sport.height,bumpScale:.002,color:0xd2cfc7,roughness:.71,metalness:0,envMapIntensity:.53};
  const floorMat=lowEnd?new THREE.MeshStandardMaterial(floorParameters):new THREE.MeshPhysicalMaterial({...floorParameters,clearcoat:.24,clearcoatRoughness:.33});
  // Jednoprůchodový odlesk řad svítidel na skutečných souřadnicích stropu.
  // Bez zrcadlové kamery nebo dalšího framebufferu.
@@ -867,7 +867,7 @@ renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFi
  floor.rotation.x=-Math.PI/2;floor.position.set(0,0,11.6);floor.receiveShadow=true;scene.add(floor);
  // Čáry mají skutečnou šířku, nikoli jednobodový barevný grid.
 const courtWhite=new THREE.MeshStandardMaterial({color:0xf4f3e7,roughness:.58,side:THREE.DoubleSide});
-const courtBlue=new THREE.MeshStandardMaterial({color:0xe1e2d9,roughness:.65,side:THREE.DoubleSide});
+const courtBlue=new THREE.MeshStandardMaterial({color:0xf1f0e9,roughness:.65,side:THREE.DoubleSide});
 function paintedLine(points,width,material,dashed=false){
  const v=[],Y=.0015;let distance=0;
  for(let i=1;i<points.length;i++){
@@ -903,7 +903,7 @@ function goalArc(radius){
  const zoneGeo=new THREE.ShapeGeometry(zoneShape);
  const zuv=zoneGeo.attributes.uv,zpos=zoneGeo.attributes.position;
  for(let i=0;i<zuv.count;i++)zuv.setXY(i,(zpos.getX(i)+15)/30,(zpos.getY(i)+15)/30);
- const zoneMat=floorMat.clone();zoneMat.color.set(0x39577f);addHallFloorLighting(zoneMat);
+ const zoneMat=floorMat.clone();zoneMat.color.set(0x1d579d);addHallFloorLighting(zoneMat);
  const zone=new THREE.Mesh(zoneGeo,zoneMat);zone.rotation.x=-Math.PI/2;zone.position.y=.00065;zone.receiveShadow=true;scene.add(zone);
  // Hranice: oba modré brankové prostory a modré okraje celého hřiště.
  const farZone=zone.clone();farZone.rotateOnWorldAxis(new THREE.Vector3(0,1,0),Math.PI);farZone.position.z=27.6;scene.add(farZone);
@@ -927,16 +927,11 @@ paintedLine([[-.22,-2.65],[.22,-2.65]],.055,courtWhite);
  paintedLine(reflectCourt(goalArc(5.12)),.055,courtWhite);paintedLine(reflectCourt(goalArc(7.7)),.045,courtBlue,true);
  paintedLine(reflectCourt([[-.50,-.27],[.50,-.27]]),.06,courtWhite);paintedLine(reflectCourt([[-.22,-2.65],[.22,-2.65]]),.055,courtWhite);
  const matAuxBlue=new THREE.MeshStandardMaterial({color:0x4879ae,roughness:.72,side:THREE.DoubleSide});
- const matAuxYellow=new THREE.MeshStandardMaterial({color:0xe9ce63,roughness:.72,side:THREE.DoubleSide});
  paintedLine([[-4.5,4.8],[4.5,4.8],[4.5,22.8],[-4.5,22.8],[-4.5,4.8]],.030,matAuxBlue);
  paintedLine([[-4.5,10.8],[4.5,10.8]],.030,matAuxBlue);paintedLine([[-4.5,16.8],[4.5,16.8]],.030,matAuxBlue);
- for(const end of [-5.0,32.6]){
-   const sign=end<0?1:-1,pts=[];
-   for(let i=0;i<=44;i++){const t=i*Math.PI/44;pts.push([6.35*Math.cos(t),end+sign*6.35*Math.sin(t)]);}
-   paintedLine(pts,.027,matAuxYellow);
- }
+
 // Modrobílé díly rámu, přesně kolem stávajícího herního otvoru.
-const frameBlue=new THREE.MeshStandardMaterial({color:0x145da4,roughness:.29,metalness:.16,envMapIntensity:.75});
+const frameBlue=new THREE.MeshStandardMaterial({color:0x075ebc,roughness:.29,metalness:.16,envMapIntensity:.75});
 const frameWhite=new THREE.MeshStandardMaterial({color:0xf2f2eb,roughness:.31,metalness:.08,envMapIntensity:.7});
 const parts=[[],[]];
 // Ten 20 cm vertical bands; the uppermost is white and joins the
@@ -1061,7 +1056,7 @@ syncNet();
  const matGalvanized=new THREE.MeshStandardMaterial({color:0xb9bec1,roughness:.65,metalness:.24});
  const matGalleryWire=new THREE.MeshStandardMaterial({color:0xc2bdbb,roughness:.68,metalness:.15});
  const matDoor=new THREE.MeshStandardMaterial({color:0x684627,roughness:.8});
- const matBlueWall=new THREE.MeshStandardMaterial({color:0x24447f,roughness:.74});
+ const matBlueWall=new THREE.MeshStandardMaterial({color:0x214e92,roughness:.74});
  const matRoof=new THREE.MeshStandardMaterial({color:0x303d43,roughness:.9});
  const matAcoustic=new THREE.MeshStandardMaterial({color:0x9e573d,roughness:.96});
  const matOchre=new THREE.MeshStandardMaterial({map:concrete,color:0xc39243,roughness:.9,envMapIntensity:.16});
@@ -1070,7 +1065,7 @@ syncNet();
  const matSeatFrame=new THREE.MeshStandardMaterial({color:0x594457,roughness:.65,metalness:.18});
  function curtainTexture(){
    const c=document.createElement('canvas');c.width=512;c.height=256;const g=c.getContext('2d');
-   g.fillStyle='#9f3f49';g.fillRect(0,0,512,256);
+   g.fillStyle='#b7434d';g.fillRect(0,0,512,256);
    for(let x=0;x<512;x+=32){const fold=g.createLinearGradient(x,0,x+32,0);fold.addColorStop(0,'rgba(63,15,28,.30)');fold.addColorStop(.42,'rgba(239,131,129,.11)');fold.addColorStop(.78,'rgba(95,21,34,.10)');fold.addColorStop(1,'rgba(63,15,28,.30)');g.fillStyle=fold;g.fillRect(x,0,32,256);}
    const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
  }
@@ -1505,7 +1500,7 @@ const spectators=[];let audienceSeed=72841;
 let realFanSource=null,realFanTemplate=null,realFanPool=[],realFanActive=[],realFanSide=0,realFanDisabled=false;
 function audienceRandom(){audienceSeed=(Math.imul(audienceSeed,1664525)+1013904223)>>>0;return audienceSeed/4294967296;}
 const audiencePick=a=>a[Math.floor(audienceRandom()*a.length)];
-const audienceShirts=[0x235b98,0x307eb4,0xe5e8e5,0x1d3d68,0x2d5a91,0x414951,0x969da0,0x85464e,0x515e42,0x574858,0xc0ad8e,0x212a32];
+const audienceShirts=[0x155bb2,0x278acf,0xf1f4f4,0x214a85,0x3479b7,0x414951,0x9ca9b5,0xb74751,0x48835e,0x795b96,0xd1a158,0x293449];
 const audienceSkin=[0xe9bb91,0xd3a27c,0xc58a65,0xac7653,0x8e5e43,0xefc7a6,0x663e2d];
 const audienceHair=[0x241d19,0x593e2c,0x322c25,0x9b7854,0xb7a58d,0x625e5a];
 const audiencePants=[0x283343,0x32353a,0x324d68,0x5a5550,0x242729,0x46525d];
@@ -1558,7 +1553,7 @@ function fanSegment(mesh,i,p,a,b,width,color){
 }
 // Jeden sdílený model šály s klubovými barvami, bez dalších textur ze sítě.
  const scarfCanvas=document.createElement('canvas');scarfCanvas.width=256;scarfCanvas.height=64;
- const scarfPaint=scarfCanvas.getContext('2d');scarfPaint.fillStyle='#17538c';scarfPaint.fillRect(0,0,256,64);
+ const scarfPaint=scarfCanvas.getContext('2d');scarfPaint.fillStyle='#115eae';scarfPaint.fillRect(0,0,256,64);
  scarfPaint.fillStyle='#f2f4f4';scarfPaint.fillRect(0,6,256,7);scarfPaint.fillRect(0,51,256,7);
  for(const x of [6,12,238,244])scarfPaint.fillRect(x,0,3,64);
  scarfPaint.fillStyle='#f0f3f5';scarfPaint.fillRect(22,14,212,36);
@@ -1976,6 +1971,12 @@ function fanSegment(mesh,i,p,a,b,width,color){
          e=[side*.27,.70,.11];f=[side*.092,.84,.05];
        }else if(p.active>.86){hand[1]+=.15*Math.max(0,Math.sin(time*.7+p.phase));hand[2]+=.04*wave;f=hand;}
        elbow=elbow.map((v,j)=>v+(e[j]-v)*reaction);hand=hand.map((v,j)=>v+(f[j]-v)*reaction);
+       // V klidu se část tribuny občas pohne nebo gestikuluje, nezávisle na ostatních.
+       if(!cheering&&p.active>.70&&side===(p.hairStyle>.5?1:-1)){
+         const gesture=Math.pow(Math.max(0,Math.sin(time*(.72+.18*p.active)+p.phase)),6);
+         elbow[1]+=.065*gesture;elbow[2]+=.028*gesture;
+         hand[0]+=side*.055*gesture;hand[1]+=.23*gesture;hand[2]+=.055*gesture;
+       }
        elbow[1]+=y;elbow[2]+=shift;hand[1]+=y;hand[2]+=shift;
        fanSegment(fanArms,a++,p,shoulder,elbow,.118,force?p.shirt:undefined);
        fanSegment(fanArms,a++,p,elbow,hand,.085,force?p.skin:undefined);
@@ -2111,8 +2112,8 @@ const seriesLength=5;let roundResults=[],resultShownAt=0,gesture=null,shotDestin
  const roleRounds={shooter:[],keeper:[],free:[],breakaway:[]};
  const defaultJerseys={shooter:{name:'HRANICE',number:2,kit:'original'},keeper:{name:'CEMENT HRANICE',number:1,kit:'original'}};
  const jerseyPalettes={
-   shooter:{original:{accent:'#0753b7',dark:'#06449f',sleeve:'#074cab',base:'#0753b7'},alternate:{accent:'#c52237',dark:'#a7192b',sleeve:'#b91e32',base:'#c52237'}},
-   keeper:{original:{main:'#a7d33e',shade:'#8fbd31',accent:'#263a43',dark:'#20343d',trim:'#d7ed9b',edge:'#eef5d5',base:'#accd42'},alternate:{main:'#ff9c31',shade:'#e67b16',accent:'#263a43',dark:'#20343d',trim:'#ffd39b',edge:'#fff0df',base:'#f58f27'}}
+   shooter:{original:{accent:'#095dc9',dark:'#06449f',sleeve:'#0755b9',base:'#095dc9'},alternate:{accent:'#d92a3e',dark:'#a7192b',sleeve:'#cc2135',base:'#d92a3e'}},
+   keeper:{original:{main:'#a7d33e',shade:'#8fbd31',accent:'#263a43',dark:'#20343d',trim:'#d7ed9b',edge:'#eef5d5',base:'#accd42'},alternate:{main:'#ffa225',shade:'#ef7912',accent:'#263a43',dark:'#20343d',trim:'#ffd39b',edge:'#fff0df',base:'#f58f27'}}
  };
  function kitPalette(role){return jerseyPalettes[role][jerseys[role].kit];}
  function cleanJerseyName(value){return Array.from(String(value??'').normalize('NFC').replace(/[\x00-\x1f\x7f]/g,' ').trim().replace(/\s+/g,' ').toLocaleUpperCase('cs')).slice(0,24).join('');}
