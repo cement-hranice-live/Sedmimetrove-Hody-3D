@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#102b40"><title>Házená 3D – Zápas 7 na 7</title>
 <style>
-*{box-sizing:border-box}[hidden]{display:none!important}html,body{margin:0;height:100%;overflow:hidden;background:#142b3b;color:#f5fbff;font:600 14px system-ui,sans-serif;touch-action:none;overscroll-behavior:none}canvas{display:block}#world{position:fixed;inset:0}#hud{position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;align-items:center;padding:max(8px,env(safe-area-inset-top)) 10px max(14px,env(safe-area-inset-bottom))}button,a,select{font:inherit;color:inherit;pointer-events:auto;touch-action:manipulation;-webkit-tap-highlight-color:transparent}button,a{border:1px solid #6b9eb6;background:#153b52df;border-radius:12px;padding:10px 12px;text-align:center;text-decoration:none;box-shadow:0 3px 12px #06141b65}button:active{transform:scale(.97)}button:disabled{opacity:.42}#score{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center;background:#102b40f0;border:1px solid #6d9db9;border-radius:15px;box-shadow:0 5px 16px #132a4766;padding:8px 14px;width:min(490px,100%);text-align:center}.club{display:grid;gap:2px;align-items:center;font-size:10px;letter-spacing:.04em}.club strong{font-size:29px;line-height:1;font-variant-numeric:tabular-nums}.blue{color:#8edbff}.red{color:#ffacaa}#clock{font-size:23px;font-variant-numeric:tabular-nums;font-weight:850}#half{font-size:10px;color:#c7e1ed}#tools{display:flex;gap:6px;margin-top:6px}#tools button,#tools a{padding:7px 10px;font-size:11px}#message{margin-top:7px;background:#102b40e8;padding:5px 10px;border-radius:8px;font-size:12px;max-width:90%;text-align:center}#message:empty{display:none}#mini{position:absolute;right:11px;top:132px;border:1px solid #bad7e5;background:#0b243bcf;border-radius:8px;width:104px;height:63px}#controls{margin-top:auto;width:100%;display:flex;justify-content:space-between;align-items:flex-end;gap:14px;max-width:900px}#joy{width:128px;height:128px;position:relative;flex:0 0 128px;border-radius:50%;border:2px solid #a2cde1;background:#0b253c80;box-shadow:inset 0 2px 12px #081c2c75;pointer-events:auto;touch-action:none}#knob{position:absolute;left:50%;top:50%;width:51px;height:51px;border-radius:50%;transform:translate(-50%,-50%);background:linear-gradient(145deg,#8dcced,#266292);border:2px solid #dbf1ff;box-shadow:0 3px 8px #08182388;pointer-events:none}#actions{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(68px,1fr));min-width:145px}#actions button{font-size:12px;min-height:53px;padding:8px 6px;border-radius:15px;font-weight:800}#shoot{background:#1b6799ee;border-color:#a1dbfa}#pass{background:#1d5169e8}#who{grid-column:span 2;font-size:11px;text-align:right;color:#e5f7ff;text-shadow:0 2px 4px #000}dialog{border:1px solid #70a7c3;border-radius:20px;max-width:min(400px,calc(100% - 24px));width:100%;background:linear-gradient(155deg,#173e57,#0a2033);color:#eaf7ff;padding:22px;box-shadow:0 10px 45px #0008}dialog::backdrop{background:#071722af}dialog h1{font-size:24px;margin:0 0 12px}dialog p{font-weight:500;line-height:1.55;color:#cee4ef}dialog label{display:grid;gap:5px;margin:15px 0}dialog select{background:#12384f;border:1px solid #6b9eb6;border-radius:10px;padding:10px}dialog button,dialog a{display:block;width:100%;margin-top:8px}#start,#resume{background:#207bb0;border-color:#9bd3f4;font-weight:800}#error{position:fixed;inset:25% 15px auto;background:#102b40;border-radius:15px;padding:18px;text-align:center}#error[hidden]{display:none}@media (max-width:400px){#joy{width:112px;height:112px;flex-basis:112px}#actions{gap:7px}#mini{width:88px;height:53px}}@media (orientation:landscape) and (max-height:520px){#score{width:370px;padding:4px 10px}#clock{font-size:18px}.club strong{font-size:23px}#tools{position:absolute;top:8px;right:8px;flex-direction:column}#mini{top:12px;left:10px;right:auto}#message{margin-top:3px}#joy{width:112px;height:112px;flex-basis:112px}}
+*{box-sizing:border-box}[hidden]{display:none!important}html,body{margin:0;height:100%;overflow:hidden;background:#142b3b;color:#f5fbff;font:600 14px system-ui,sans-serif;touch-action:none;overscroll-behavior:none}canvas{display:block}#world{position:fixed;inset:0}#hud{position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;align-items:center;padding:max(8px,env(safe-area-inset-top)) 10px max(14px,env(safe-area-inset-bottom))}button,a,select{font:inherit;color:inherit;pointer-events:auto;touch-action:manipulation;-webkit-tap-highlight-color:transparent}button,a{border:1px solid #6b9eb6;background:#153b52df;border-radius:12px;padding:10px 12px;text-align:center;text-decoration:none;box-shadow:0 3px 12px #06141b65}button:active{transform:scale(.97)}button:disabled{opacity:.42}#score{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center;background:#102b40f0;border:1px solid #6d9db9;border-radius:15px;box-shadow:0 5px 16px #132a4766;padding:8px 14px;width:min(490px,100%);text-align:center}.club{display:grid;gap:2px;align-items:center;font-size:10px;letter-spacing:.04em}.club strong{font-size:29px;line-height:1;font-variant-numeric:tabular-nums}.blue{color:#8edbff}.red{color:#ffacaa}#clock{font-size:23px;font-variant-numeric:tabular-nums;font-weight:850}#half{font-size:10px;color:#c7e1ed}#tools{display:flex;gap:6px;margin-top:6px}#tools button,#tools a{padding:7px 10px;font-size:11px}#message{margin-top:7px;background:#102b40e8;padding:5px 10px;border-radius:8px;font-size:12px;max-width:90%;text-align:center}#message:empty{display:none}#message[data-referee="true"]{background:#302717ef;border:1px solid #e8c66d;color:#fff4d1;font-weight:850}#mini{position:absolute;right:11px;top:132px;border:1px solid #bad7e5;background:#0b243bcf;border-radius:8px;width:104px;height:63px}#controls{margin-top:auto;width:100%;display:flex;justify-content:space-between;align-items:flex-end;gap:14px;max-width:900px}#joy{width:128px;height:128px;position:relative;flex:0 0 128px;border-radius:50%;border:2px solid #a2cde1;background:#0b253c80;box-shadow:inset 0 2px 12px #081c2c75;pointer-events:auto;touch-action:none}#knob{position:absolute;left:50%;top:50%;width:51px;height:51px;border-radius:50%;transform:translate(-50%,-50%);background:linear-gradient(145deg,#8dcced,#266292);border:2px solid #dbf1ff;box-shadow:0 3px 8px #08182388;pointer-events:none}#actions{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(68px,1fr));min-width:145px}#actions button{font-size:12px;min-height:53px;padding:8px 6px;border-radius:15px;font-weight:800}#shoot{background:#1b6799ee;border-color:#a1dbfa}#pass{background:#1d5169e8}#who{grid-column:span 2;font-size:11px;text-align:right;color:#e5f7ff;text-shadow:0 2px 4px #000}dialog{border:1px solid #70a7c3;border-radius:20px;max-width:min(400px,calc(100% - 24px));width:100%;background:linear-gradient(155deg,#173e57,#0a2033);color:#eaf7ff;padding:22px;box-shadow:0 10px 45px #0008}dialog::backdrop{background:#071722af}dialog h1{font-size:24px;margin:0 0 12px}dialog p{font-weight:500;line-height:1.55;color:#cee4ef}dialog label{display:grid;gap:5px;margin:15px 0}dialog select{background:#12384f;border:1px solid #6b9eb6;border-radius:10px;padding:10px}dialog button,dialog a{display:block;width:100%;margin-top:8px}#start,#resume{background:#207bb0;border-color:#9bd3f4;font-weight:800}#error{position:fixed;inset:25% 15px auto;background:#102b40;border-radius:15px;padding:18px;text-align:center}#error[hidden]{display:none}@media (max-width:400px){#joy{width:112px;height:112px;flex-basis:112px}#actions{gap:7px}#mini{width:88px;height:53px}}@media (orientation:landscape) and (max-height:520px){#score{width:370px;padding:4px 10px}#clock{font-size:18px}.club strong{font-size:23px}#tools{position:absolute;top:8px;right:8px;flex-direction:column}#mini{top:12px;left:10px;right:auto}#message{margin-top:3px}#joy{width:112px;height:112px;flex-basis:112px}}
 #aimDock{pointer-events:none;position:absolute;top:auto;bottom:max(28px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:12px;padding:12px 14px;background:#102b40ec;border:1px solid #6b9eb6;border-radius:14px;max-width:94%;text-align:left}#aimDock button{pointer-events:auto;font-size:12px;white-space:nowrap}#aimDock strong{display:block;color:#fff4ab;font-size:14px}#aimDock small{display:block;color:#d4e5ee;font-size:11px;margin-top:3px}
 #aimGrid{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;background:none;border:0}
 body[data-aim="true"] #score,body[data-aim="true"] #controls,body[data-aim="true"] #tools,body[data-aim="true"] #mini,body[data-aim="true"] #message{visibility:hidden;pointer-events:none}
@@ -53,15 +53,15 @@ function legal(p,x,z){x=clamp(x,-9.65,9.65);z=clamp(z,-19.65,19.65);
   x=clamp(base+dx*k,-9.65,9.65);z=s*(20-dz*k);
  }return {x,z:clamp(z,-19.65,19.65)}
 }
-function startMatch(length=180,difficulty=M.difficulty){M.difficulty=Object.hasOwn(matchDifficulty,difficulty)?difficulty:'medium';M.halfLength=length;M.half=1;M.clock=0;M.score=[0,0];M.players=[];M.seed=4001;M.selectWait=0;M.aimOwner=null;M.goalPause=null;M.attackPlan=null;
+function startMatch(length=180,difficulty=M.difficulty){M.difficulty=Object.hasOwn(matchDifficulty,difficulty)?difficulty:'medium';M.halfLength=length;M.half=1;M.clock=0;M.score=[0,0];M.players=[];M.seed=4001;M.selectWait=0;M.aimOwner=null;M.goalPause=null;M.attackPlan=null;M.setPiece=null;
  for(let team=0;team<2;team++)for(let role=0;role<7;role++)M.players.push({id:team*7+role,team,role,x:0,z:0,vx:0,vz:0,angle:0,step:0,action:0,hold:0});
  M.phase='play';kickoff(0,'ZAČÁTEK ZÁPASU');
 }
-function setOwner(p,announce=false){const caught=M.ball.flight?.kind==='pass'&&M.ball.flight.target===p;p.catchTime=caught?.28:0;M.ball.owner=p;M.ball.flight=null;p.hold=0;M.aiWait=.38;M.ball.x=p.x;M.ball.z=p.z;M.ball.y=1.1;
+function setOwner(p,announce=false){const caught=M.ball.flight?.kind==='pass'&&M.ball.flight.target===p;p.catchTime=caught?.28:0;M.ball.owner=p;M.ball.flight=null;p.hold=0;p.staticHold=0;M.aiWait=.38;M.ball.x=p.x;M.ball.z=p.z;M.ball.y=1.1;
  selectNearestBall(true);
  if(announce)note(p.team===0?'CEMENT ZÍSKAL MÍČ':'MÍČ PRO SOUPEŘE',.8)
 }
-function kickoff(team,msg){for(const p of M.players){const dir=direction(p.team);p.x=lanes[p.role]*.86;p.z=p.role===0?ownGoal(p.team)-Math.sign(ownGoal(p.team))*1.1:-dir*(p.role===6?3.2:7+Math.abs(p.x)*.24);if(p.role!==0&&p.team!==team){const t=zoneBase(p,0);p.x=t.x;p.z=t.z}p.vx=p.vz=0;p.angle=dir<0?Math.PI:0;p.action=0;p.keeperSave=null;p.throwAnim=null;p.catchTime=0;p.motion=null;p.step=0;}
+function kickoff(team,msg){M.setPiece=null;for(const p of M.players){const dir=direction(p.team);p.x=lanes[p.role]*.86;p.z=p.role===0?ownGoal(p.team)-Math.sign(ownGoal(p.team))*1.1:-dir*(p.role===6?3.2:7+Math.abs(p.x)*.24);if(p.role!==0&&p.team!==team){const t=zoneBase(p,0);p.x=t.x;p.z=t.z}p.vx=p.vz=0;p.angle=dir<0?Math.PI:0;p.action=0;p.keeperSave=null;p.throwAnim=null;p.catchTime=0;p.motion=null;p.step=0;}
  M.goalPause=null;M.attackPlan=null;const p=teamPlayers(team)[3];p.x=0;p.z=0;setOwner(p);M.manualKickoff=team===0;M.restart=team===0?0:1.1;M.stealWait=1.4;note(msg,1.7)
 }
 function move(p,tx,tz,dt,speed){let dx=tx-p.x,dz=tz-p.z,l=Math.hypot(dx,dz),v=Math.min(speed,l/dt);
@@ -174,17 +174,17 @@ function syncMotion(p,dt,attackTeam){
  p.catchTime=Math.max(0,(p.catchTime||0)-dt);
  if(p.throwAnim){p.throwAnim.age+=dt;if(p.throwAnim.age>=p.throwAnim.windup*2.08)p.throwAnim=null}
 }
-function launch(p,kind,target,x,z,y){const d=Math.hypot(x-p.x,z-p.z),windup=kind==='shot'?.36:.26,angle=Math.atan2(x-p.x,z-p.z);p.action=.35;p.throwAnim={kind,age:0,windup,angle,startAngle:p.angle,jump:kind==='shot'&&p.role!==0&&d<13};p.vx=p.vz=0;
+function launch(p,kind,target,x,z,y){const setPiece=M.setPiece?.taker===p?M.setPiece.kind:null;M.setPiece=null;const d=Math.hypot(x-p.x,z-p.z),windup=kind==='shot'?.36:.26,angle=Math.atan2(x-p.x,z-p.z);p.action=.35;p.throwAnim={kind,age:0,windup,angle,startAngle:p.angle,jump:kind==='shot'&&!setPiece&&p.role!==0&&d<13};p.vx=p.vz=0;
  const release=fieldPose(p,false,false,false,{...p.throwAnim,age:windup}),xyz=localToMatch(p,release.ballLocal,angle),from={x:xyz[0],y:xyz[1],z:xyz[2]};
- M.ball.owner=null;M.ball.flight={kind,team:p.team,from,to:{x,y,z},target,thrower:p,elapsed:-windup,duration:clamp(d/(kind==='shot'?20:13),.18,kind==='shot'?1.0:1.25),checked:false};M.aiWait=.45;M.stealWait=.35;
+ M.ball.owner=null;M.ball.flight={kind,setPiece,team:p.team,from,to:{x,y,z},target,thrower:p,elapsed:-windup,duration:clamp(d/(kind==='shot'?20:13),.18,kind==='shot'?1.0:1.25),checked:false};M.aiWait=.45;M.stealWait=.35;
  if(kind==='shot'){
   const g=keeper(1-p.team),f=M.ball.flight,t=clamp((g.z-from.z)/(z-from.z||.001),.12,1);
   g.keeperSave={goalY:y,x:from.x+(x-from.x)*t,y:from.y+(y-from.y)*t+Math.sin(Math.PI*t)*.40,z:g.z,age:-windup,at:t*f.duration,duration:f.duration};
  }
  note(kind==='shot'?'STŘELA!':'PŘIHRÁVKA',.65)
 }
-function pass(p,ux=0,uz=0,target=null){if(M.ball.owner!==p)return;const q=target??passChoice(p,ux,uz);if(q&&q.team===p.team&&q.role!==0&&q!==p){M.manualKickoff=false;launch(p,'pass',q,q.x,q.z,1.35);selectNearestBall(true);if(target&&q.role===6)note('PŘIHRÁVKA NA PIVOTA',.85)}}
-function shoot(p,aim=0,aimPoint=null){if(M.ball.owner!==p||p.role===0)return;const dir=direction(p.team),gz=dir*20,d=Math.hypot(p.x,gz-p.z),g=keeper(1-p.team);
+function pass(p,ux=0,uz=0,target=null){if(M.ball.owner!==p||M.setPiece?.kind==='seven'||(M.setPiece&&M.setPiece.ready>0))return;const q=target??passChoice(p,ux,uz);if(q&&q.team===p.team&&q.role!==0&&q!==p){M.manualKickoff=false;launch(p,'pass',q,q.x,q.z,1.35);selectNearestBall(true);if(target&&q.role===6)note('PŘIHRÁVKA NA PIVOTA',.85)}}
+function shoot(p,aim=0,aimPoint=null){if(M.ball.owner!==p||p.role===0||(M.setPiece&&M.setPiece.ready>0))return;const dir=direction(p.team),gz=dir*20,d=Math.hypot(p.x,gz-p.z),g=keeper(1-p.team);
  const targetX=clamp(Math.abs(aim)>.2?aim*1.12:(g.x>.1?-1:1)*(.78+random()*.29),-1.28,1.28);
  const miss=clamp((d-7)*.018+Math.abs(p.x)*.021,.04,.57);
  const spread=.09+clamp((d-6)*.013,0,.24);
@@ -207,13 +207,58 @@ function selectNearestBall(force=false){
  if(force||(!M.selectWait&&dist(p,point)-dist(q,point)>.45)){M.selected=q.id;M.selectWait=.28}
 }
 function switchPlayer(){selectNearestBall(true)}
+// Referee: spatial checks use the same curved court geometry as the game.
+function outsideFreeLine(x,z,team,r=9.25){
+ const dir=direction(team),goal=dir*20,base=clamp(x,-1.5,1.5),dx=x-base;let depth=(goal-z)*dir;const d=Math.hypot(dx,depth);
+ if(depth>=0&&d<r){const f=r/Math.max(.001,d);x=clamp(base+dx*f,-9.6,9.6);depth=Math.sqrt(Math.max(0,r*r-Math.max(0,Math.abs(x)-1.5)**2));z=goal-dir*depth}
+ return {x:clamp(x,-9.6,9.6),z:clamp(z,-19.6,19.6)};
+}
+function clearScoringChance(o,offender){
+ const dir=direction(o.team),depth=20-o.z*dir;
+ if(depth<6||depth>8.6||Math.abs(o.x)>4.4)return false;
+ return !field(1-o.team).some(p=>p!==offender&&(p.z-o.z)*dir>.05&&dist(p,o)<2.1&&Math.abs(p.x-o.x)<1.15);
+}
+function awardSetPiece(team,spot,kind='free',reason='FAUL',preferred=null){
+ const dir=direction(team),goal=dir*20,place=kind==='seven'?{x:0,z:dir*12.75}:outsideFreeLine(spot.x,spot.z,team);
+ const taker=preferred?.team===team&&preferred.role!==0?preferred:nearest(field(team),place);
+ M.manualKickoff=false;M.restart=0;M.aimOwner=null;M.phase='play';M.attackPlan=null;
+ for(const p of M.players){p.vx=p.vz=0;p.throwAnim=null;p.keeperSave=null;p.catchTime=0;p.motion=null;p.action=0;if(p===taker)continue;
+  if(p.role===0){if(kind==='seven'&&p.team!==team){p.x=0;p.z=goal-dir*1.05;p.angle=direction(p.team)<0?Math.PI:0}continue}
+  if(kind==='seven'){const x=lanes[p.role]*.86+(p.role===6?1.8:0),z=dir*(p.team===team?8.3:9.5);p.x=x;p.z=z}
+  else if(p.team===team){const a=outsideFreeLine(p.x,p.z,team);p.x=a.x;p.z=a.z}
+  const min=kind==='seven'?3.25:p.team!==team?3.15:.65,dx=p.x-place.x,dz=p.z-place.z,d=Math.hypot(dx,dz);
+  if(d<min){const angle=d>.001?Math.atan2(dx,dz):p.role*1.2;let pt=legal(p,place.x+Math.sin(angle)*min,place.z+Math.cos(angle)*min);
+   if(dist(pt,place)<min-.04)pt=legal(p,place.x,place.z-dir*min);
+   if(p.team===team||kind==='seven')pt=outsideFreeLine(pt.x,pt.z,team);
+   p.x=pt.x;p.z=pt.z}
+  p.angle=Math.atan2(place.x-p.x,place.z-p.z);
+ }
+ taker.x=place.x;taker.z=place.z;taker.angle=Math.atan2(-place.x,goal-place.z);setOwner(taker);
+ const label=kind==='seven'?'7M HOD':'VOLNÝ HOD',side=team===0?'CEMENT':'SOUPEŘ';
+ M.setPiece={team,taker,kind,ready:.85,wait:0,label:reason+' • '+label+' • '+side};M.stealWait=1.1;note(M.setPiece.label,1.5);
+}
+function contactChallenge(defender,owner,profile=null){
+ const dx=defender.x-owner.x,dz=defender.z-owner.z,d=Math.hypot(dx,dz)||.001,front=(dx*Math.sin(owner.angle)+dz*Math.cos(owner.angle))/d;
+ const hard=front<-.30||Math.hypot(defender.vx-owner.vx,defender.vz-owner.vz)>4.6;
+ const foul=hard||random()<(profile?.stealChance??.36)*.24;
+ if(foul){awardSetPiece(owner.team,owner,clearScoringChance(owner,defender)?'seven':'free','FAUL',owner);return}
+ if(!profile||random()<profile.stealChance)setOwner(defender,true);
+}
+function updateSetPiece(dt){
+ const s=M.setPiece;if(!s)return false;
+ for(const p of M.players){p.vx=p.vz=0;syncMotion(p,dt,s.team)}
+ s.ready=Math.max(0,s.ready-dt);
+ if(!s.ready&&s.team===1){s.wait+=dt;if(s.wait>.65){if(s.kind==='seven')shoot(s.taker);else pass(s.taker)}}
+ return true;
+}
 function defensiveAction(){const p=controlPlayer(),o=M.ball.owner;if(!o||o.team===0||o.role===0){switchPlayer();return}
- if(dist(p,o)<1.25&&M.stealWait<=0){p.action=.32;M.stealWait=.8;setOwner(p,true)}else note('PŘIBLIŽ SE K HRÁČI S MÍČEM',1.0)}
+ if(dist(p,o)<1.05&&M.stealWait<=0){p.action=.32;M.stealWait=.8;contactChallenge(p,o)}else note('PŘIBLIŽ SE K HRÁČI S MÍČEM',1.0)}
 // Záměrné přerušení simulace během zamíření (čas i soupeř stojí).
-function beginAim(p){if(M.phase!=='play'||M.restart>0||M.manualKickoff||M.ball.owner!==p||p.team!==0||p.role===0)return false;M.aimOwner=p;M.phase='aim';return true}
+function beginAim(p){if(M.phase!=='play'||M.restart>0||M.manualKickoff||M.setPiece?.ready>0||M.ball.owner!==p||p.team!==0||p.role===0)return false;M.aimOwner=p;M.phase='aim';return true}
 function cancelAim(){if(M.phase!=='aim')return;M.aimOwner=null;M.phase='play'}
 function commitAim(x,y){const p=M.aimOwner;if(M.phase!=='aim'||!p||M.ball.owner!==p||!Number.isFinite(x)||!Number.isFinite(y)||Math.abs(x)>1.5||y<0||y>2)return false;cancelAim();shoot(p,0,{x:clamp(x,-1.37,1.37),y:clamp(y,.12,1.88)});return true}
 function userAction(action,ux=0,uz=0){if(M.phase!=='play'||M.restart>0)return;const p=controlPlayer(),o=M.ball.owner;
+ if(M.setPiece){const s=M.setPiece;if(s.team!==0||s.ready>0||o!==s.taker)return;if(action==='shoot')beginAim(s.taker);else if(action==='pass'&&s.kind!=='seven')pass(s.taker,ux,uz);return}
  if(action==='pivot'){if(o===p&&p.team===0&&p.role!==6)pass(p,0,0,teamPlayers(0)[6]);return}
  if(M.manualKickoff){if(action==='pass'&&o===p)pass(p,ux,uz);return}
   if(action==='switch'){switchPlayer();return}
@@ -336,6 +381,8 @@ function advance(dt,ux=0,uz=0,sprint=false){
  }
  if(M.restart>0){M.restart=Math.max(0,M.restart-dt);if(M.restart===0&&M.ball.owner?.team===1)pass(M.ball.owner);return}
  if(M.manualKickoff)return;
+ if(updateSetPiece(dt))return;
+ if(M.ball.flight?.setPiece&&M.ball.flight.elapsed<0){for(const p of M.players){p.vx=p.vz=0;const tr=p.throwAnim;if(tr)p.angle=tr.angle;syncMotion(p,dt,M.ball.flight.team)}updateFlight(dt);return}
   M.clock+=dt;if(M.clock>=M.halfLength){M.clock=M.halfLength;M.phase=M.half===1?'halftime':'finished';return}
  selectNearestBall();const o=M.ball.owner,controlled=controlPlayer(),attackTeam=o?.team??M.ball.flight?.team,redChaser=zoneChallenger(1,o),blueChaser=zoneChallenger(0,o);
  if(o)o.hold+=dt;
@@ -365,13 +412,14 @@ function advance(dt,ux=0,uz=0,sprint=false){
  for(const p of M.players)syncMotion(p,dt,attackTeam);
  if(M.ball.flight){updateFlight(dt);return}
  if(!o)return;M.ball.x=o.x;M.ball.z=o.z;M.ball.y=1.22;
+ if(o.role!==0){o.staticHold=Math.hypot(o.vx,o.vz)>.28?0:(o.staticHold||0)+dt;if(o.staticHold>3.01){awardSetPiece(1-o.team,o,'free','3 SEKUNDY');return}}
  if(o.role===0){if(o.team===1&&M.aiWait<=0)pass(o);return}
  if(o.team===1&&M.aiWait<=0){const goal=direction(1)*20,d=Math.hypot(o.x,goal-o.z),close=dist(nearest(field(0),o),o);
   if(d<11.1&&(close>.82||o.hold>2.6))shoot(o);
   else if(o.hold>2.4||close<.9){pass(o);M.aiWait=.6}
  }
  if(o.team===0&&o.role!==0&&redChaser&&dist(redChaser,o)<defenseProfile(1).stealRange&&M.stealWait<=0){
-  const profile=defenseProfile(1);M.stealWait=profile.stealDelay;if(random()<profile.stealChance)setOwner(redChaser,true);
+  const profile=defenseProfile(1);M.stealWait=profile.stealDelay;contactChallenge(redChaser,o,profile);
  }
 }
 function nextHalf(){M.half=2;M.clock=0;M.phase='play';kickoff(1,'DRUHÝ POLOČAS')}
@@ -1429,7 +1477,7 @@ function cameraUpdate(dt){
 }
 const ctx=$('mini').getContext('2d');
 function updateUI(){updateHallScore();const q=controlPlayer(),o=M.ball.owner,manual=M.manualKickoff||(o===q&&q.role===0);
- $('blueScore').textContent=M.score[0];$('redScore').textContent=M.score[1];const t=Math.floor(M.clock);$('clock').textContent=String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');$('half').textContent=M.half+'. POLOČAS';$('who').textContent=roles[q.role];$('message').textContent=M.manualKickoff?'VÝHOZ ZE STŘEDU • STISKNI ROZEHRÁT':manual?'BRANKÁŘ MÁ MÍČ • STISKNI ROZEHRÁT':M.tipTime>0?M.tip:o?.team===0?'CEMENT • ÚTOK':o?.team===1?'CEMENT • OBRANA':'VOLNÝ MÍČ';$('shoot').textContent=o===q?'STŘELA':'ZÍSKAT MÍČ';$('pass').textContent=manual?'ROZEHRÁT':'PŘIHRÁT';$('shoot').setAttribute('aria-disabled',String(manual));$('pass').setAttribute('aria-disabled',String(o!==q||M.restart>0));const canPivot=o===q&&q.role!==6;$('switch').textContent=canPivot?'NA PIVOTA':'PŘEPNOUT';$('switch').dataset.pivot=String(canPivot);$('switch').setAttribute('aria-disabled',String(o===q&&!canPivot));
+ $('blueScore').textContent=M.score[0];$('redScore').textContent=M.score[1];const t=Math.floor(M.clock);$('clock').textContent=String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');$('half').textContent=M.half+'. POLOČAS';$('who').textContent=roles[q.role];$('message').dataset.referee=String(!!M.setPiece);$('message').textContent=M.setPiece?M.setPiece.label+(M.setPiece.ready>0?'':' • '+(M.setPiece.team===0?(M.setPiece.kind==='seven'?'STŘELA':'ROZEHRAJ'):'ČEKEJ')):M.manualKickoff?'VÝHOZ ZE STŘEDU • STISKNI ROZEHRÁT':manual?'BRANKÁŘ MÁ MÍČ • STISKNI ROZEHRÁT':M.tipTime>0?M.tip:o?.team===0?'CEMENT • ÚTOK':o?.team===1?'CEMENT • OBRANA':'VOLNÝ MÍČ';$('shoot').textContent=o===q?'STŘELA':'ZÍSKAT MÍČ';$('pass').textContent=manual||M.setPiece?.team===0?'ROZEHRÁT':'PŘIHRÁT';$('shoot').setAttribute('aria-disabled',String(manual||(!!M.setPiece&&(M.setPiece.team!==0||M.setPiece.ready>0))));$('pass').setAttribute('aria-disabled',String(o!==q||M.restart>0||M.setPiece?.ready>0||M.setPiece?.kind==='seven'));const canPivot=o===q&&q.role!==6&&!M.setPiece;$('switch').textContent=M.setPiece?'ČEKEJ':canPivot?'NA PIVOTA':'PŘEPNOUT';$('switch').dataset.pivot=String(canPivot);$('switch').setAttribute('aria-disabled',String(!!M.setPiece||(o===q&&!canPivot)));
  ctx.clearRect(0,0,208,126);ctx.strokeStyle='#e1ecf3a5';ctx.lineWidth=2;ctx.strokeRect(5,5,198,116);ctx.beginPath();ctx.moveTo(104,5);ctx.lineTo(104,121);ctx.stroke();
  const px=z=>104+(z*-direction(0))*4.9,py=x=>63+x*5.7;for(const p of M.players){ctx.fillStyle=p.team===0?'#64cbff':'#ff7777';ctx.beginPath();ctx.arc(px(p.z),py(p.x),p.id===M.selected?5:3.6,0,Math.PI*2);ctx.fill();if(p.id===M.selected){ctx.strokeStyle='white';ctx.stroke()}}ctx.fillStyle='#fff13b';ctx.beginPath();ctx.arc(px(M.ball.z),py(M.ball.x),5.2,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#142936';ctx.lineWidth=2;ctx.stroke();ctx.beginPath();ctx.arc(px(M.ball.z),py(M.ball.x),7.3,0,Math.PI*2);ctx.strokeStyle='#fff9bb';ctx.lineWidth=1.4;ctx.stroke()
 }
