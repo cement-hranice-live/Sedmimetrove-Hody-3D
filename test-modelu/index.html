@@ -264,11 +264,18 @@ body[data-mode]:not([data-mode="keeper"]) #powerRow{justify-content:flex-end}
 #goalAimPad .aimNet::before{content:"";position:absolute;inset:-4px -4px 0;border:4px solid transparent;border-image:repeating-linear-gradient(90deg,#2c85c7 0 14px,#e6eff9 14px 28px) 4}
 #goalAimPad .aimNet::after{content:"+";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:19px;color:#dcf6ff;opacity:.8}
 #jumpButton{padding:10px 6px;min-height:43px}
-#breakSteer{display:grid;grid-template-columns:1fr 1fr;gap:6px;pointer-events:none}
+#breakSteer{position:fixed;left:max(12px,env(safe-area-inset-left));bottom:calc(max(10px,env(safe-area-inset-bottom)) + 48px);width:clamp(104px,30vw,142px);aspect-ratio:1;z-index:8;display:block;touch-action:none;user-select:none;-webkit-user-select:none;pointer-events:auto}
 #breakSteer[hidden]{display:none!important}
-#freeShotDock #breakSteer button{min-height:43px;padding:7px 3px;touch-action:none;user-select:none;-webkit-user-select:none;font-size:12px}
-#freeShotDock #breakSteer button[aria-pressed="true"]{background:#2378a6;border-color:#a6e2fc}
-@media(orientation:landscape) and (max-height:520px){#freeShotDock #breakSteer button{min-height:32px;padding:4px 2px;font-size:10px}}
+#breakJoystick{position:relative;width:100%;height:100%;border-radius:50%;border:1.5px solid #8cc4e0a6;background:radial-gradient(circle,#244a6285 0 46%,#0d284388 48% 70%,#102a41b3 72%);box-shadow:0 3px 14px #06152166,inset 0 0 0 6px #b3e6ff12;touch-action:none;cursor:grab;outline-offset:3px;overflow:hidden;padding:0}
+#breakJoystick::before,#breakJoystick::after{content:"";position:absolute;background:#d1eeff38;pointer-events:none;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:2px}
+#breakJoystick::before{width:72%;height:1px}#breakJoystick::after{width:1px;height:72%}
+#breakJoystick:disabled{opacity:.42;cursor:default}
+#breakJoystick[data-active="true"]{border-color:#bcecff;cursor:grabbing}
+#breakStick{position:absolute;left:50%;top:50%;width:43%;aspect-ratio:1;border:2px solid #b5dbeee0;border-radius:50%;background:radial-gradient(circle at 34% 26%,#6da9c9,#244c69 64%,#193649);box-shadow:0 4px 10px #03121e88,inset 0 0 0 4px #d8f6ff18;transform:translate(calc(-50% + var(--joy-x,0px)),calc(-50% + var(--joy-y,0px)));pointer-events:none;transition:transform .10s ease-out}
+#breakJoystick[data-active="true"] #breakStick{transition:none;background:radial-gradient(circle at 34% 26%,#8bcce9,#317ca7 64%,#184665)}
+body[data-replay] #breakSteer,body[data-crowd-cut] #breakSteer{visibility:hidden!important;pointer-events:none!important}
+@media(orientation:landscape) and (max-height:520px){#breakSteer{bottom:calc(max(9px,env(safe-area-inset-bottom)) + 40px);width:clamp(86px,26dvh,118px)}}
+@media(max-height:620px) and (orientation:portrait){#breakSteer{bottom:calc(max(10px,env(safe-area-inset-bottom)) + 42px);width:104px}}
 #jumpButton[aria-pressed="true"]{background:linear-gradient(135deg,#237ab2,#46a9e3);border-color:#bdeeff;box-shadow:0 0 12px #57b2f36b}
 @media (orientation:landscape) and (max-height:520px){#powerSetting{width:150px;padding:6px 9px 3px}#freeShotDock{width:135px;gap:5px}#goalAimPad{padding:5px 6px 4px}#goalAimPad .aimNet{aspect-ratio:3/1.45}#jumpButton{min-height:34px;padding:6px;font-size:10px}}
 #orbitToggle{grid-column:1 / -1;width:100%;min-height:34px;padding:5px 6px;border:1px solid #72b9d8;border-radius:8px;background:linear-gradient(135deg,#123758,#164f77);font:800 10px system-ui;color:#eafaff;touch-action:manipulation}
@@ -554,9 +561,9 @@ body[data-mode] #powerRow{order:3;gap:4px;margin:0;justify-content:center}
 <div id="powerSetting"><div id="powerMeter"><label for="powerRange">SÍLA</label><output id="powerValue" for="powerRange">70 %</output><input id="powerRange" type="range" min="30" max="100" step="1" value="70" aria-label="Síla hodu v procentech" aria-orientation="vertical" disabled></div><button id="shotType" type="button" aria-label="Vybrat typ střely: klasická střela" aria-haspopup="dialog" aria-controls="shotPicker" aria-expanded="false" disabled>KLASICKÁ STŘELA ▾</button><button id="orbitToggle" type="button" aria-pressed="false" disabled>↻ KAMERA 360°</button></div>
 <div id="freeShotDock" hidden>
  <button id="goalAimPad" type="button" aria-label="Zvětšit bránu a zamířit" aria-haspopup="dialog" aria-controls="goalAimDialog" aria-expanded="false" disabled><span class="aimNet" aria-hidden="true"></span><span class="aimCaption">ZAMÍŘIT ⤢</span></button>
- <div id="breakSteer" role="group" aria-label="Směr běhu" hidden><button id="breakLeft" type="button" aria-label="Běž doleva" aria-pressed="false" disabled>◀ VLEVO</button><button id="breakRight" type="button" aria-label="Běž doprava" aria-pressed="false" disabled>VPRAVO ▶</button></div>
   <button id="jumpButton" type="button" aria-pressed="false" disabled>↑ VÝSKOK</button>
 </div>
+<div id="breakSteer" hidden><button id="breakJoystick" type="button" aria-label="Joystick: pohyb hráče při protiútoku. Šipky nebo WASD na klávesnici." disabled><span id="breakStick" aria-hidden="true"></span></button></div>
 <div id="keeperShotDock" hidden><button id="keeperShoot" type="button" aria-label="Spustit střelu" disabled>STŘELA</button></div>
 <section id="replayHud" hidden aria-label="Opakovaný záběr">
  <div id="replayHead"><div><strong>OPAKOVANÝ ZÁBĚR · 0,5×</strong><div id="replayResult"></div></div><button id="replayClose" type="button">✕ DO HRY</button></div>
@@ -648,7 +655,7 @@ body[data-mode] #powerRow{order:3;gap:4px;margin:0;justify-content:center}
     <li>Nastav sílu vpravo a švihni prstem od míče směrem k bráně.</li>
     <li>Z ostrých úhlů použij také malou bránu vpravo dole.</li>
    </ol><div class="helpAimRow"><span class="helpAimExample" aria-hidden="true"></span><p><strong>První klepnutí otevře zvětšenou bránu, druhým zvolíš cíl a vystřelíš.</strong> Vyber roh, střed nebo nízkou střelu. Zásah není zaručený, brankář a konstrukce zůstávají ve hře.</p></div></section>
-   <section class="helpCard helpWide"><h3>Rychlý protiútok</h3><ol><li>V nabídce <strong>ROZESTAVENÍ</strong> zvol výchozí pozice a až tři obránce s vlastní obtížností.</li><li>Stiskni <strong>ROZBĚH</strong> a hráč vyrazí s míčem.</li><li>Šipkami VLEVO a VPRAVO měň směr běhu (podrž je pro delší kličku). Jakmile se aktivuje malá brána, otevři ji a klepnutím do zvětšené brány zvol místo zakončení.</li><li>Hráč se připraví na výskok a vystřelí. Před brankovištěm se zastaví, pokud ještě nestřílel.</li></ol></section>
+   <section class="helpCard helpWide"><h3>Rychlý protiútok</h3><ol><li>V nabídce <strong>ROZESTAVENÍ</strong> zvol výchozí pozice a až tři obránce s vlastní obtížností.</li><li>Stiskni <strong>ROZBĚH</strong> a hráč vyrazí s míčem.</li><li>Levým joystickem ovládej směr a rychlost běhu: tažením do stran kličkuj, nahoru běž k bráně a dolů ustup. Po uvolnění pokračuje automatický rozběh. Jakmile se aktivuje malá brána, otevři ji a klepnutím do zvětšené brány zvol místo zakončení.</li><li>Hráč se připraví na výskok a vystřelí. Před brankovištěm se zastaví, pokud ještě nestřílel.</li></ol></section>
    <section class="helpCard helpWide"><h3>Kamera 360° (7m a volná střelba)</h3><ul>
     <li>Stiskni <strong>KAMERA 360°</strong> vlevo dole. Tažením po hřišti do stran otáčíš kamerou kolem střelce, nahoru a dolů měníš výšku pohledu.</li>
     <li>Výchozí pohled je za střelcem. Roztáhni dva prsty pro přechod k jeho očím a optické přiblížení brány; přibliž je k sobě pro návrat k pohledu kolem střelce. V pohledu z očí měníš tažením směr pohledu. Na počítači funguje i kolečko myši.</li>
@@ -2589,7 +2596,7 @@ const seriesLength=5;let roundResults=[],resultShownAt=0,gesture=null,shotDestin
  const freePosition=new THREE.Vector2(0,2.8);
  const breakPosition=new THREE.Vector2(0,13.8);
  const BREAK_START=13.8,BREAK_END=1.5,BREAK_WINDOW=6.0,BREAK_CYCLE=.66;
- const breakRun={phase:'ready',elapsed:0,speed:0,startX:0,startZ:BREAK_START,endX:0,vx:0,manual:false,steer:0,tapSign:0,tapUntil:-1,blocked:false,pending:null,zone:false,lastBounce:-1,lastStep:-1};
+ const breakRun={phase:'ready',elapsed:0,speed:0,startX:0,startZ:BREAK_START,endX:0,vx:0,manual:false,steer:0,steerY:0,inputActive:false,blocked:false,pending:null,zone:false,lastBounce:-1,lastStep:-1};
  const defenderFaces=[
    {shape:[.12,-.055,.15,-.025],style:[-.008,.55],hair:0x322c29,skin:[1.02,.98,.95]},
    {shape:[-.105,.060,-.12,.13],style:[.009,0],hair:0x8c704a,skin:[1.04,1.025,.99]},
@@ -2639,7 +2646,7 @@ const seriesLength=5;let roundResults=[],resultShownAt=0,gesture=null,shotDestin
  const attackPosition=()=>gameRole==='breakaway'?breakPosition:freePosition;
  function prepareBreakAttempt(){
    const x=breakSetup.start?.x??[0,-1.7,1.7,-2.4,2.4][roundResults.length%5],z=breakSetup.start?.z??BREAK_START;
-   Object.assign(breakRun,{phase:'ready',elapsed:0,speed:0,startX:x,startZ:z,endX:x*.30,vx:0,manual:false,steer:0,tapSign:0,tapUntil:-1,blocked:false,pending:null,zone:false,lastBounce:-1,lastStep:-1});
+   Object.assign(breakRun,{phase:'ready',elapsed:0,speed:0,startX:x,startZ:z,endX:x*.30,vx:0,manual:false,steer:0,steerY:0,inputActive:false,blocked:false,pending:null,zone:false,lastBounce:-1,lastStep:-1});
    breakPosition.set(x,z);
    if(ready)resetBreakDefenders();
  }
@@ -2669,7 +2676,8 @@ const newSeriesButton=document.querySelector('#newSeries'),turnButton=document.q
  const freeShotDock=document.querySelector('#freeShotDock'),jumpButton=document.querySelector('#jumpButton'),goalAimPad=document.querySelector('#goalAimPad');
  const goalAimDialog=document.querySelector('#goalAimDialog'),largeAimTarget=document.querySelector('#largeAimTarget'),aimPowerValue=document.querySelector('#aimPowerValue'),aimShotLabel=document.querySelector('#aimShotLabel'),hudMenu=document.querySelector('#hudMenu');
  let aimSelection={u:.5,v:.5};
- const breakSteer=document.querySelector('#breakSteer'),breakLeft=document.querySelector('#breakLeft'),breakRight=document.querySelector('#breakRight');
+ const breakSteer=document.querySelector('#breakSteer'),breakJoystick=document.querySelector('#breakJoystick');
+ let joyPointer=null;const breakKeys=new Set();
  document.body.dataset.mode=gameRole;modeToggle.textContent=modeNames[gameRole]+' ▾';
 // Statistiky pouze pro aktuální sérii, bez účtu a ukládání profilů.
  const statsOpen=document.querySelector('#statsOpen'),statsDialog=document.querySelector('#statsDialog');
@@ -3594,38 +3602,55 @@ function shooterYawDelta(forwardX,forwardZ,x,z){
  function canSteerBreak(){
    return gameRole==='breakaway'&&ready&&!activeShot&&!replayView&&!portraitMode&&roundResults.length<seriesLength&&!breakRun.pending&&(breakRun.phase==='running'||breakRun.phase==='waiting')&&!document.querySelector('dialog[open]');
  }
- function effectiveBreakSteer(){return breakRun.steer||(keeperTime<breakRun.tapUntil?breakRun.tapSign:0);}
+ function effectiveBreakSteer(){return breakRun.inputActive?breakRun.steer:0;}
+ function canUseBreakJoystick(){
+   return canSteerBreak()||(gameRole==='breakaway'&&ready&&!activeShot&&!replayView&&!portraitMode&&roundResults.length<seriesLength&&breakRun.phase==='ready'&&!document.querySelector('dialog[open]'));
+ }
+ function showBreakVector(x=0,y=0,active=false){
+   const radius=breakJoystick.getBoundingClientRect().width*.285;
+   breakJoystick.style.setProperty('--joy-x',(x*radius)+'px');breakJoystick.style.setProperty('--joy-y',(-y*radius)+'px');
+   breakJoystick.dataset.active=String(active);
+ }
  function syncBreakSteer(){
-   const visible=gameRole==='breakaway'&&!portraitMode;
+   const visible=gameRole==='breakaway'&&!portraitMode&&!replayView;
    breakSteer.hidden=!visible;
-   const enabled=visible&&canSteerBreak();
-   breakLeft.disabled=breakRight.disabled=!enabled;
-   breakLeft.setAttribute('aria-pressed',String(enabled&&breakRun.steer===-1));
-   breakRight.setAttribute('aria-pressed',String(enabled&&breakRun.steer===1));
+   const enabled=visible&&canUseBreakJoystick();
+   breakJoystick.disabled=!enabled;
+   if(!enabled)clearBreakSteer();
+   else showBreakVector(breakRun.steer,breakRun.steerY,breakRun.inputActive);
  }
  function clearBreakSteer(){
-   breakRun.steer=0;breakRun.tapSign=0;breakRun.tapUntil=-1;
-   breakLeft.setAttribute('aria-pressed','false');breakRight.setAttribute('aria-pressed','false');
+   breakRun.steer=0;breakRun.steerY=0;breakRun.inputActive=false;breakKeys.clear();
+   const id=joyPointer;joyPointer=null;
+   if(id!==null&&breakJoystick.hasPointerCapture(id))breakJoystick.releasePointerCapture(id);
+   showBreakVector();
  }
- function startBreakSteer(direction,hold=true){
+ function startBreakSteer(x,y){
+   const magnitude=Math.hypot(x,y);
+   if(magnitude>1){x/=magnitude;y/=magnitude;}
+   if(breakRun.phase==='ready'&&magnitude>.08&&canUseBreakJoystick())startBreakRun();
    if(!canSteerBreak())return false;
-   breakRun.manual=true;breakRun.steer=hold?direction:0;breakRun.tapSign=direction;breakRun.tapUntil=keeperTime+.16;
-   if(breakRun.phase==='waiting'){breakRun.phase='running';breakRun.speed=0;breakRun.blocked=false;refreshShotControl();}
-   syncBreakSteer();return true;
- }
- function endBreakSteer(direction){
-   if(breakRun.steer===direction)breakRun.steer=0;
-   syncBreakSteer();
+   if(breakRun.phase==='waiting'&&magnitude>.08){breakRun.phase='running';breakRun.speed=0;breakRun.blocked=false;refreshShotControl();}
+   if(breakRun.phase!=='running')return false;
+   breakRun.manual=true;breakRun.inputActive=true;breakRun.steer=x;breakRun.steerY=y;
+   showBreakVector(x,y,true);return true;
  }
  function startBreakRun(){
    if(gameRole!=='breakaway'||!ready||activeShot||replayView||portraitMode||roundResults.length>=seriesLength||breakRun.phase!=='ready'||document.querySelector('dialog[open]'))return;
    unlockSportAudio();breakRun.phase='running';breakRun.elapsed=0;breakRun.speed=0;
    refreshShotControl();
  }
- function breakRunStep(z,speed,dt){
-   const remaining=Math.max(0,z-BREAK_END);
-   const v=Math.min(4.65,speed+8.5*dt,Math.sqrt(2*9.5*remaining));
-   return {z:Math.max(BREAK_END,z-v*dt),speed:v};
+ function breakRunStep(z,speed,dt,forward=1){
+   // Analogové ovládání: vpřed, do stran i zpět k výchozímu bodu.
+   // Po uvolnění joysticku pokračuje původní automatický rozběh.
+   const backLimit=Math.max(BREAK_END,breakRun.startZ);
+   const remaining=forward>=0?Math.max(0,z-BREAK_END):Math.max(0,backLimit-z);
+   const target=Math.sign(forward)*Math.min(4.65*Math.abs(forward),Math.sqrt(2*9.5*remaining));
+   const acceleration=Math.abs(target)<Math.abs(speed)||target*speed<0?14:8.5;
+   let v=speed+THREE.MathUtils.clamp(target-speed,-acceleration*dt,acceleration*dt);
+   if(Math.abs(v)<.025)v=0;
+   const next=THREE.MathUtils.clamp(z-v*dt,BREAK_END,backLimit);
+   return {z:next,speed:Math.abs(next-z)<1e-8?0:v};
  }
  function positionBreakRunner(dt){
    const x=breakPosition.x,z=breakPosition.y,dx=x-penaltyCenter.x,dz=z-penaltyCenter.z;
@@ -3633,9 +3658,8 @@ function shooterYawDelta(forwardX,forwardZ,x,z){
    else{model.position.x=penaltyRoot.x+dx;model.position.z=penaltyRoot.z+dz;}
    // Běžec se natáčí podle skutečného vektoru pohybu, při odhodu opět čelem k bráně.
    if(shooterFacingReference&&shooterForwardReference){
-     const movementYaw=Math.atan2(breakRun.vx,-Math.max(.7,breakRun.speed));
-     const goalYaw=Math.atan2(-x,GOAL_Z-z),delta=Math.atan2(Math.sin(movementYaw-goalYaw),Math.cos(movementYaw-goalYaw));
-     const yaw=goalYaw+THREE.MathUtils.clamp(delta,-.72,.72),initial=Math.atan2(shooterForwardReference.x,shooterForwardReference.z);
+     const goalYaw=Math.atan2(-x,GOAL_Z-z),movement=Math.hypot(breakRun.vx,breakRun.speed);
+     const yaw=movement>.12?Math.atan2(breakRun.vx,-breakRun.speed):goalYaw,initial=Math.atan2(shooterForwardReference.x,shooterForwardReference.z);
      const rotation=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),yaw-initial).multiply(shooterFacingReference);
      model.quaternion.slerp(rotation,1-Math.exp(-13*dt));model.updateMatrixWorld(true);
    }
@@ -3646,10 +3670,10 @@ function shooterYawDelta(forwardX,forwardZ,x,z){
  function advanceBreakRun(dt){
    if(gameRole!=='breakaway'||breakRun.phase!=='running'||activeShot)return;
    if(document.querySelector('dialog[open]')){clearBreakSteer();return;}
-   const steer=effectiveBreakSteer();
+   const steer=effectiveBreakSteer(),forward=breakRun.inputActive?breakRun.steerY:1;
    const prevPhase=(breakRun.elapsed/BREAK_CYCLE)%1;
    breakRun.elapsed+=dt;
-   const step=breakRunStep(breakPosition.y,breakRun.speed,dt);breakRun.speed=step.speed;
+   const step=breakRunStep(breakPosition.y,breakRun.speed,dt,forward);breakRun.speed=step.speed;
    const progress=(breakRun.startZ-step.z)/Math.max(.1,breakRun.startZ-BREAK_END);
    const lane=defendRunLane(THREE.MathUtils.lerp(breakRun.startX,breakRun.endX,progress),step.z,dt,steer);
    const blockedAt=(x,z)=>defenderActive.some(d=>Math.hypot(d.x-x,d.z-z)<defenseLevels[breakSetup.level].block);
@@ -3668,14 +3692,14 @@ function shooterYawDelta(forwardX,forwardZ,x,z){
    const bounce=Math.floor(breakRun.elapsed/BREAK_CYCLE);
    if(phase>=.5&&bounce!==breakRun.lastBounce){breakRun.lastBounce=bounce;sportSound('floor',.22,breakPosition.x);}
    const foot=Math.floor(breakRun.elapsed*3.35);
-   if(foot!==breakRun.lastStep){breakRun.lastStep=foot;if(breakRun.speed>1)sportSound('squeak',.12,breakPosition.x);}
-   if(zone&&!breakRun.zone){breakRun.zone=true;refreshShotControl();}
+   if(foot!==breakRun.lastStep){breakRun.lastStep=foot;if(Math.hypot(breakRun.speed,breakRun.vx)>1)sportSound('squeak',.12,breakPosition.x);}
+   if(zone!==breakRun.zone){breakRun.zone=zone;refreshShotControl();}
    // Zakončení odlož nejvýše do návratu posledního driblinku do ruky.
-   if((lane.blocked&&!steer)||(breakRun.pending&&(phase>=.90||phase<prevPhase))||(breakPosition.y<=BREAK_END+.012&&!steer)){
+   if((lane.blocked&&!steer)||(breakRun.pending&&(phase>=.90||phase<prevPhase))||(breakPosition.y<=BREAK_END+.012&&!steer&&forward>=0)){
      const pending=breakRun.pending;breakRun.pending=null;breakRun.phase='waiting';breakRun.blocked=lane.blocked;breakRun.speed=0;breakRun.vx=0;clearBreakSteer();
      setShooterFacing(breakPosition.x,breakPosition.y);if(applyReadyPose)applyReadyPose();updateBall();
      if(pending){startSwipeShot(pending.rawPoint,pending.power,pending.cpu,pending.aimPad,pending.cpuType);}
-     else{refreshShotControl();if(lane.blocked)status.textContent='OBRÁNCE V CESTĚ · klička šipkou nebo střela!';}
+     else{refreshShotControl();if(lane.blocked)status.textContent='OBRÁNCE V CESTĚ · klička joystickem nebo střela!';}
    }
  }
  function setPositionHelp(message=''){
@@ -3893,7 +3917,7 @@ function syncKeeperControls(){
   }else if(!allowed){
     status.textContent='Pohled zepředu · otoč hráče k bráně.';
   }else if(gameRole==='breakaway'&&!activeShot){
-    status.textContent=breakRun.phase==='ready'?'Protiútok '+(roundResults.length+1)+' z 5 · stiskni ROZBĚH':breakRun.phase==='waiting'?(breakRun.blocked?'OBRÁNCE V CESTĚ · klička nebo střela':'ZAKONČI · otevři malou bránu'):breakRun.pending?'PŘÍPRAVA NA VÝSKOK…':breakRun.zone?'STŘÍLEJ NEBO ZMĚŇ SMĚR ŠIPKAMI':'ROZBĚH · směr ovládej šipkami';
+    status.textContent=breakRun.phase==='ready'?'Protiútok '+(roundResults.length+1)+' z 5 · stiskni ROZBĚH':breakRun.phase==='waiting'?(breakRun.blocked?'OBRÁNCE V CESTĚ · klička nebo střela':'ZAKONČI · otevři malou bránu'):breakRun.pending?'PŘÍPRAVA NA VÝSKOK…':breakRun.zone?'STŘÍLEJ NEBO ZMĚŇ SMĚR JOYSTICKEM':'ROZBĚH · směr ovládej joystickem';
   }else if(!activeShot&&orbit.enabled){
     status.textContent='Kamera 360° · dvěma prsty přibliž · otevři malou bránu pro střelu.';
    }else if(!activeShot){
@@ -3922,7 +3946,7 @@ function startSwipeShot(rawPoint,power,cpu=false,aimPad=false,cpuType="normal"){
  jumpShot=useJump;jumpArmed=false;
  if(jumpShot)jumpOffset.copy(legalJumpOffset(attackPosition().x,attackPosition().y));
  freeAimAssist=isOpenAttack()&&(aimPad||classifyAim(rawPoint)==='goal');
- sportSound('whistle',.70,0);
+ if(gameRole!=='breakaway')sportSound('whistle',.70,0);
  shotPower=THREE.MathUtils.clamp(Math.round(power),30,100);
  shotSpeed=THREE.MathUtils.lerp(12,27,(shotPower-30)/70);
  activeShotType=cpu?(Object.hasOwn(shotTypeNames,cpuType)?cpuType:'normal'):selectedShotType;
@@ -4140,23 +4164,40 @@ turnButton.addEventListener('click',()=>{
 // Švih určuje pouze směr a cíl hodu. Sílu zadává samostatný posuvník.
 const aimRay=new THREE.Raycaster(),aimPlane=new THREE.Plane(new THREE.Vector3(0,0,1),6.2);
 // Následující švih nebo klepnutí do brány spustí odraz, odhod a dopad.
-for(const [button,direction] of [[breakLeft,-1],[breakRight,1]]){
-   button.addEventListener('pointerdown',event=>{
-     if(event.button!==0||!startBreakSteer(direction))return;
-     event.preventDefault();button.setPointerCapture(event.pointerId);
-   });
-   for(const kind of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(kind,()=>endBreakSteer(direction));
-   button.addEventListener('click',event=>{if(event.detail===0)startBreakSteer(direction,false);});
+function readJoyPosition(event){
+   const r=breakJoystick.getBoundingClientRect(),radius=r.width*.31;
+   let x=(event.clientX-r.left-r.width/2)/radius,y=-(event.clientY-r.top-r.height/2)/radius;
+   const m=Math.hypot(x,y),amount=THREE.MathUtils.clamp((m-.12)/.88,0,1);
+   if(m>0){x=x/m*amount;y=y/m*amount;}
+   startBreakSteer(x,y);
+ }
+ breakJoystick.addEventListener('pointerdown',event=>{
+   if(event.button!==0||joyPointer!==null||!canUseBreakJoystick())return;
+   event.preventDefault();joyPointer=event.pointerId;breakJoystick.setPointerCapture(event.pointerId);
+   readJoyPosition(event);
+ });
+ breakJoystick.addEventListener('pointermove',event=>{if(joyPointer===event.pointerId){event.preventDefault();readJoyPosition(event);}});
+ function releaseJoy(event){
+   if(joyPointer!==event.pointerId)return;
+   joyPointer=null;breakRun.steer=0;breakRun.steerY=0;breakRun.inputActive=false;showBreakVector();
+   if(breakJoystick.hasPointerCapture(event.pointerId))breakJoystick.releasePointerCapture(event.pointerId);
+ }
+ for(const kind of ['pointerup','pointercancel','lostpointercapture'])breakJoystick.addEventListener(kind,releaseJoy);
+ const directionKeys={arrowleft:[-1,0],a:[-1,0],arrowright:[1,0],d:[1,0],arrowup:[0,1],w:[0,1],arrowdown:[0,-1],s:[0,-1]};
+ function keyboardJoy(){
+   if(joyPointer!==null)return;
+   if(!breakKeys.size){breakRun.steer=0;breakRun.steerY=0;breakRun.inputActive=false;showBreakVector();return;}
+   let x=0,y=0;for(const k of breakKeys){x+=directionKeys[k][0];y+=directionKeys[k][1];}
+   startBreakSteer(x,y);
  }
  document.addEventListener('keydown',event=>{
-   if(/^(INPUT|SELECT|TEXTAREA)$/.test(event.target?.tagName||'')||event.repeat)return;
-   const direction=event.key==='ArrowLeft'||event.key.toLowerCase()==='a'?-1:event.key==='ArrowRight'||event.key.toLowerCase()==='d'?1:0;
-   if(direction&&startBreakSteer(direction))event.preventDefault();
+   const k=event.key.toLowerCase();
+   if(!directionKeys[k]||/^(INPUT|SELECT|TEXTAREA)$/.test(event.target?.tagName||'')||!canUseBreakJoystick())return;
+   event.preventDefault();if(!event.repeat){breakKeys.add(k);keyboardJoy();}
  });
  document.addEventListener('keyup',event=>{
-   if(gameRole!=='breakaway')return;
-   const direction=event.key==='ArrowLeft'||event.key.toLowerCase()==='a'?-1:event.key==='ArrowRight'||event.key.toLowerCase()==='d'?1:0;
-   if(direction)endBreakSteer(direction);
+   const k=event.key.toLowerCase();if(!breakKeys.has(k))return;
+   breakKeys.delete(k);keyboardJoy();
  });
  addEventListener('blur',clearBreakSteer);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)clearBreakSteer();});
