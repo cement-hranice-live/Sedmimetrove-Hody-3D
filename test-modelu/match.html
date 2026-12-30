@@ -112,8 +112,8 @@ function throwKey(t,shot){
  const up=shot?.15:0;
  const keys=[[0,[.18,1.22,.35],[-.13,1.23,.34]],[.27,[.32,1.45+up,-.06],[-.15,1.40,.36]],[.62,[.30,1.67+up,-.22],[-.21,1.47,.36]],[1,[.21,1.79+up,.41],[-.27,1.34,.24]],[1.28,[.05,1.48,.46],[-.26,1.20,.13]],[1.62,[-.10,1.19,.28],[-.23,1.08,.08]],[2.05,[.23,1.10,.13],[-.23,1.09,.12]]];
  const end=keys.length-1;
- for(let i=1;i<keys.length;i++)if(t<=keys[i][0]){const a=keys[i-1],b=keys[i],k=ease((t-a[0])/(b[0]-a[0]));return [mix3(a[1],b[1],k),mix3(a[2],b[2],k)]}
- return [keys[end][1],keys[end][2]];
+ for(let i=1;i<keys.length;i++)if(t<=keys[i][0]){const a=keys[i-1],b=keys[i],k=ease((t-a[0])/(b[0]-a[0]));return [mix3(a[1],b[1],k),mix3(a[2],b[2],k)].map(v=>[-v[0],v[1],v[2]])}
+ return [keys[end][1],keys[end][2]].map(v=>[-v[0],v[1],v[2]]);
 }
 function fieldPose(p,holder=false,defending=false,receiver=false,override=null){
  const m=p.motion||{x:0,z:0,def:defending?1:0,hold:holder?1:0,receive:0},tr=override||p.throwAnim;
@@ -125,8 +125,8 @@ function fieldPose(p,holder=false,defending=false,receiver=false,override=null){
  const bob=(.010+.019*run)*Math.cos(gait*2)*move,root=-.095*def-.025*run-.045*prep+bob+jump;
  const drive=tr?Math.sin(Math.PI*clamp((throwT-.70)/.75,0,1))*throwWeight:0;
  const coil=tr?Math.sin(Math.PI*clamp(throwT/.85,0,1))*throwWeight:0;
- const pitch=.10*forward*run+.09*def+.12*drive-.045*coil,roll=-.065*sideMove*run+.022*weight+.035*coil-.035*drive;
- const twist=-.10*weight*(1-def)+.28*coil-.24*drive,ct=Math.cos(twist),st=Math.sin(twist);
+ const pitch=.10*forward*run+.09*def+.12*drive-.045*coil,roll=-.065*sideMove*run+.022*weight-.035*coil+.035*drive;
+ const twist=-.10*weight*(1-def)-.28*coil+.24*drive,ct=Math.cos(twist),st=Math.sin(twist);
  const torso=(x,y,z)=>{const a=clamp((y-1)/.45,0,1),tx=x+(x*ct+z*st-x)*a,tz=z+(-x*st+z*ct-z)*a;return [tx+roll*(y-1),y+root,tz+pitch*(y-1)]};
  const limbs=[];
  for(const side of [-1,1]){
@@ -136,7 +136,7 @@ function fieldPose(p,holder=false,defending=false,receiver=false,override=null){
   const stride=(.12+.25*run)*(1-.24*def)*move,wide=.115+.09*def;
   const hip=[side*.107+.025*weight,.98+root,0];
   const ankle=[side*wide+travel*stride*sideMove,.12+lift+jump,travel*stride*forward+.025];
-  if(tr){ankle[2]=mix(ankle[2],side===-1?.20:-.16,throwWeight*.85);ankle[1]+=jump>0?(side===1?.075:.02)*Math.sin(Math.PI*clamp(throwT/2,0,1)):0}
+  if(tr){ankle[2]=mix(ankle[2],side===1?.20:-.16,throwWeight*.85);ankle[1]+=jump>0?(side===1?.075:.02)*Math.sin(Math.PI*clamp(throwT/2,0,1)):0}
   const leg=jointIK(hip,ankle,.445,.425,[side*.09,0,1]);
   const shoulder=torso(side*.22,1.48,0),swing=-travel*.27*move;
   // The arms stay close to the ribs; the forearms swing opposite the legs.
@@ -149,10 +149,11 @@ function fieldPose(p,holder=false,defending=false,receiver=false,override=null){
   hand=mix3(hand,guard,guardWeight);
   const dribblePhase=((p.step/(Math.PI*1.35))%1+1)%1;
   const dribbleDepth=Math.sin(Math.PI*dribblePhase);
-  const carry=side===1?torso(.21,1.19-.24*move*dribbleDepth,.34+.04*move):mix3(torso(-.12,1.19,.34),runnerHand,move*.90);
+  const carry=side===-1?torso(-.21,1.19-.24*move*dribbleDepth,.34+.04*move):mix3(torso(.12,1.19,.34),runnerHand,move*.90);
   hand=mix3(hand,carry,hold);
   hand=mix3(hand,torso(side*.14,1.31,.45),receive*(1-hold));
-  if(tr){const k=throwKey(throwT,shot)[side===1?0:1];hand=mix3(hand,torso(...k),throwWeight)}
+  if(tr){const k=throwKey(throwT,shot)[side===-1?0:1];hand=mix3(hand,torso(...k),throwWeight)}
+   else if(!holder&&hold<.25&&receive<.25){hand[0]=side*Math.max(.19,side*hand[0]);}
   // Choose the elbow bend behind / below the shoulder rather than out sideways.
   // Keep the outward bend for the keeper, planted blocking and overhead throw only.
   const outward=Math.max(guardWeight*(p.role===0?1:.55),throwWeight);
@@ -160,7 +161,7 @@ function fieldPose(p,holder=false,defending=false,receiver=false,override=null){
   const arm=jointIK(shoulder,hand,.295,.275,hint);
   limbs.push({side,hip,knee:leg.mid,foot:leg.end,shoulder,elbow:arm.mid,hand:arm.end});
  }
- const right=limbs[1].hand,left=limbs[0].hand;
+ const right=limbs[0].hand,left=limbs[1].hand;
  const bounce=Math.pow(Math.sin(Math.PI*(((p.step/(Math.PI*1.35))%1+1)%1)),2);
  const moving=clamp(vel/.85,0,1);
  let ballLocal=tr?right.map((n,i)=>n+(i===2?.065:0)):mix3(left,right,.5+.5*moving);
@@ -1207,10 +1208,10 @@ function updateDetailedKeeper(k,p){
 // One reusable full-body skinned field player for close-up views, using the
 // existing training character instead of exposing simplified joints at eye level.
 let closeFieldRig=null;
-async function setupCloseField(rig,attach,makeAthlete,loadKit){
- const textures=await loadKit(),refresh=[],jersey={name:'CEMENT',number:2,kit:'original'};
- attach(rig,textures,()=>jersey,refresh);
- rig.updateMatrixWorld(true);
+async function setupCloseField(rig,attach,makeAthlete,loadKit,official=false){
+ const textures=official?null:await loadKit(),refresh=[],jersey={name:'CEMENT',number:2,kit:'original'};
+ if(official)attach(rig,null,()=>jersey,refresh,{keeperPrints:[officialPrint(false),officialPrint(true)],getKeeperColors:()=>({main:'#e6d329',accent:'#262c32',trim:'#f9ed95'})});else attach(rig,textures,()=>jersey,refresh);
+ rig.updateMatrixWorld(true);rig.traverse(o=>{if(o.isSkinnedMesh){o.skeleton.update();o.computeBoundingBox();o.computeBoundingSphere()}});
  const height=new THREE.Box3().setFromObject(rig).getSize(new THREE.Vector3()).y;if(height<.1)throw Error('Výška hráče');
  rig.scale.multiplyScalar(1.82/height);rig.updateMatrixWorld(true);
  rig.position.y-=new THREE.Box3().setFromObject(rig).min.y;
@@ -1223,7 +1224,7 @@ async function setupCloseField(rig,attach,makeAthlete,loadKit){
  let athlete=null;try{athlete=makeAthlete(rig,{keeper:true})}catch(e){console.warn('Detail dlaní:',e)}
  const rest=Object.values(joints).map(b=>[b,b.quaternion.clone()]),feet=sides.map(n=>joints[n+'Foot'].getWorldQuaternion(new THREE.Quaternion()));
  const group=new THREE.Group();group.add(rig);scene.add(group);group.visible=false;
- closeFieldRig={group,rig,joints,rest,feet,athlete,base:rig.position.clone(),jersey,refresh,id:-1,last:-100};
+ const k={group,rig,joints,rest,feet,athlete,base:rig.position.clone(),jersey,refresh,id:-1,last:-100,official};if(!official)closeFieldRig=k;return k;
 }
 const closeDir=new THREE.Vector3(),closeDelta=new THREE.Vector3();
 function selectCloseField(){
@@ -1244,9 +1245,9 @@ function selectCloseField(){
 function updateCloseField(k,p,pose){
  const {group,rig,joints,rest,feet,jersey,refresh}=k;
  group.position.set(p.x,0,p.z);group.rotation.y=p.angle;
- const changed=k.id!==p.id||jersey.number!==p.role+1+7*(p.substitute||0),now=performance.now()/1000;
+ const changed=!k.official&&(k.id!==p.id||jersey.number!==p.role+1+7*(p.substitute||0)),now=performance.now()/1000;
  if(changed){k.id=p.id;jersey.name=p.team===0?'CEMENT':'HOSTÉ';jersey.number=p.role+1+7*(p.substitute||0);jersey.kit=p.team===0?'original':'alternate';for(const repaint of refresh)repaint()}
- if(!changed&&now-k.last<1/(mobile?24:30))return;k.last=now;
+ if(!changed&&now-k.last<1/(k.official?(mobile?15:24):(mobile?24:30)))return;k.last=now;
  for(const [bone,q] of rest)bone.quaternion.copy(q);
  rig.position.copy(k.base);rig.position.y+=pose.root;group.updateMatrixWorld(true);
  const pos=b=>b.getWorldPosition(new THREE.Vector3());
@@ -1255,7 +1256,7 @@ function updateCloseField(k,p,pose){
  const spine=joints.Spine01||joints.Spine,front=new THREE.Vector3(Math.sin(p.angle),0,Math.cos(p.angle)),right=new THREE.Vector3(front.z,0,-front.x);
  if(spine){const pitch=new THREE.Quaternion().setFromAxisAngle(right,pose.pitch),roll=new THREE.Quaternion().setFromAxisAngle(front,-pose.roll),twist=new THREE.Quaternion().setFromAxisAngle(keeperUp,pose.twist||0);setWorld(spine,twist.multiply(roll).multiply(pitch).multiply(spine.getWorldQuaternion(new THREE.Quaternion())))}
  for(const [index,name] of ['Right','Left'].entries()){
-  const limb=pose.limbs[name==='Right'?1:0],thigh=joints[name+'UpLeg'],shin=joints[name+'Leg'],foot=joints[name+'Foot'];
+  const limb=pose.limbs[name==='Right'?0:1],thigh=joints[name+'UpLeg'],shin=joints[name+'Leg'],foot=joints[name+'Foot'];
   keeperLeg(thigh,shin,foot,world(limb.foot),world(limb.knee).sub(pos(thigh)));
   setWorld(foot,group.quaternion.clone().multiply(feet[index]));
   const upper=joints[name+'Arm'],fore=joints[name+'ForeArm'],hand=joints[name+'Hand'];
@@ -1269,8 +1270,8 @@ async function loadDetailedKeepers(){
  try{
   const [{GLTFLoader},{attachCementKit,makeCementAthlete,loadCementKit}]=await Promise.all([import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js'),import('./cement-athlete.js?v=__ATHLETE_HASH__')]);
   const model=await new GLTFLoader().loadAsync('../test-postav/cement-player.glb?v=__MODEL_HASH__');
-  const rigs=[model.scene,copyMatchRig(model.scene)],closeRig=copyMatchRig(model.scene);closeRig.traverse(o=>{if(o.isSkinnedMesh)o.geometry=o.geometry.clone()});let i=0;
-  const next=()=>{try{addDetailedKeeper(rigs[i],i,attachCementKit,makeCementAthlete);if(!matchHeadMeshes.length){try{buildMatchHeads(rigs[i])}catch(e){console.warn('Detailní obličeje:',e)}}}catch(e){console.warn('Detailní brankář:',e)}i++;if(i<2){if(typeof requestIdleCallback==='function')requestIdleCallback(next,{timeout:1500});else setTimeout(next,80)}else{const load=()=>setupCloseField(closeRig,attachCementKit,makeCementAthlete,loadCementKit).catch(e=>console.warn('Detail hráče:',e));if(typeof requestIdleCallback==='function')requestIdleCallback(load,{timeout:1800});else setTimeout(load,150)}};
+  const rigs=[model.scene,copyMatchRig(model.scene)],closeRig=copyMatchRig(model.scene),refRigs=[copyMatchRig(model.scene),copyMatchRig(model.scene)];for(const rig of [closeRig,...refRigs])rig.traverse(o=>{if(o.isSkinnedMesh)o.geometry=o.geometry.clone()});let i=0;
+  const next=()=>{try{addDetailedKeeper(rigs[i],i,attachCementKit,makeCementAthlete);if(!matchHeadMeshes.length){try{buildMatchHeads(rigs[i])}catch(e){console.warn('Detailní obličeje:',e)}}}catch(e){console.warn('Detailní brankář:',e)}i++;if(i<2){if(typeof requestIdleCallback==='function')requestIdleCallback(next,{timeout:1500});else setTimeout(next,80)}else{const later=fn=>typeof requestIdleCallback==='function'?requestIdleCallback(fn,{timeout:1800}):setTimeout(fn,150);const load=async()=>{try{await setupCloseField(closeRig,attachCementKit,makeCementAthlete,loadCementKit)}catch(e){console.warn('Detail hráče:',e)}let n=0;const nextRef=async()=>{try{officials[n].detailed=await setupCloseField(refRigs[n],attachCementKit,makeCementAthlete,loadCementKit,true)}catch(e){console.warn('Detail rozhodčího:',e)}if(++n<2)later(nextRef)};later(nextRef)};later(load)}};
   if(typeof requestIdleCallback==='function')requestIdleCallback(next,{timeout:1800});else setTimeout(next,80)
  }catch(e){console.warn('Model brankáře nedostupný:',e)}
 }
@@ -1340,6 +1341,35 @@ function shapeHand(p,ix,side,elbow,hand,color){
 const officialShirt=mat(0xe4cc24),officialBlack=mat(0x242a30),officialSkin=mat(0xc9a083),officialHair=mat(0x47372d),officialYellow=new THREE.MeshBasicMaterial({color:0xffe000}),officialRed=new THREE.MeshBasicMaterial({color:0xe32d36});
 const officialRound=new THREE.SphereGeometry(1,12,8),officialCapsule=new THREE.CapsuleGeometry(.08,.18,4,8);
 function officialShape(parent,g,m,x,y,z,sx=1,sy=1,sz=1){const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);parent.add(o);return o}
+function officialPrint(back){
+ const c=document.createElement('canvas');c.width=c.height=512;const g=c.getContext('2d');
+ g.fillStyle='#e6d329';g.fillRect(0,0,512,512);g.fillStyle='#303638';g.fillRect(0,0,42,512);g.fillRect(470,0,42,512);
+ g.fillStyle='#353b3b';g.beginPath();g.moveTo(172,0);g.lineTo(256,48);g.lineTo(340,0);g.fill();
+ if(!back){g.fillStyle='#c2b321';g.fillRect(99,98,97,92);g.fillRect(316,98,97,92);g.fillStyle='#2c3338';g.fillRect(99,98,97,6);g.fillRect(316,98,97,6)}
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t
+}
+const officialScreen=new THREE.Vector3();
+function animateDetailedOfficial(r,i,signal,near,dx,dz,step,dt){
+ const k=r.detailed,g=r.group;if(!k)return;
+ try{
+  r.pose.visible=false;officialScreen.set(g.position.x,.9,g.position.z).project(camera);const visible=g.visible&&officialScreen.z>=-1&&officialScreen.z<=1&&Math.abs(officialScreen.x)<1.22&&Math.abs(officialScreen.y)<1.28;k.group.visible=visible;if(!visible)return;
+  const speed=step/Math.max(.001,dt),length=Math.hypot(dx,dz)||1;
+  const m=r.motion||(r.motion={x:0,z:0,def:0,hold:0,receive:0}),a=1-Math.exp(-dt*12);
+  m.x=mix(m.x,dx/length*speed,a);m.z=mix(m.z,dz/length*speed,a);
+  const p={id:-10-i,role:3,team:0,x:g.position.x,z:g.position.z,angle:g.rotation.y,step:r.walk,motion:m};
+  const pose=fieldPose(p,false,false,false);const card=near&&i===0?signal.card:null;
+  if(near&&i===0){
+   const limb=pose.limbs[0],raised=card==='yellow'||card==='red'||card==='two';
+   const target=raised?pose.torso(-.24,2.00,.08):pose.torso(-.24,1.47,.56);
+   const arm=jointIK(limb.shoulder,target,.295,.275,[-.35,-.3,.15]);limb.elbow=arm.mid;limb.hand=arm.end;
+  }
+  updateCloseField(k,p,pose);
+  if(!k.card){k.card=new THREE.Mesh(new THREE.BoxGeometry(.115,.16,.012),officialYellow);k.group.add(k.card)}
+  k.card.visible=card==='yellow'||card==='red';
+  if(k.card.visible){k.card.material=card==='red'?officialRed:officialYellow;const hand=k.joints.RightHand.getWorldPosition(new THREE.Vector3());hand.y+=.10;k.card.position.copy(k.group.worldToLocal(hand));k.card.rotation.set(0,0,0)}
+ }catch(e){k.group.visible=false;r.pose.visible=true;r.detailed=null;console.warn('Animace rozhodčího:',e)}
+}
+
 function makeOfficial(){
  const group=new THREE.Group(),pose=new THREE.Group();group.add(pose);scene.add(group);
  officialShape(pose,officialRound,officialShirt,0,1.27,0,.225,.32,.13);
@@ -1370,13 +1400,13 @@ function updateOfficials(dt){
  if(signal!==lastRefSignal){lastRefSignal=signal;if(signal)refereeWhistle()}
  if(signal&&M.phase==='play')signal.age+=dt;
  for(let i=0;i<2;i++){
-  const r=officials[i],g=r.group,show=M.phase!=='aim';g.visible=show;if(!show)continue;
+  const r=officials[i],g=r.group,show=M.phase!=='aim';g.visible=show;if(r.detailed)r.detailed.group.visible=show;if(!show)continue;
   const team=M.ball.owner?.team??M.ball.flight?.team??0,dir=direction(team),near=!!signal&&(M.setPiece||signal.age<2.1);
   const tz=i===0?clamp((near?signal.z:M.ball.z)-dir*2.7,-17.5,17.5):dir*20.55,tx=i===0?-10.35:Math.abs(g.position.z-tz)>3.5?10.35:5.0;
   if(!r.initialized){g.position.set(tx,0,tz);r.initialized=true}
   const dx=tx-g.position.x,dz=tz-g.position.z,d=Math.hypot(dx,dz),step=Math.min(d,dt*(i===0?4.8:5.9));if(step>0&&d>.001){g.position.x+=dx*step/d;g.position.z+=dz*step/d}
   const lookX=near?signal.x:M.ball.x,lookZ=near?signal.z:M.ball.z;g.rotation.y=Math.atan2(lookX-g.position.x,lookZ-g.position.z);
-  r.walk+=step*6.4;const swing=Math.min(1,step/Math.max(.001,dt*2)),w=Math.sin(r.walk)*swing;
+  r.walk+=step*2.7;const swing=Math.min(1,step/Math.max(.001,dt*2)),w=Math.sin(r.walk)*swing;
   for(let j=0;j<2;j++){const s=j?1:-1;r.legs[j].rotation.x=s*w*.42;r.arms[j].rotation.x=-s*w*.36;r.arms[j].rotation.z=s*.07}
   r.card.visible=false;for(const finger of r.fingers)finger.visible=false;
   if(near&&i===0){const card=signal.card;if(card==='yellow'||card==='red'){r.arms[1].rotation.x=Math.PI-.17;r.arms[1].rotation.z=.12;r.card.material=card==='red'?officialRed:officialYellow;r.card.visible=true}
@@ -1384,6 +1414,7 @@ function updateOfficials(dt){
    else if(signal.kind==='seven'){r.arms[1].rotation.x=-Math.PI*.57;r.arms[1].rotation.z=.15}
    else {g.rotation.y=direction(signal.team)<0?Math.PI:0;r.arms[1].rotation.x=-Math.PI*.48;r.arms[1].rotation.z=.16}
   }
+  animateDetailedOfficial(r,i,signal,near,dx,dz,step,dt);
  }
 }
 function refreshMatchBadge(p,badge){
