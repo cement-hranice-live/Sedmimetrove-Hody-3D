@@ -15,17 +15,18 @@ body[data-aim="true"] #aimDock button{padding:7px 10px;min-height:32px;border-ra
 body[data-aim="true"] #aimDock strong{font-size:12px;white-space:nowrap}body[data-aim="true"] #aimDock small{display:none}
 #aimGrid{border-color:#e8f9ff38;background-image:linear-gradient(to right,#dbedfa20 1px,transparent 1px),linear-gradient(to bottom,#dbedfa20 1px,transparent 1px)}
 #actions button[aria-disabled="true"]{opacity:.42}body[data-aim="true"] #world canvas{cursor:crosshair}
+html:has(dialog[open]),body:has(dialog[open]){touch-action:pan-y}dialog{max-height:calc(100dvh - 24px);overflow:auto;touch-action:pan-y}#switch[data-center="true"]{background:#216e91;border-color:#a1dbfa;color:#f5fbff}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 </head>
 <body>
 <div id="world"></div><div id="hud">
 <div id="score"><div class="club blue"><span>CEMENT HRANICE</span><strong id="blueScore">0</strong></div><div><div id="clock">00:00</div><div id="half">1. POLOČAS</div></div><div class="club red"><span>SOUPEŘ</span><strong id="redScore">0</strong></div></div>
-<div id="tools"><button id="pause">Ⅱ Pauza</button><button id="view" aria-label="Změnit pohled kamery" title="Přepíná blízký, taktický a celkový pohled">Pohled: blízko</button><a href="./">Trénink</a></div>
+<div id="tools"><button id="pause">Ⅱ Pauza</button><button id="view" aria-label="Změnit pohled kamery" title="Přepíná blízký, taktický a nízký pohled">Pohled: blízko</button><a href="./">Trénink</a></div>
 <div id="message" aria-live="polite"></div><canvas id="mini" width="208" height="126" aria-label="Přehled hřiště"></canvas><div id="ballTag" data-edge="false" aria-hidden="true">MÍČ</div>
 <div id="aimGrid" hidden aria-hidden="true"></div><div id="aimDock" hidden><div><strong id="aimHint">Klepni do brány</strong><small>Vyber místo střely · zápas je pozastavený</small></div><button id="aimCancel">ZRUŠIT</button></div><div id="controls"><div id="joy" aria-label="Joystick"><div id="knob"></div></div><div id="actions"><div id="who">STŘEDNÍ SPOJKA</div><button id="pass">PŘIHRÁT</button><button id="shoot">STŘELA</button><button id="switch">PŘEPNOUT</button><button id="sprint">ZRYCHLIT</button></div></div>
 </div>
-<dialog id="menu"><h1 id="menuTitle">Zápas 7 proti 7</h1><p id="menuInfo">Ovládej modrý Cement Hranice. Joystickem se pohybuj a druhým prstem přihrávej. Stiskni STŘELA a klepni do brány. V obraně se automaticky přepíná nejbližší hráč k míči. Oba týmy se vracejí do zónové obrany 6–0. Joystickem můžeš ručně vystoupit ze své zóny. Vlastní rozehrávku ze středu i od brankáře provádíš tlačítkem ROZEHRÁT. Tlačítkem Pohled přepneš mezi blízkou, taktickou a celkovou kamerou.</p><label id="lengthLabel">Délka poločasu<select id="length"><option value="180">3 minuty – rychlý zápas</option><option value="300">5 minut</option><option value="600">10 minut</option><option value="1800">30 minut – plný zápas</option></select></label><button id="start">ZAHÁJIT ZÁPAS</button><button id="resume" hidden>POKRAČOVAT</button><a href="./">Zpět do tréninku</a></dialog>
+<dialog id="menu"><h1 id="menuTitle">Zápas 7 proti 7</h1><p id="menuInfo">Ovládej Cement joystickem. PŘIHRÁT volí spoluhráče, NA STŘED přímo střední spojku. STŘELA otevře zamíření. Vlastní výhoz provádíš tlačítkem ROZEHRÁT. Oba týmy brání 6–0. Tlačítkem Pohled měníš kameru.</p><label id="lengthLabel">Délka poločasu<select id="length"><option value="180">3 minuty – rychlý zápas</option><option value="300">5 minut</option><option value="600">10 minut</option><option value="1800">30 minut – plný zápas</option></select></label><label id="difficultyLabel">Obtížnost soupeře<select id="difficulty"><option value="easy">Lehká</option><option value="medium" selected>Střední</option><option value="hard">Těžká</option></select></label><button id="start">ZAHÁJIT ZÁPAS</button><button id="resume" hidden>POKRAČOVAT</button><a href="./">Zpět do tréninku</a></dialog>
 <div id="error" hidden>3D grafiku se nepodařilo spustit. Zkus otevřít hru v prohlížeči s podporou WebGL. <a href="./">Zpět</a></div>
 <script type="module">
 import * as THREE from 'three';
@@ -35,7 +36,9 @@ const roles=['BRANKÁŘ','LEVÉ KŘÍDLO','LEVÁ SPOJKA','STŘEDNÍ SPOJKA','PRA
 const lanes=[0,-8,-4.7,0,4.7,8,0];
 // Six defenders cover distinct sectors along the straight and curved 6 m line.
 const zoneSlots=[0,-6.5,-4.15,-1.45,4.15,6.5,1.45];
-const M={players:[],score:[0,0],half:1,clock:0,halfLength:180,phase:'menu',selected:3,ball:{owner:null,flight:null,x:0,y:.12,z:0},restart:0,manualKickoff:false,tip:'',tipTime:0,seed:4001,aiWait:0,stealWait:0,selectWait:0,aimOwner:null,goalPause:null};
+const matchDifficulty={easy:{zoneSpeed:2.55,challengeRange:2.15,step:1.04,challengeSpeed:2.85,stealRange:.64,stealChance:.23,stealDelay:1.65,intercept:.47,keeperSpeed:1.95,saveBonus:-.14},medium:{zoneSpeed:3.35,challengeRange:2.65,step:1.45,challengeSpeed:3.65,stealRange:.75,stealChance:.36,stealDelay:1.2,intercept:.61,keeperSpeed:2.5,saveBonus:0},hard:{zoneSpeed:4.05,challengeRange:3.35,step:1.95,challengeSpeed:4.35,stealRange:.91,stealChance:.55,stealDelay:.85,intercept:.76,keeperSpeed:3.1,saveBonus:.13}};
+const defenseProfile=team=>matchDifficulty[team===1?M.difficulty:'medium'];
+const M={difficulty:'medium',players:[],score:[0,0],half:1,clock:0,halfLength:180,phase:'menu',selected:3,ball:{owner:null,flight:null,x:0,y:.12,z:0},restart:0,manualKickoff:false,tip:'',tipTime:0,seed:4001,aiWait:0,stealWait:0,selectWait:0,aimOwner:null,goalPause:null};
 function random(){M.seed=(Math.imul(M.seed,1664525)+1013904223)>>>0;return M.seed/4294967296}
 const direction=team=>(team===0?-1:1)*(M.half===1?1:-1);
 function teamPlayers(team){return M.players.filter(p=>p.team===team)}
@@ -52,7 +55,7 @@ function legal(p,x,z){x=clamp(x,-9.65,9.65);z=clamp(z,-19.65,19.65);
   x=clamp(base+dx*k,-9.65,9.65);z=s*(20-dz*k);
  }return {x,z:clamp(z,-19.65,19.65)}
 }
-function startMatch(length=180){M.halfLength=length;M.half=1;M.clock=0;M.score=[0,0];M.players=[];M.seed=4001;M.selectWait=0;M.aimOwner=null;M.goalPause=null;
+function startMatch(length=180,difficulty=M.difficulty){M.difficulty=Object.hasOwn(matchDifficulty,difficulty)?difficulty:'medium';M.halfLength=length;M.half=1;M.clock=0;M.score=[0,0];M.players=[];M.seed=4001;M.selectWait=0;M.aimOwner=null;M.goalPause=null;
  for(let team=0;team<2;team++)for(let role=0;role<7;role++)M.players.push({id:team*7+role,team,role,x:0,z:0,vx:0,vz:0,angle:0,step:0,action:0,hold:0});
  M.phase='play';kickoff(0,'ZAČÁTEK ZÁPASU');
 }
@@ -82,7 +85,7 @@ function launch(p,kind,target,x,z,y){const from={x:p.x,y:1.45,z:p.z},d=Math.hypo
  }
  note(kind==='shot'?'STŘELA!':'PŘIHRÁVKA',.65)
 }
-function pass(p,ux=0,uz=0){if(M.ball.owner!==p)return;const q=passChoice(p,ux,uz);if(q){M.manualKickoff=false;launch(p,'pass',q,q.x,q.z,1.35);selectNearestBall(true)}}
+function pass(p,ux=0,uz=0,target=null){if(M.ball.owner!==p)return;const q=target??passChoice(p,ux,uz);if(q&&q.team===p.team&&q.role!==0&&q!==p){M.manualKickoff=false;launch(p,'pass',q,q.x,q.z,1.35);selectNearestBall(true);if(target&&q.role===3)note('PŘIHRÁVKA NA STŘED',.85)}}
 function shoot(p,aim=0,aimPoint=null){if(M.ball.owner!==p||p.role===0)return;const dir=direction(p.team),gz=dir*20,d=Math.hypot(p.x,gz-p.z),g=keeper(1-p.team);
  const targetX=clamp(Math.abs(aim)>.2?aim*1.12:(g.x>.1?-1:1)*(.78+random()*.29),-1.28,1.28);
  const miss=clamp((d-7)*.018+Math.abs(p.x)*.021,.04,.57);
@@ -112,6 +115,7 @@ function cancelAim(){if(M.phase!=='aim')return;M.aimOwner=null;M.phase='play'}
 function commitAim(x,y){const p=M.aimOwner;if(M.phase!=='aim'||!p||M.ball.owner!==p||!Number.isFinite(x)||!Number.isFinite(y)||Math.abs(x)>1.5||y<0||y>2)return false;cancelAim();shoot(p,0,{x:clamp(x,-1.37,1.37),y:clamp(y,.12,1.88)});return true}
 function userAction(action,ux=0,uz=0){if(M.phase!=='play'||M.restart>0)return;const p=controlPlayer(),o=M.ball.owner;
  if(M.manualKickoff){if(action==='pass'&&o===p)pass(p,ux,uz);return}
+  if(action==='center'){if(o===p&&p.team===0&&p.role!==3)pass(p,0,0,teamPlayers(0)[3]);return}
   if(action==='switch'){switchPlayer();return}
  if(o===p){if(action==='pass')pass(p,ux,uz);if(action==='shoot')beginAim(p)}
  else if(action==='shoot')defensiveAction();
@@ -120,11 +124,11 @@ function updateFlight(dt){let f=M.ball.flight;if(!f)return;
  f.elapsed+=dt;let t=clamp(f.elapsed/f.duration,0,1);
  if(f.kind==='pass'&&f.target){f.to.x=f.target.x;f.to.z=f.target.z}
  const b=M.ball;b.x=f.from.x+(f.to.x-f.from.x)*t;b.z=f.from.z+(f.to.z-f.from.z)*t;b.y=f.from.y+(f.to.y-f.from.y)*t+Math.sin(Math.PI*t)*(f.kind==='pass'?.65:.40);
- if(f.kind==='pass'&&t>.24&&t<.84&&b.y<2.1){let e=nearest(field(1-f.team),b);if(e&&dist(e,b)<.61){setOwner(e,true);return}}
+ if(f.kind==='pass'&&t>.24&&t<.84&&b.y<2.1){let e=nearest(field(1-f.team),b);if(e&&dist(e,b)<defenseProfile(1-f.team).intercept){setOwner(e,true);return}}
  if(t<1)return;
  if(f.kind==='pass'){setOwner(f.target);return}
  const g=keeper(1-f.team),valid=Math.abs(f.to.x)<1.39&&f.to.y<1.89&&f.to.y>.11;
- const save=valid&&random()<clamp(.70-Math.abs(f.to.x-g.x)*.34-Math.abs(f.to.y-1.1)*.25,.12,.76);
+ const saveBonus=defenseProfile(g.team).saveBonus,save=valid&&random()<clamp(.70+saveBonus-Math.abs(f.to.x-g.x)*.34-Math.abs(f.to.y-1.1)*.25,.12+saveBonus*.25,.76+saveBonus*.65);
  if(valid&&!save){
   M.score[f.team]++;M.ball.flight=null;
   const speed=Math.hypot(f.to.x-f.from.x,f.to.z-f.from.z,f.to.y-f.from.y)/f.duration;
@@ -141,12 +145,12 @@ function zoneBase(p,ballX=M.ball.x){
 }
 function zoneChallenger(team,owner){
  if(!owner||owner.team===team||owner.role===0)return null;
- let best=null,near=2.65;for(const p of field(team)){const d=dist(zoneBase(p,owner.x),owner);if(d<near){best=p;near=d}}return best;
+ let best=null,near=defenseProfile(team).challengeRange;for(const p of field(team)){const d=dist(zoneBase(p,owner.x),owner);if(d<near){best=p;near=d}}return best;
 }
 function zoneTarget(p,owner,challenger){
  const base=zoneBase(p,owner?.x??M.ball.x);if(p!==challenger||!owner)return base;
  // Only the defender in the threatened sector steps out, without chasing across court.
- const d=dist(base,owner),step=Math.min(1.45,Math.max(0,d-.35)),k=step/Math.max(.001,d);
+ const d=dist(base,owner),step=Math.min(defenseProfile(p.team).step,Math.max(0,d-.35)),k=step/Math.max(.001,d);
  return legal(p,base.x+(owner.x-base.x)*k,base.z+(owner.z-base.z)*k);
 }
 function faceBall(p,dt){const b=M.ball,wanted=Math.atan2(b.x-p.x,b.z-p.z);p.angle+=Math.atan2(Math.sin(wanted-p.angle),Math.cos(wanted-p.angle))*Math.min(1,dt*10)}
@@ -185,15 +189,15 @@ function advance(dt,ux=0,uz=0,sprint=false){
  const pose=p.keeperSave,react=pose&&pose.age>.12&&pose.age<pose.duration,holding=o===p;
  const x=react?clamp(pose.x*.66,-1.12,1.12):holding?p.x:clamp(b.x*(.12+threat*.24),-1.10,1.10);
  const z=react||holding?p.z:gz+dir*(.72+threat*(1.12-.60*wing)),prev=p.angle;
- move(p,x,z,dt,2.5);
+ move(p,x,z,dt,defenseProfile(p.team).keeperSpeed);
  const yaw=holding?0:clamp(Math.atan2((b.x-p.x)*dir,Math.max(.5,(b.z-p.z)*dir)),-.92,.92),wanted=baseAngle+yaw;
  p.angle=prev+Math.atan2(Math.sin(wanted-prev),Math.cos(wanted-prev))*Math.min(1,dt*9);continue
  }
   const defending=attackTeam!==undefined&&attackTeam!==p.team,challenger=p.team===0?blueChaser:redChaser;
   if(p===controlled){let l=Math.hypot(ux,uz);if(l>.06||!defending){if(l>1){ux/=l;uz/=l}let s=sprint?4.7:3.8;move(p,p.x+ux*s,p.z+uz*s,dt,s*Math.min(1,l));continue}}
-  let target=formation(p,o,challenger),speed=defending?3.35:2.8;
+  let target=formation(p,o,challenger),speed=defending?defenseProfile(p.team).zoneSpeed:2.8;
   if(p===o&&p.team===1){const dir=direction(1),goal=dir*20;target={x:clamp(p.x*.96,-7.3,7.3),z:goal-dir*(Math.abs(p.x)>5?5.7:7.2)};speed=3.15}
-  else if(p===challenger)speed=3.65;
+  else if(p===challenger)speed=defenseProfile(p.team).challengeSpeed;
   move(p,target.x,target.z,dt,speed);if(defending)faceBall(p,dt)
  }
  // Soft separation prevents players from occupying the same spot.
@@ -205,8 +209,8 @@ function advance(dt,ux=0,uz=0,sprint=false){
   if(d<11.1&&(close>.82||o.hold>2.6))shoot(o);
   else if(o.hold>2.4||close<.9){pass(o);M.aiWait=.6}
  }
- if(o.team===0&&o.role!==0&&redChaser&&dist(redChaser,o)<.75&&M.stealWait<=0){
-  M.stealWait=1.2;if(random()<.36)setOwner(redChaser,true);
+ if(o.team===0&&o.role!==0&&redChaser&&dist(redChaser,o)<defenseProfile(1).stealRange&&M.stealWait<=0){
+  const profile=defenseProfile(1);M.stealWait=profile.stealDelay;if(random()<profile.stealChance)setOwner(redChaser,true);
  }
 }
 function nextHalf(){M.half=2;M.clock=0;M.phase='play';kickoff(1,'DRUHÝ POLOČAS')}
@@ -982,7 +986,7 @@ function joystick(e){let r=joy.getBoundingClientRect(),radius=r.width*.34,x=(e.c
 function clearInput(){input.x=input.y=0;input.sprint=false;keys.clear();const id=pointer;pointer=null;if(id!==null&&joy.hasPointerCapture(id))joy.releasePointerCapture(id);knob.style.transform='translate(-50%,-50%)'}
 joy.addEventListener('pointerdown',e=>{if(pointer!==null)return;pointer=e.pointerId;joy.setPointerCapture(pointer);joystick(e);e.preventDefault()});joy.addEventListener('pointermove',e=>{if(e.pointerId===pointer)joystick(e)});for(const ev of ['pointerup','pointercancel','lostpointercapture'])joy.addEventListener(ev,e=>{if(e.pointerId===pointer){pointer=null;input.x=input.y=0;knob.style.transform='translate(-50%,-50%)'}});
 function inputVector(){let x=input.x+(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0),y=input.y+(keys.has('w')||keys.has('arrowup')?1:0)-(keys.has('s')||keys.has('arrowdown')?1:0),d=direction(0);return {x:x*(-d),z:y*d}}
-function actionFromUI(id){const v=inputVector();userAction(id,v.x,v.z);if(M.phase==='aim')clearInput()}
+function actionFromUI(id){const v=inputVector(),o=M.ball.owner;const action=id==='switch'&&o?.team===0&&o.role!==3&&!M.manualKickoff?'center':id;userAction(action,v.x,v.z);if(M.phase==='aim')clearInput()}
 for(const id of ['pass','shoot','switch']){
  const button=$(id);
  // Druhý prst nemusí vyvolat click; reagujeme přímo na každý vlastní pointer.
@@ -992,12 +996,13 @@ for(const id of ['pass','shoot','switch']){
 $('sprint').addEventListener('pointerdown',e=>{e.currentTarget.setPointerCapture(e.pointerId);input.sprint=true});for(const ev of ['pointerup','pointercancel','lostpointercapture'])$('sprint').addEventListener(ev,()=>input.sprint=false);
 addEventListener('keydown',e=>{let k=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' ','e','q','shift'].includes(k)){e.preventDefault();keys.add(k);if(!e.repeat){if(k===' ')actionFromUI('shoot');if(k==='e')actionFromUI('pass');if(k==='q')actionFromUI('switch')}}});addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));addEventListener('blur',clearInput);
 const menu=$('menu');let beforePause='play';
-function showMenu(title,info,canResume=false){clearInput();$('menuTitle').textContent=title;$('menuInfo').textContent=info;$('resume').hidden=!canResume;$('lengthLabel').hidden=canResume;$('start').textContent=M.phase==='menu'?'ZAHÁJIT ZÁPAS':'NOVÝ ZÁPAS';if(!menu.open)menu.showModal()}
-$('start').addEventListener('click',()=>{startMatch(Number($('length').value));menu.close();clearInput()});
+function showMenu(title,info,canResume=false){clearInput();$('menuTitle').textContent=title;$('menuInfo').textContent=info;$('resume').hidden=!canResume;$('lengthLabel').hidden=canResume;$('difficultyLabel').hidden=canResume;$('start').textContent=M.phase==='menu'?'ZAHÁJIT ZÁPAS':'NOVÝ ZÁPAS';if(!menu.open)menu.showModal()}
+try{const saved=localStorage.getItem('handball-match-difficulty-v1');if(Object.hasOwn(matchDifficulty,saved))$('difficulty').value=saved}catch(e){}
+$('start').addEventListener('click',()=>{const level=$('difficulty').value;startMatch(Number($('length').value),level);try{localStorage.setItem('handball-match-difficulty-v1',M.difficulty)}catch(e){}menu.close();clearInput()});
 $('resume').addEventListener('click',()=>{if(M.phase==='halftime')nextHalf();else M.phase=beforePause;menu.close();clearInput()});
 $('pause').addEventListener('click',()=>{if(M.phase==='play'){beforePause=M.phase;M.phase='paused';showMenu('Pauza','Zápas je pozastavený.',true);$('resume').textContent='POKRAČOVAT'}});
 menu.addEventListener('cancel',e=>{e.preventDefault();if(M.phase==='paused')$('resume').click()});
-const viewLabels=['Pohled: blízko','Pohled: taktika','Pohled: hřiště'];
+const viewLabels=['Pohled: blízko','Pohled: taktika','Pohled: nízko'];
 $('view').addEventListener('click',()=>{viewMode=(viewMode+1)%viewLabels.length;$('view').textContent=viewLabels[viewMode]});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&M.phase==='play')$('pause').click()});
 const cameraFocus=new THREE.Vector3(),cameraTarget=new THREE.Vector3();
@@ -1038,7 +1043,7 @@ addEventListener('keydown',e=>{if(M.phase!=='aim')return;if(e.key==='Escape'){e.
 // Three views retain the same attacking direction and touch controls.
 function cameraPlan(mode,p,b,dir,aspect){
  const portrait=aspect<.9,gap=Math.hypot(p.x-b.x,p.z-b.z);
- if(mode===2)return {x:0,z:0,height:portrait?clamp(24/aspect,53,75):51,back:portrait?17:18,fov:portrait?53:52};
+ if(mode===2){const z=clamp(p.z*.72+b.z*.28+dir*2.0,-15,15),spread=clamp((gap-4)*.26,0,3);return {x:clamp(p.x*.72+b.x*.28,-8,8),z,height:(portrait?10.3:7.1)+spread,back:Math.min((portrait?11.2:9.6)+spread*.4,Math.max(4,21.1+dir*z)),fov:portrait?62:57}}
  if(mode===1)return {x:clamp(p.x*.42+b.x*.38,-7,7),z:clamp(p.z*.55+b.z*.45+dir*2.7,-16,16),height:portrait?23:16,back:12,fov:49};
  // Lower, slightly wider behind-player view; pull back in long passing situations.
  const spread=clamp((gap-4)*.43,0,5);
@@ -1055,13 +1060,13 @@ function cameraUpdate(dt){
 }
 const ctx=$('mini').getContext('2d');
 function updateUI(){updateHallScore();const q=controlPlayer(),o=M.ball.owner,manual=M.manualKickoff||(o===q&&q.role===0);
- $('blueScore').textContent=M.score[0];$('redScore').textContent=M.score[1];const t=Math.floor(M.clock);$('clock').textContent=String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');$('half').textContent=M.half+'. POLOČAS';$('who').textContent=roles[q.role];$('message').textContent=M.manualKickoff?'VÝHOZ ZE STŘEDU • STISKNI ROZEHRÁT':manual?'BRANKÁŘ MÁ MÍČ • STISKNI ROZEHRÁT':M.tipTime>0?M.tip:o?.team===0?'CEMENT • ÚTOK':o?.team===1?'CEMENT • OBRANA':'VOLNÝ MÍČ';$('shoot').textContent=o===q?'STŘELA':'ZÍSKAT MÍČ';$('pass').textContent=manual?'ROZEHRÁT':'PŘIHRÁT';$('shoot').setAttribute('aria-disabled',String(manual));$('pass').setAttribute('aria-disabled',String(o!==q||M.restart>0));$('switch').setAttribute('aria-disabled',String(o===q));
+ $('blueScore').textContent=M.score[0];$('redScore').textContent=M.score[1];const t=Math.floor(M.clock);$('clock').textContent=String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');$('half').textContent=M.half+'. POLOČAS';$('who').textContent=roles[q.role];$('message').textContent=M.manualKickoff?'VÝHOZ ZE STŘEDU • STISKNI ROZEHRÁT':manual?'BRANKÁŘ MÁ MÍČ • STISKNI ROZEHRÁT':M.tipTime>0?M.tip:o?.team===0?'CEMENT • ÚTOK':o?.team===1?'CEMENT • OBRANA':'VOLNÝ MÍČ';$('shoot').textContent=o===q?'STŘELA':'ZÍSKAT MÍČ';$('pass').textContent=manual?'ROZEHRÁT':'PŘIHRÁT';$('shoot').setAttribute('aria-disabled',String(manual));$('pass').setAttribute('aria-disabled',String(o!==q||M.restart>0));const canCenter=o===q&&q.role!==3&&!M.manualKickoff;$('switch').textContent=canCenter?'NA STŘED':'PŘEPNOUT';$('switch').dataset.center=String(canCenter);$('switch').setAttribute('aria-disabled',String(o===q&&!canCenter));
  ctx.clearRect(0,0,208,126);ctx.strokeStyle='#e1ecf3a5';ctx.lineWidth=2;ctx.strokeRect(5,5,198,116);ctx.beginPath();ctx.moveTo(104,5);ctx.lineTo(104,121);ctx.stroke();
  const px=z=>104+(z*-direction(0))*4.9,py=x=>63+x*5.7;for(const p of M.players){ctx.fillStyle=p.team===0?'#64cbff':'#ff7777';ctx.beginPath();ctx.arc(px(p.z),py(p.x),p.id===M.selected?5:3.6,0,Math.PI*2);ctx.fill();if(p.id===M.selected){ctx.strokeStyle='white';ctx.stroke()}}ctx.fillStyle='#fff13b';ctx.beginPath();ctx.arc(px(M.ball.z),py(M.ball.x),5.2,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#142936';ctx.lineWidth=2;ctx.stroke();ctx.beginPath();ctx.arc(px(M.ball.z),py(M.ball.x),7.3,0,Math.PI*2);ctx.strokeStyle='#fff9bb';ctx.lineWidth=1.4;ctx.stroke()
 }
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 startMatch(180);M.phase='menu';camera.position.set(0,23,14);
-showMenu('Zápas 7 proti 7','Ovládej modrý Cement Hranice. Joystickem se pohybuj a druhým prstem přihrávej. Stiskni STŘELA a klepni do brány. V obraně se automaticky přepíná nejbližší hráč k míči. Oba týmy se vracejí do zónové obrany 6–0. Joystickem můžeš ručně vystoupit ze své zóny. Vlastní rozehrávku ze středu i od brankáře provádíš tlačítkem ROZEHRÁT. Tlačítkem Pohled přepneš mezi blízkou, taktickou a celkovou kamerou.');
+showMenu('Zápas 7 proti 7','Ovládej Cement joystickem. PŘIHRÁT volí spoluhráče, NA STŘED přímo střední spojku. STŘELA otevře zamíření. Vlastní výhoz provádíš tlačítkem ROZEHRÁT. Oba týmy brání 6–0. Tlačítkem Pohled měníš kameru.');
 function frame(now){requestAnimationFrame(frame);let dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;accum+=dt;let v=inputVector();
  while(accum>=1/60){advance(1/60,v.x,v.z,input.sprint||keys.has('shift'));accum-=1/60}
  if(M.phase==='halftime'&&!menu.open){showMenu('Poločas',M.score[0]+' : '+M.score[1]+' • týmy si vymění strany.',true);$('resume').textContent='DRUHÝ POLOČAS'}
