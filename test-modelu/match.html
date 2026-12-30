@@ -53,7 +53,7 @@ function legal(p,x,z){x=clamp(x,-9.65,9.65);z=clamp(z,-19.65,19.65);
   x=clamp(base+dx*k,-9.65,9.65);z=s*(20-dz*k);
  }return {x,z:clamp(z,-19.65,19.65)}
 }
-function startMatch(length=180,difficulty=M.difficulty){M.difficulty=Object.hasOwn(matchDifficulty,difficulty)?difficulty:'medium';M.halfLength=length;M.half=1;M.clock=0;M.score=[0,0];M.players=[];M.seed=4001;M.selectWait=0;M.aimOwner=null;M.goalPause=null;
+function startMatch(length=180,difficulty=M.difficulty){M.difficulty=Object.hasOwn(matchDifficulty,difficulty)?difficulty:'medium';M.halfLength=length;M.half=1;M.clock=0;M.score=[0,0];M.players=[];M.seed=4001;M.selectWait=0;M.aimOwner=null;M.goalPause=null;M.attackPlan=null;
  for(let team=0;team<2;team++)for(let role=0;role<7;role++)M.players.push({id:team*7+role,team,role,x:0,z:0,vx:0,vz:0,angle:0,step:0,action:0,hold:0});
  M.phase='play';kickoff(0,'ZAČÁTEK ZÁPASU');
 }
@@ -62,7 +62,7 @@ function setOwner(p,announce=false){M.ball.owner=p;M.ball.flight=null;p.hold=0;M
  if(announce)note(p.team===0?'CEMENT ZÍSKAL MÍČ':'MÍČ PRO SOUPEŘE',.8)
 }
 function kickoff(team,msg){for(const p of M.players){const dir=direction(p.team);p.x=lanes[p.role]*.86;p.z=p.role===0?ownGoal(p.team)-Math.sign(ownGoal(p.team))*1.1:-dir*(p.role===6?3.2:7+Math.abs(p.x)*.24);if(p.role!==0&&p.team!==team){const t=zoneBase(p,0);p.x=t.x;p.z=t.z}p.vx=p.vz=0;p.angle=dir<0?Math.PI:0;p.action=0;p.keeperSave=null;}
- M.goalPause=null;const p=teamPlayers(team)[3];p.x=0;p.z=0;setOwner(p);M.manualKickoff=team===0;M.restart=team===0?0:1.1;M.stealWait=1.4;note(msg,1.7)
+ M.goalPause=null;M.attackPlan=null;const p=teamPlayers(team)[3];p.x=0;p.z=0;setOwner(p);M.manualKickoff=team===0;M.restart=team===0?0:1.1;M.stealWait=1.4;note(msg,1.7)
 }
 function move(p,tx,tz,dt,speed){let dx=tx-p.x,dz=tz-p.z,l=Math.hypot(dx,dz),v=Math.min(speed,l/dt);
  if(l>.001){dx*=v/l;dz*=v/l}else dx=dz=0;
@@ -70,9 +70,28 @@ function move(p,tx,tz,dt,speed){let dx=tx-p.x,dz=tz-p.z,l=Math.hypot(dx,dz),v=Ma
  const moveSpeed=Math.hypot(p.vx,p.vz);p.step+=moveSpeed*dt*2.7;
  if(moveSpeed>.10){const ang=Math.atan2(p.vx,p.vz),delta=Math.atan2(Math.sin(ang-p.angle),Math.cos(ang-p.angle));p.angle+=delta*Math.min(1,dt*12)}
 }
-function passChoice(p,ux=0,uz=0){const dir=direction(p.team),opponents=field(1-p.team);
- return field(p.team).filter(q=>q!==p).map(q=>{const d=dist(q,p),f=(q.z-p.z)*dir,open=dist(nearest(opponents,q),q);const dot=d>.01?((q.x-p.x)*ux+(q.z-p.z)*uz)/d:0;
-  return {q,score:1.5*open+f*.23-d*.22+(Math.hypot(ux,uz)>.2?5*dot:0)}
+// Evaluate the actual passing corridor, not just space around the receiver.
+function corridor(from,to,opponents){
+ const dx=to.x-from.x,dz=to.z-from.z,l2=dx*dx+dz*dz;
+ if(l2<.04)return 0;
+ let clearance=4;
+ for(const e of opponents){
+  const t=clamp(((e.x-from.x)*dx+(e.z-from.z)*dz)/l2,0,1);
+  if(t>.12&&t<.96)clearance=Math.min(clearance,Math.hypot(e.x-from.x-dx*t,e.z-from.z-dz*t));
+ }
+ return clearance;
+}
+function passChoice(p,ux=0,uz=0){
+ const dir=direction(p.team),opponents=field(1-p.team),input=Math.hypot(ux,uz),directional=input>.2;
+ return field(p.team).filter(q=>q!==p).map(q=>{
+  const d=dist(q,p),f=(q.z-p.z)*dir,open=dist(nearest(opponents,q),q),lane=corridor(p,q,opponents);
+  const dot=d>.01&&directional?((q.x-p.x)*ux+(q.z-p.z)*uz)/(d*input):0;
+  let score=1.05*Math.min(open,3.8)+1.2*Math.min(lane,2.4)+f*.20-d*.16;
+  if(lane<.85)score-=2.2*(.85-lane)/.85;
+  if(d<1.15)score-=2.5;
+  if(q.role===6&&q.z*dir>11&&lane>.85&&open>.8)score+=.6;
+  if(directional)score+=5.8*dot-(dot<-.15?2:0);
+  return {q,score}
  }).sort((a,b)=>b.score-a.score)[0]?.q;
 }
 function launch(p,kind,target,x,z,y){const from={x:p.x,y:1.45,z:p.z},d=Math.hypot(x-p.x,z-p.z);p.action=.35;
@@ -93,10 +112,12 @@ function shoot(p,aim=0,aimPoint=null){if(M.ball.owner!==p||p.role===0)return;con
  launch(p,'shot',null,x,gz,y)
 }
 function controlPlayer(){const p=M.players[M.selected];return p?.team===0?p:field(0)[2]}
-// Držitel míče má přednost, včetně vlastního brankáře. Jinak volíme nejbližšího hráče v poli.
+// Držitel míče a adresát vlastní přihrávky mají přednost; jinak volíme nejbližšího hráče v poli.
 function selectNearestBall(force=false){
  const own=M.ball.owner;
- const q=own?.team===0?own:nearest(field(0),own||M.ball);
+ const receiving=M.ball.flight?.kind==='pass'&&M.ball.flight.team===0?M.ball.flight.target:null;
+ const q=own?.team===0?own:receiving||nearest(field(0),own||M.ball);
+ if(receiving)force=true;
  if(!q||q.id===M.selected)return;
   // Po výhozu přepni z brankáře ihned zpět na hráče v poli.
   if(controlPlayer().role===0&&q.role!==0)force=true;
@@ -152,12 +173,66 @@ function zoneTarget(p,owner,challenger){
  return legal(p,base.x+(owner.x-base.x)*k,base.z+(owner.z-base.z)*k);
 }
 function faceBall(p,dt){const b=M.ball,wanted=Math.atan2(b.x-p.x,b.z-p.z);p.angle+=Math.atan2(Math.sin(wanted-p.angle),Math.cos(wanted-p.angle))*Math.min(1,dt*10)}
-function formation(p,owner,challenger){const dir=direction(p.team),has=owner?.team===p.team||(M.ball.flight?.team===p.team);
- const role=p.role,x=lanes[role],b=M.ball,progress=clamp(b.z*dir,-9,10);
- if(has){
-  let depth=role===6?13.25:Math.abs(x)>7?12.4:9.1;
-  const advance=clamp(progress+7,2,depth);return {x:x+clamp(b.x*.13,-1,1),z:dir*(advance-(role===3?1.1:0))};
+// A shared, low-frequency plan gives each attacking role a different job.
+function attackAnchor(p,ball,age,combo){
+ const dir=direction(p.team),role=p.role,bx=ball.x,progress=clamp(ball.z*dir,-9,16);
+ const settled=clamp((progress-3)/6,0,1),base=lanes[role],phase=age*.85+p.role*.9;
+ let x=base,depth=0;
+ if(role===6){
+  x=clamp(bx*.43+Math.sin(phase)*1.25,-3.6,3.6);
+  depth=13.05;
+ }else if(role===1||role===5){
+  const side=Math.sign(base),cut=(.5+.5*Math.sin(phase*.75))*settled;
+  // Keep the wings wide, then time a run along the outside of the 6 m arc.
+  x=side*(8.65-.95*cut);depth=15.4+cut*.6;
+ }else{
+  x=base+clamp(bx*.12,-.75,.75)+Math.sin(phase)*.48*settled;
+  depth=role===3?9.0:10.1;
+  if(role!==3&&Math.sign(base)===Math.sign(bx))depth+=.5*settled;
+  // The crossing pair swaps paths at different depths and returns to shape.
+  if(combo&&(role===combo.a||role===combo.b)){
+   const t=clamp((age-combo.start)/3.6,0,1),blend=Math.sin(Math.PI*t);
+   const other=role===combo.a?combo.b:combo.a;
+   x+=(lanes[other]-base)*blend;
+   depth+=(role===combo.a?1.35:-1.55)*blend;
+  }
  }
+ const advance=clamp(progress+(role===6?8:role===1||role===5?7.4:5.7),-5,depth);
+ return legal(p,x,dir*advance);
+}
+function makeAttackPlan(team,owner,dt){
+ if(team===undefined){M.attackPlan=null;return}
+ if(!M.attackPlan||M.attackPlan.team!==team)M.attackPlan={team,age:0,refresh:0,targets:{},combo:null,nextCombo:3.5};
+ const plan=M.attackPlan;plan.age+=dt;plan.refresh-=dt;
+ if(plan.refresh>0)return;
+ plan.refresh=.23;
+ const dir=direction(team),ball=owner||M.ball,players=field(team),opponents=field(1-team),holder=owner?.team===team?owner:M.ball.flight?.target;
+ if(plan.combo&&(plan.age-plan.combo.start>=3.6||[plan.combo.a,plan.combo.b].includes(holder?.role)))plan.combo=null;
+ // Only initiate a crossing when both participating backs are without the ball.
+ if(plan.age>=plan.nextCombo&&ball.z*dir>5&&!plan.combo){
+  const pairs=ball.x<0?[[3,4],[2,3]]:[[2,3],[3,4]];
+  const pair=pairs.find(pair=>!pair.includes(holder?.role));
+  if(pair){plan.combo={a:pair[0],b:pair[1],start:plan.age};plan.nextCombo=plan.age+7}
+ }
+ const chosen=[];
+ for(const p of players){
+  if(p===holder)continue;
+  const anchor=attackAnchor(p,ball,plan.age,plan.combo),role=p.role;
+  const offsets=role===6?[[-1.4,0],[0,0],[1.4,0],[-.65,-.45],[.65,-.45]]:role===1||role===5?[[0,0],[0,-.8],[Math.sign(lanes[role])*.55,.6]]:[[0,0],[-.75,0],[.75,0],[0,-.8],[0,.85]];
+  let best=null,score=-Infinity;
+  for(const [dx,dz] of offsets){
+   const x=role===6?clamp(anchor.x+dx,-4.1,4.1):clamp(anchor.x+dx,-9.25,9.25),q=legal(p,x,anchor.z+dir*dz);
+   const room=Math.min(3,dist(nearest(opponents,q),q)),lane=Math.min(2.4,corridor(ball,q,opponents));
+   const spacing=Math.min(2.15,...chosen.map(r=>dist(q,r)),holder?dist(q,holder):2.15);
+   const prev=plan.targets[p.id],value=room*.75+lane*.65+spacing*.95-dist(q,anchor)*.57-dist(q,p)*.07-(prev?dist(q,prev)*.11:0)-(spacing<1.25?(1.25-spacing)*2.5:0);
+   if(value>score){score=value;best=q}
+  }
+  plan.targets[p.id]=best||anchor;chosen.push(plan.targets[p.id]);
+ }
+}
+function formation(p,owner,challenger){
+ const has=owner?.team===p.team||M.ball.flight?.team===p.team;
+ if(has)return M.attackPlan?.targets[p.id]||attackAnchor(p,owner||M.ball,0,null);
  return zoneTarget(p,owner,challenger);
 }
 function advance(dt,ux=0,uz=0,sprint=false){
@@ -179,6 +254,7 @@ function advance(dt,ux=0,uz=0,sprint=false){
   M.clock+=dt;if(M.clock>=M.halfLength){M.clock=M.halfLength;M.phase=M.half===1?'halftime':'finished';return}
  selectNearestBall();const o=M.ball.owner,controlled=controlPlayer(),attackTeam=o?.team??M.ball.flight?.team,redChaser=zoneChallenger(1,o),blueChaser=zoneChallenger(0,o);
  if(o)o.hold+=dt;
+ makeAttackPlan(attackTeam,o,dt);
  for(const p of M.players){
   p.action=Math.max(0,p.action-dt);
   if(p.role===0){
@@ -193,10 +269,10 @@ function advance(dt,ux=0,uz=0,sprint=false){
  }
   const defending=attackTeam!==undefined&&attackTeam!==p.team,challenger=p.team===0?blueChaser:redChaser;
   if(p===controlled){let l=Math.hypot(ux,uz);if(l>.06||!defending){if(l>1){ux/=l;uz/=l}let s=sprint?4.7:3.8;move(p,p.x+ux*s,p.z+uz*s,dt,s*Math.min(1,l));continue}}
-  let target=formation(p,o,challenger),speed=defending?defenseProfile(p.team).zoneSpeed:2.8;
+  let target=formation(p,o,challenger),speed=defending?defenseProfile(p.team).zoneSpeed:(p.role===1||p.role===5?3.35:p.role===6?2.85:3.15);
   if(p===o&&p.team===1){const dir=direction(1),goal=dir*20;target={x:clamp(p.x*.96,-7.3,7.3),z:goal-dir*(Math.abs(p.x)>5?5.7:7.2)};speed=3.15}
   else if(p===challenger)speed=defenseProfile(p.team).challengeSpeed;
-  move(p,target.x,target.z,dt,speed);if(defending)faceBall(p,dt)
+  move(p,target.x,target.z,dt,speed);if(defending||Math.hypot(p.vx,p.vz)<.22)faceBall(p,dt)
  }
  // Soft separation prevents players from occupying the same spot.
  for(let i=0;i<M.players.length;i++)for(let j=i+1;j<M.players.length;j++){let p=M.players[i],q=M.players[j];if(p.role===0||q.role===0)continue;let dx=q.x-p.x,dz=q.z-p.z,d=Math.hypot(dx,dz);if(d<.58){if(d<.001){dx=.01;dz=0;d=.01}const k=(.58-d)*.5/d;for(const [r,s] of [[p,-1],[q,1]]){const pt=legal(r,r.x+dx*k*s,r.z+dz*k*s);r.x=pt.x;r.z=pt.z}}}
