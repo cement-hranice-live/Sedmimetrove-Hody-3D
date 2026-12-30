@@ -1161,7 +1161,9 @@ async function setupCloseField(rig,attach,makeAthlete,loadKit){
 }
 const closeDir=new THREE.Vector3(),closeDelta=new THREE.Vector3();
 function selectCloseField(){
- if(!closeFieldRig)return null;camera.getWorldDirection(closeDir);
+ if(!closeFieldRig)return null;
+ if(M.phase==='aim'){closeFieldRig.group.visible=false;return null}
+ camera.getWorldDirection(closeDir);
  let best=null,score=Infinity;
  for(const p of M.players){
   if(p.role===0||p===M.aimOwner)continue;
@@ -1303,11 +1305,13 @@ function renderPlayers(){const attackTeam=M.ball.owner?.team??M.ball.flight?.tea
  const badge=badges[i];if(p.role!==0)badge.visible=true;badge.position.set(...point(...pose.torso(0,1.32,-.177)));badge.rotation.set(-pose.pitch,angle+Math.PI,pose.roll,'YXZ');
  obj.position.set(p.x,.028,p.z);obj.rotation.set(-Math.PI/2,0,0);obj.scale.set(.36,.26,1);obj.updateMatrix();parts.shadow.setMatrixAt(i,obj.matrix);
  if(p.role!==0&&!colorsReady)hideLimbParts(p);
- if(p.role!==0&&((M.phase==='aim'&&M.aimOwner===p)||closeActive)){
-  // First-person view must not clip through the shooter's own head or shoulders.
+ if(p.role!==0&&(M.phase==='aim'||closeActive)){
+  // During aiming hide every field player (both teams) without changing match logic.
+  // The target goalkeeper stays visible; leaving aim restores the normal models.
   obj.position.set(0,0,0);obj.rotation.set(0,0,0);obj.scale.set(0,0,0);obj.updateMatrix();
   for(const [name,count] of Object.entries({body:1,shoulders:2,stripe:1,waist:1,shoes:2,soles:2,head:1,hair:1,neck:1,hands:2,thumbs:2,fingers:8})){for(let j=0;j<count;j++)parts[name].setMatrixAt(i*count+j,obj.matrix)}
   for(const mesh of matchHeadMeshes)mesh.setMatrixAt(i,obj.matrix);badge.visible=false;
+  if(M.phase==='aim')parts.shadow.setMatrixAt(i,obj.matrix);
   const slot=(p.team*6+p.role-1)*4;limbPositions.fill(0,slot*limbVerts*3,(slot+4)*limbVerts*3);
  }
  if(owner)ownerBall=point(...pose.ballLocal);
