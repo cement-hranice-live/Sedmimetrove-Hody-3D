@@ -2178,7 +2178,18 @@ function fanSegment(mesh,i,p,a,b,width,color){
    }
    if(p.scarf>=0){fanScarves.setMatrixAt(p.scarf,fanDummy.matrix);fanScarves.instanceMatrix.needsUpdate=true;}
  }
+ // V televizním detailu se nesmějí míchat zjednodušené postavy s detailními.
+ function setCrowdCutDetail(enabled){
+   for(const mesh of [fanBody,fanHeads,fanLegs,fanArms,fanHands])mesh.visible=!enabled;
+   if(enabled){
+     // Šály zůstávají ve sdíleném meshi, ale vykreslí se jen u skutečně animovaných dlaní.
+     fanDummy.position.set(0,0,0);fanDummy.rotation.set(0,0,0);fanDummy.scale.set(0,0,0);fanDummy.updateMatrix();
+     for(let i=0;i<fanScarves.count;i++)fanScarves.setMatrixAt(i,fanDummy.matrix);
+     fanScarves.instanceMatrix.needsUpdate=true;
+   }
+ }
  function stopRealFans(){
+   setCrowdCutDetail(false);
    for(const a of realFanActive){a.anchor.visible=false;if(a.person){a.person.realFan=false;a.person.lastRise=-1;a.person.lastLean=-1;}a.person=null;}
    realFanActive=[];realFanSide=0;
  }
@@ -2186,9 +2197,9 @@ function fanSegment(mesh,i,p,a,b,width,color){
    if(realFanDisabled||!realFanSource||realFanSide===side)return;
    stopRealFans();
    try{
-     const c=crowdCut,people=closeFanGroups.find(g=>g.side===side).people;
+     const c=crowdCut,people=spectators.filter(p=>p.yaw===0&&!p.team);
      // Ohodnoť přímo viditelnost ve všech fázích nájezdu, nejen vzdálenost lavice.
-     const candidates=people.filter(p=>Math.abs(p.x-c.focusX)<2.65&&Math.abs(p.z-c.focusZ)<2);
+     const candidates=people.filter(p=>Math.abs(p.x-c.focusX)<3.15&&Math.abs(p.z-c.focusZ)<2.25);
      const scores=new Map(candidates.map(p=>[p,Infinity]));
      for(const progress of [0,.5,1]){
        positionCrowdCamera(progress);
@@ -2196,13 +2207,18 @@ function fanSegment(mesh,i,p,a,b,width,color){
          const z=p.z+.04,y=p.y+.80+(p.active>.53?.24:0);
          const head=hallDecor.localToWorld(new THREE.Vector3(p.x,y+.20,z)).project(camera);
          const torso=hallDecor.localToWorld(new THREE.Vector3(p.x,y-.25,z)).project(camera);
-         const score=Math.min(...[head,torso].map(v=>Math.abs(v.x)*1.0+Math.abs(v.y)*.65))+.045*Math.abs(p.z-c.focusZ);
+         const score=Math.min(...[head,torso].map(v=>{
+           const inFrame=Math.abs(v.x)<1.12&&Math.abs(v.y)<1.15&&v.z>=-1&&v.z<=1;
+           return (inFrame?0:3)+Math.abs(v.x)*1.0+Math.abs(v.y)*.65;
+         }))+.045*Math.abs(p.z-c.focusZ);
          scores.set(p,Math.min(scores.get(p),score));
        }
      }
      positionCrowdCamera();
      const chosen=candidates.sort((a,b)=>scores.get(a)-scores.get(b)).slice(0,lowEnd?5:8);
      while(realFanPool.length<chosen.length)realFanPool.push(makeRealFan());
+     if(!chosen.length)return;
+     setCrowdCutDetail(true);
      for(let i=0;i<chosen.length;i++){
        const p=chosen[i],a=realFanPool[i];a.person=p;a.last=-100;
        a.colors.shirt.value.set(p.club?0x285f9a:p.shirt);a.colors.pants.value.set(p.pants);a.colors.hair.value.set(p.hair);
@@ -2348,6 +2364,7 @@ function fanSegment(mesh,i,p,a,b,width,color){
    return {reaction,standing,style:!positive?(p.active>.69?'disappoint':'rest'):p.scarf>=0&&kind==='celebrate'?'scarf':p.active>.79?'raise':p.active>.15?'clap':'rest'};
  }
  function updateAudience(time,force=false){
+   if(realFanSide)return; // Během detailu animujeme jen viditelné realistické modely.
    const since=time-crowdCheerAt,cheering=since>=0&&since<(crowdKind==='celebrate'?3.45:3.4);
    if(!force&&time-crowdLastUpdate<(cheering?(lowEnd?1/14:1/18):(lowEnd?1/7:1/9)))return;
    crowdLastUpdate=time;let bodyChanged=false;
@@ -6696,7 +6713,7 @@ function resolveShot(){
    const aim=new THREE.Vector3(c.focusX,c.focusY+.06*t,c.focusZ+.04);
    const pos=new THREE.Vector3(c.focusX+shot.dx*(1-.18*t),aim.y+shot.dy,aim.z+shot.dz-.40*t);
    const distance=pos.distanceTo(aim);
-   const halfHeight=THREE.MathUtils.lerp(shot.h0,shot.h1,t)*(portrait?1:.87);
+   const halfHeight=Math.min(THREE.MathUtils.lerp(shot.h0,shot.h1,t)*(portrait?1:.87),1.48/Math.max(.5,camera.aspect));
    camera.position.copy(hallDecor.localToWorld(pos));
    camera.lookAt(hallDecor.localToWorld(aim));
    camera.fov=THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2*Math.atan(halfHeight/distance)),24,65);
