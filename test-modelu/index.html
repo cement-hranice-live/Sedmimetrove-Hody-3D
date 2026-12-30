@@ -599,6 +599,7 @@ body[data-mode] #powerRow{order:3;gap:4px;margin:0;justify-content:center}
  <button class="modeCard" type="button" data-role="keeper" aria-pressed="false"><span class="modeCourt keeper" aria-hidden="true"><i class="modeDot"></i></span><span><strong>Brankář</strong><small>Chytej střely soupeře.</small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
  <button class="modeCard" type="button" data-role="free" aria-pressed="false"><span class="modeCourt free" aria-hidden="true"><i class="modeDot"></i></span><span><strong>Volná střelba</strong><small>Vyber si vlastní místo hodu.</small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
   <button class="modeCard" type="button" data-role="breakaway" aria-pressed="false"><span class="modeCourt free" aria-hidden="true"><i class="modeDot"></i></span><span><strong>Rychlý protiútok</strong><small>Rozběh, driblink a zakončení z výskoku.</small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
+ <a class="modeCard" href="./match.html" style="text-decoration:none" aria-label="Spustit zápas sedm proti sedmi"><span class="modeCourt free" aria-hidden="true"><i class="modeDot"></i></span><span><strong>Zápas 7 proti 7</strong><small>Celé hřiště, týmová hra a časomíra.</small></span><span aria-hidden="true">→</span></a>
  </div><button id="modeCancel" type="button">ZPĚT DO HRY</button></dialog>
 <dialog id="jerseyPicker" aria-labelledby="jerseyTitle"><h2 id="jerseyTitle">Nastavení dresů</h2>
  <form id="jerseyForm">
@@ -2677,7 +2678,7 @@ const referenceLogos={"chest":"data:image/webp;base64,UklGRpARAABXRUJQVlA4WAoAAA
 const newSeriesButton=document.querySelector('#newSeries'),turnButton=document.querySelector('#turn');
  const modeToggle=document.querySelector('#modeToggle'),keeperShotDock=document.querySelector('#keeperShotDock'),keeperShoot=document.querySelector('#keeperShoot'),goalsLabel=document.querySelector('#goalsLabel');
  const positionButton=document.querySelector('#positionButton'),positionPicker=document.querySelector('#positionPicker'),positionCourt=document.querySelector('#positionCourt'),positionHelp=document.querySelector('#positionHelp');
- const modePicker=document.querySelector('#modePicker'),modeCards=[...modePicker.querySelectorAll('.modeCard')],modeCancel=document.querySelector('#modeCancel');
+ const modePicker=document.querySelector('#modePicker'),modeCards=[...modePicker.querySelectorAll('.modeCard[data-role]')],modeCancel=document.querySelector('#modeCancel');
  const modeNames={shooter:'7M HODY',keeper:'BRANKÁŘ',free:'VOLNÁ STŘELBA',breakaway:'RYCHLÝ PROTIÚTOK'};
  const powerSetting=document.querySelector('#powerSetting'),powerRange=document.querySelector('#powerRange'),powerValue=document.querySelector('#powerValue'),shotTypeControl=document.querySelector('#shotType');
  const shotPicker=document.querySelector('#shotPicker'),shotCards=[...shotPicker.querySelectorAll('.modeCard')],shotCancel=document.querySelector('#shotCancel');
