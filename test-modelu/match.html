@@ -259,7 +259,7 @@ function awardSetPiece(team,spot,kind='free',reason='FAUL',preferred=null,card=n
  }
  taker.x=place.x;taker.z=place.z;taker.angle=Math.atan2(-place.x,goal-place.z);setOwner(taker);
  const label=kind==='seven'?'7M HOD':'VOLNÝ HOD',side=team===0?'CEMENT':'SOUPEŘ';
- const duration=card?2.85:1.70;
+ const duration=card?3.05:2.20;
  M.setPiece={team,taker,kind,ready:duration,wait:0,label:reason+' • '+label+' • '+side};
  M.refSignal={team,kind,card,reason,restartLabel:label,culprit,x:place.x,z:place.z,age:0,duration};
  M.stealWait=1.1;note(M.setPiece.label,duration);
@@ -1418,8 +1418,8 @@ async function loadDetailedKeepers(){
  try{
   const [{GLTFLoader},{attachCementKit,makeCementAthlete,loadCementKit}]=await Promise.all([import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js'),import('./cement-athlete.js?v=__ATHLETE_HASH__')]);
   const model=await new GLTFLoader().loadAsync('../test-postav/cement-player.glb?v=__MODEL_HASH__');
-  const rigs=[model.scene,copyMatchRig(model.scene)],closeRig=copyMatchRig(model.scene),refRigs=[copyMatchRig(model.scene),copyMatchRig(model.scene)];for(const rig of [closeRig,...refRigs])rig.traverse(o=>{if(o.isSkinnedMesh)o.geometry=o.geometry.clone()});let i=0;
-  const next=()=>{try{addDetailedKeeper(rigs[i],i,attachCementKit,makeCementAthlete);if(!matchHeadMeshes.length){try{buildMatchHeads(rigs[i])}catch(e){console.warn('Detailní obličeje:',e)}}}catch(e){console.warn('Detailní brankář:',e)}i++;if(i<2){if(typeof requestIdleCallback==='function')requestIdleCallback(next,{timeout:1500});else setTimeout(next,80)}else{const later=fn=>typeof requestIdleCallback==='function'?requestIdleCallback(fn,{timeout:1800}):setTimeout(fn,150);const load=async()=>{try{await setupCloseField(closeRig,attachCementKit,makeCementAthlete,loadCementKit)}catch(e){console.warn('Detail hráče:',e)}let n=0;const nextRef=async()=>{try{officials[n].detailed=await setupCloseField(refRigs[n],attachCementKit,makeCementAthlete,loadCementKit,true)}catch(e){console.warn('Detail rozhodčího:',e)}if(++n<2)later(nextRef)};later(nextRef)};later(load)}};
+  const rigs=[model.scene,copyMatchRig(model.scene)],closeRig=copyMatchRig(model.scene),refRig=copyMatchRig(model.scene);for(const rig of [closeRig,refRig])rig.traverse(o=>{if(o.isSkinnedMesh)o.geometry=o.geometry.clone()});let i=0;
+  const next=()=>{try{addDetailedKeeper(rigs[i],i,attachCementKit,makeCementAthlete);if(!matchHeadMeshes.length){try{buildMatchHeads(rigs[i])}catch(e){console.warn('Detailní obličeje:',e)}}}catch(e){console.warn('Detailní brankář:',e)}i++;if(i<2){if(typeof requestIdleCallback==='function')requestIdleCallback(next,{timeout:1500});else setTimeout(next,80)}else{const later=fn=>typeof requestIdleCallback==='function'?requestIdleCallback(fn,{timeout:1800}):setTimeout(fn,150);const load=async()=>{try{const k=await setupCloseField(refRig,attachCementKit,makeCementAthlete,loadCementKit,true);k.customHands=prepareOfficialHands(k);officials[0].detailed=k}catch(e){console.warn('Detail rozhodčího:',e)}later(async()=>{try{await setupCloseField(closeRig,attachCementKit,makeCementAthlete,loadCementKit)}catch(e){console.warn('Detail hráče:',e)}})};later(load)}};
   if(typeof requestIdleCallback==='function')requestIdleCallback(next,{timeout:1800});else setTimeout(next,80)
  }catch(e){console.warn('Model brankáře nedostupný:',e)}
 }
@@ -1491,9 +1491,10 @@ function shapeHand(p,ix,side,elbow,hand,color){
  for(let j=0;j<4;j++)stamp(parts.fingers,ix*4+j,(j-1.5)*.017,.047+(1-Math.abs(j-1.5)/2)*.009,.006,.010,.026,.012);
 }
 
-// Two lightweight articulated officials; kept away from the shooting camera.
+// Only one match official is rendered, exclusively during a referee decision.
+// The play engine and sanctions are independent of this presentation rig.
 const officialShirt=mat(0xe4cc24),officialBlack=mat(0x242a30),officialSkin=mat(0xc9a083),officialHair=mat(0x47372d),officialYellow=new THREE.MeshBasicMaterial({color:0xffe000}),officialRed=new THREE.MeshBasicMaterial({color:0xe32d36});
-const officialRound=new THREE.SphereGeometry(1,12,8),officialCapsule=new THREE.CapsuleGeometry(.08,.18,4,8);
+const officialRound=new THREE.SphereGeometry(1,14,10),officialCapsule=new THREE.CylinderGeometry(1,1,1,10);
 function officialShape(parent,g,m,x,y,z,sx=1,sy=1,sz=1){const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);parent.add(o);return o}
 function officialPrint(back){
  const c=document.createElement('canvas');c.width=c.height=512;const g=c.getContext('2d');
@@ -1502,83 +1503,160 @@ function officialPrint(back){
  if(!back){g.fillStyle='#c2b321';g.fillRect(99,98,97,92);g.fillRect(316,98,97,92);g.fillStyle='#2c3338';g.fillRect(99,98,97,6);g.fillRect(316,98,97,6)}
  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t
 }
-const officialScreen=new THREE.Vector3();
-// Direction first; then the personal punishment. Return naturally to rest.
+// IHF signals: direction first, then the reason (when known) or the personal sanction.
 function refereeGesture(signal){
- if(!signal)return {point:0,raise:0};
- const age=signal.age,release=1-ease((age-signal.duration+.12)/.35),enter=ease(age/.18);
- const raise=signal.card?ease((age-.48)/.30):0;
- return {point:enter*(1-raise)*release,raise:raise*release};
+ if(!signal)return {point:0,explain:0,raise:0};
+ const age=signal.age,release=1-ease((age-signal.duration+.24)/.24),enter=ease(age/.18);
+ const next=ease((age-.64)/.30);
+ return {point:enter*(1-next)*release,explain:signal.card?0:next*release,raise:signal.card?next*release:0};
 }
-function animateDetailedOfficial(r,i,signal,near,dx,dz,step,dt){
- const k=r.detailed,g=r.group;if(!k)return;
- try{
-  r.pose.visible=false;officialScreen.set(g.position.x,.9,g.position.z).project(camera);const visible=g.visible&&officialScreen.z>=-1&&officialScreen.z<=1&&Math.abs(officialScreen.x)<1.22&&Math.abs(officialScreen.y)<1.28;k.group.visible=visible;if(!visible)return;
-  const speed=step/Math.max(.001,dt),length=Math.hypot(dx,dz)||1;
-  const m=r.motion||(r.motion={x:0,z:0,def:0,hold:0,receive:0}),a=1-Math.exp(-dt*12);
-  m.x=mix(m.x,dx/length*speed,a);m.z=mix(m.z,dz/length*speed,a);
-  const p={id:-10-i,role:3,team:0,x:g.position.x,z:g.position.z,angle:g.rotation.y,step:r.walk,motion:m};
-  const pose=fieldPose(p,false,false,false),gesture=refereeGesture(i===0?signal:null),card=i===0?signal?.card:null;
-   if(gesture.point>0||gesture.raise>0){
-    const limb=pose.limbs[0],target=mix3(limb.hand,pose.torso(-.23,1.46,.56),gesture.point);
-    const end=mix3(target,pose.torso(-.24,2.02,.08),gesture.raise);
-    const arm=jointIK(limb.shoulder,end,.295,.275,[-.35,-.3,.15]);limb.elbow=arm.mid;limb.hand=arm.end;
+function decisionOfficialPose(signal,angle){
+ const p={id:-10,role:3,team:0,x:0,z:0,angle,step:0,motion:{x:0,z:0,def:0,hold:0,receive:0,breath:0}};
+ const pose=fieldPose(p),g=refereeGesture(signal),card=signal.card,three=signal.reason==='3 SEKUNDY';
+ const modes=['relax','relax'];
+ for(const [i,l] of pose.limbs.entries()){
+  const side=l.side,right=i===0;let target=l.hand.slice(),hint=[side*.50,-.85,.13];
+  if(right&&g.point>0){
+   target=mix3(target,pose.torso(-.225,signal.kind==='seven'?1.13:1.48,signal.kind==='seven'?.45:.56),g.point);
+   if(g.point>.30)modes[i]=signal.kind==='seven'?'down':'point';
+  }
+  if(g.explain>0){
+   if(three){
+    target=mix3(target,pose.torso(right?.13:-.13,right?1.47:1.26,.30),g.explain);
+    hint=[side*.8,0,.1];if(g.explain>.30)modes[i]='flat';
+   }else if(signal.kind==='seven'){
+    if(right){target=mix3(target,pose.torso(-.225,1.10,.44),g.explain);if(g.explain>.30)modes[i]='down'}
+   }else{
+    target=mix3(target,pose.torso(side*.075,1.41,.275),g.explain);
+    hint=[side*.93,.12,.08];if(g.explain>.30)modes[i]='fist';
    }
-   updateCloseField(k,p,pose);
-  if(!k.card){k.card=new THREE.Mesh(new THREE.BoxGeometry(.115,.16,.012),officialYellow);k.group.add(k.card)}
-  k.card.visible=(card==='yellow'||card==='red')&&gesture.raise>.70;
-  if(k.card.visible){k.card.material=card==='red'?officialRed:officialYellow;const hand=k.joints.RightHand.getWorldPosition(new THREE.Vector3());hand.y+=.10;k.card.position.copy(k.group.worldToLocal(hand));k.card.rotation.set(0,0,0)}
- }catch(e){k.group.visible=false;r.pose.visible=true;r.detailed=null;console.warn('Animace rozhodčího:',e)}
-}
-
-function makeOfficial(){
- const group=new THREE.Group(),pose=new THREE.Group();group.add(pose);scene.add(group);
- officialShape(pose,officialRound,officialShirt,0,1.27,0,.225,.32,.13);
- officialShape(pose,officialRound,officialBlack,0,.98,0,.19,.15,.13);
- officialShape(pose,officialRound,officialSkin,0,1.66,0,.104,.134,.102);
- officialShape(pose,officialRound,officialHair,0,1.72,-.028,.105,.083,.101);
- const arms=[],legs=[];for(const sign of [-1,1]){
-  const arm=new THREE.Group();arm.position.set(sign*.22,1.45,0);pose.add(arm);
-  officialShape(arm,officialCapsule,officialShirt,0,-.10,0,.93,.85,.95);
-  officialShape(arm,officialCapsule,officialSkin,0,-.30,0,.70,.91,.72);
-  officialShape(arm,officialRound,officialSkin,0,-.47,0,.043,.073,.039);arms.push(arm);
-  const leg=new THREE.Group();leg.position.set(sign*.105,.94,0);pose.add(leg);
-  officialShape(leg,officialCapsule,officialBlack,0,-.19,0,1.25,1.38,1.15);
-  officialShape(leg,officialCapsule,officialBlack,0,-.56,0,.86,1.35,.90);
-  officialShape(leg,officialRound,officialBlack,0,-.84,.045,.080,.058,.13);legs.push(leg)
+  }
+  if(g.raise>0){
+   if(right){target=mix3(target,pose.torso(-.23,2.035,.035),g.raise);hint=[-.35,-.10,.20];if(g.raise>.30)modes[i]=card==='two'?'two':'card'}
+   else if(card==='two'){target=mix3(target,pose.torso(.215,1.40,.49),g.raise);hint=[.50,-.75,.12];if(g.raise>.30)modes[i]='point'}
+  }
+  const arm=jointIK(l.shoulder,target,.295,.275,hint);l.elbow=arm.mid;l.hand=arm.end;
  }
- const card=officialShape(arms[0],new THREE.BoxGeometry(.115,.16,.012),officialYellow,0,-.53,.036);card.visible=false;
- const fingers=[-.017,.017].map(x=>officialShape(arms[0],officialRound,officialSkin,x,-.54,0,.013,.044,.014));for(const finger of fingers)finger.visible=false;
- return {group,pose,arms,legs,card,fingers,walk:0,initialized:false}
+ return {pose,modes,gesture:g};
 }
-const officials=[makeOfficial(),makeOfficial()];
+// The original athlete scan has rigid curled fingers. On the decision-only rig,
+// remove just the hand-weighted faces and use articulated hands for real gestures.
+function prepareOfficialHands(k){
+ let changed=false;
+ k.rig.traverse(mesh=>{
+  if(!mesh.isSkinnedMesh||!mesh.geometry.index||Array.isArray(mesh.material))return;
+  const geo=mesh.geometry,j=geo.getAttribute('skinIndex'),w=geo.getAttribute('skinWeight');if(!j||!w)return;
+  const hands=new Set([k.joints.RightHand,k.joints.LeftHand].map(b=>mesh.skeleton.bones.indexOf(b)).filter(i=>i>=0));if(hands.size!==2)return;
+  const mask=new Float32Array(j.count);
+  for(let i=0;i<j.count;i++)for(let n=0;n<4;n++)if(hands.has(j.getComponent(i,n)))mask[i]+=w.getComponent(i,n);
+  const old=geo.index.array,next=[];
+  for(let i=0;i<old.length;i+=3){const a=old[i],b=old[i+1],c=old[i+2];if((mask[a]+mask[b]+mask[c])/3>.54)continue;next.push(a,b,c)}
+  if(old.length-next.length>300){geo.setIndex(next);changed=true}
+ });return changed;
+}
+function makeSignalHand(parent,side){
+ const group=new THREE.Group();parent.add(group);
+ officialShape(group,officialRound,officialSkin,0,.018,0,.031,.040,.026);
+ officialShape(group,officialRound,officialSkin,0,.056,0,.044,.058,.024);
+ const digits=[],lengths=[.066,.077,.071,.056];
+ for(let i=0;i<4;i++){
+  const pivot=new THREE.Group();pivot.position.set(side*(.029-i*.019),.095,0);group.add(pivot);
+  const len=lengths[i];officialShape(pivot,officialRound,officialSkin,0,len*.32,0,.011,len*.37,.012);
+  const distal=new THREE.Group();distal.position.y=len*.56;pivot.add(distal);officialShape(distal,officialRound,officialSkin,0,len*.18,0,.010,len*.26,.011);digits.push({pivot,distal});
+ }
+ const thumb=new THREE.Group();thumb.position.set(side*.038,.042,0);group.add(thumb);officialShape(thumb,officialRound,officialSkin,0,.024,0,.015,.035,.014);
+ const card=officialShape(group,new THREE.BoxGeometry(.111,.152,.009),officialYellow,0,.134,.021);card.visible=false;
+ return {group,digits,thumb,card,side};
+}
+function poseSignalHand(h,wrist,fore,mode,card){
+ const axis=wrist.clone().sub(fore).normalize(),toward=new THREE.Vector3(0,0,1),up=new THREE.Vector3(0,1,0);
+ if(mode==='point')axis.lerp(up,.74).normalize();
+ if(mode==='two'||mode==='card')axis.lerp(up,.55).normalize();
+ const normal=mode==='flat'?new THREE.Vector3(0,-1,0):mode==='fist'?new THREE.Vector3(h.side,0,0):toward;
+ normal.addScaledVector(axis,-normal.dot(axis));
+ if(normal.lengthSq()<.001)normal.set(1,0,0).addScaledVector(axis,-axis.x);
+ normal.normalize();const width=axis.clone().cross(normal).normalize();normal.crossVectors(width,axis).normalize();
+ h.group.position.copy(wrist);h.group.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(width,axis,normal));
+ const spread=mode==='two',open=mode==='flat'||mode==='point'||mode==='down',fist=mode==='fist'||mode==='card';
+ for(const [i,d] of h.digits.entries()){
+  const extend=open||(spread&&i<2),curl=extend?.04:fist||spread?1.14:.58;
+  d.pivot.rotation.set(curl,0,spread&&i<2?(i===0?-h.side*.20:h.side*.15):0);d.distal.rotation.x=extend?.06:curl*.85;
+ }
+ h.thumb.rotation.set(fist||spread?.72:.22,0,-h.side*(open?.45:fist||spread?.85:.58));
+ h.card.visible=mode==='card'&&(card==='yellow'||card==='red');if(h.card.visible)h.card.material=card==='red'?officialRed:officialYellow;
+}
+function makeOfficial(){
+ const group=new THREE.Group(),pose=new THREE.Group();group.add(pose);scene.add(group);group.visible=false;
+ // A complete fallback is used only if the detailed model has not loaded yet.
+ officialShape(pose,officialRound,officialShirt,0,1.28,0,.212,.286,.129);
+ officialShape(pose,officialRound,officialBlack,0,.98,0,.176,.142,.118);
+ officialShape(pose,officialRound,officialSkin,0,1.55,0,.061,.095,.063);
+ officialShape(pose,officialRound,officialSkin,0,1.69,.008,.102,.136,.101);
+ officialShape(pose,officialRound,officialHair,0,1.77,-.022,.107,.079,.102);
+ for(const side of [-1,1]){
+  officialShape(pose,officialRound,officialSkin,side*.102,1.69,.002,.025,.048,.025);
+  officialShape(pose,officialRound,officialBlack,side*.037,1.71,.100,.014,.009,.010);
+  officialShape(pose,officialRound,officialBlack,side*.035,1.735,.095,.031,.006,.010);
+  officialShape(pose,officialRound,officialBlack,side*.101,.725,0,.098,.198,.102);
+  officialShape(pose,officialRound,officialSkin,side*.101,.415,.012,.066,.160,.071);
+  officialShape(pose,officialRound,officialBlack,side*.101,.190,.007,.063,.128,.071);
+  officialShape(pose,officialRound,officialBlack,side*.101,.067,.053,.077,.063,.14);
+ }
+ officialShape(pose,officialRound,officialSkin,0,1.678,.111,.022,.037,.026);
+ officialShape(pose,officialRound,officialBlack,0,1.630,.099,.032,.006,.009);
+ const arms=[-1,1].map(()=>({upper:officialShape(pose,officialCapsule,officialShirt,0,0,0),exposed:officialShape(pose,officialCapsule,officialSkin,0,0,0),lower:officialShape(pose,officialCapsule,officialSkin,0,0,0),joint:officialShape(pose,officialRound,officialSkin,0,0,0,.057,.058,.058)}));
+ const hands=[makeSignalHand(group,1),makeSignalHand(group,-1)];
+ return {group,pose,arms,hands,signal:null,detailed:null};
+}
+const officials=[makeOfficial()];
+function placeDecisionOfficial(r,signal){
+ const dir=direction(signal.team),x=clamp(signal.x*.40-2.1,-6.8,5.8),z=clamp(signal.z-dir*1.65,-15.9,15.9);
+ r.group.position.set(x,0,z);
+ const angle=signal.kind==='seven'?Math.atan2(signal.x-x,signal.z-z):(dir<0?Math.PI:0);
+ r.group.rotation.y=angle;r.group.updateMatrixWorld(true);r.signal=signal;
+ if(r.detailed)r.detailed.last=-100;
+}
+function officialSegment(mesh,a,b,radius){
+ const x=new THREE.Vector3(...a),y=new THREE.Vector3(...b),axis=y.clone().sub(x);
+ mesh.position.copy(x).lerp(y,.5);mesh.scale.set(radius,axis.length()+.045,radius);mesh.quaternion.setFromUnitVectors(keeperUp,axis.normalize());
+}
+function drawDecisionOfficial(r,signal){
+ const p={id:-10,role:3,team:0,x:r.group.position.x,z:r.group.position.z,angle:r.group.rotation.y,step:0};
+ const {pose,modes,gesture}=decisionOfficialPose(signal,p.angle),k=r.detailed;
+ let useDetail=false;
+ if(k){try{k.group.visible=true;updateCloseField(k,p,pose);useDetail=true}
+  catch(e){k.group.visible=false;r.detailed=null;console.warn('Animace rozhodčího:',e)}}
+ r.pose.visible=!useDetail;r.group.updateMatrixWorld(true);
+ for(const [i,l] of pose.limbs.entries()){
+  let wrist=new THREE.Vector3(...l.hand),fore=new THREE.Vector3(...l.elbow);
+  if(useDetail){
+   const side=i===0?'Right':'Left';
+   wrist=r.group.worldToLocal(k.joints[side+'Hand'].getWorldPosition(new THREE.Vector3()));
+   fore=r.group.worldToLocal(k.joints[side+'ForeArm'].getWorldPosition(new THREE.Vector3()));
+  }else{
+   const a=r.arms[i],m=l.shoulder.map((v,j)=>mix(v,l.elbow[j],.46));
+   officialSegment(a.upper,l.shoulder,m,.082);officialSegment(a.exposed,m,l.elbow,.063);officialSegment(a.lower,l.elbow,l.hand,.052);a.joint.position.set(...l.elbow);
+  }
+  const h=r.hands[i];h.group.visible=!useDetail||k.customHands;
+  if(h.group.visible)poseSignalHand(h,wrist,fore,modes[i],signal.card);
+ }
+ if(useDetail&&!k.customHands){
+  if(!k.card){k.card=new THREE.Mesh(new THREE.BoxGeometry(.111,.152,.009),officialYellow);k.group.add(k.card)}
+  k.card.visible=(signal.card==='yellow'||signal.card==='red')&&gesture.raise>.70;
+  if(k.card.visible){k.card.material=signal.card==='red'?officialRed:officialYellow;const hand=k.joints.RightHand.getWorldPosition(new THREE.Vector3());hand.y+=.10;k.card.position.copy(k.group.worldToLocal(hand))}
+ }
+}
 let refereeAudio=null,refereeBuffer=null,refereeFetch=false,lastRefSignal=null;
 function prepareRefereeAudio(){try{const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;refereeAudio=refereeAudio||new Audio();if(refereeAudio.state==='suspended')refereeAudio.resume().catch(()=>{});if(refereeFetch)return;refereeFetch=true;fetch('./audio/court-effects.mp3').then(r=>{if(!r.ok)throw Error('audio');return r.arrayBuffer()}).then(b=>refereeAudio.decodeAudioData(b)).then(b=>{refereeBuffer=b}).catch(()=>{refereeFetch=false})}catch(e){}}
 addEventListener('pointerdown',prepareRefereeAudio,{passive:true});
 function refereeWhistle(){if(!refereeAudio||!refereeBuffer||refereeAudio.state!=='running')return;try{const src=refereeAudio.createBufferSource(),gain=refereeAudio.createGain();src.buffer=refereeBuffer;gain.gain.value=.45;src.connect(gain);gain.connect(refereeAudio.destination);src.start(0,7.86,.525)}catch(e){}}
 function updateOfficials(dt){
- const signal=M.refSignal;
+ const signal=M.refSignal,r=officials[0];
  if(signal!==lastRefSignal){lastRefSignal=signal;if(signal)refereeWhistle()}
- const gesture=refereeGesture(signal);
- for(let i=0;i<2;i++){
-  const r=officials[i],g=r.group,show=M.phase!=='aim';g.visible=show;if(r.detailed)r.detailed.group.visible=show;if(!show)continue;
-  const team=M.ball.owner?.team??M.ball.flight?.team??0,dir=direction(team),near=!!signal&&(M.setPiece||signal.age<2.1);
-  const tz=i===0?clamp((near?signal.z:M.ball.z)-dir*2.7,-17.5,17.5):dir*20.55,tx=i===0?-10.35:Math.abs(g.position.z-tz)>3.5?10.35:5.0;
-  if(!r.initialized){g.position.set(tx,0,tz);r.initialized=true}
-  const dx=tx-g.position.x,dz=tz-g.position.z,d=Math.hypot(dx,dz),step=refereeCutActive&&i===0?0:Math.min(d,dt*(i===0?4.8:5.9));if(step>0&&d>.001){g.position.x+=dx*step/d;g.position.z+=dz*step/d}
-  const lookX=near?signal.x:M.ball.x,lookZ=near?signal.z:M.ball.z;g.rotation.y=Math.atan2(lookX-g.position.x,lookZ-g.position.z);
-  r.walk+=step*2.7;const swing=Math.min(1,step/Math.max(.001,dt*2)),w=Math.sin(r.walk)*swing;
-  for(let j=0;j<2;j++){const s=j?1:-1;r.legs[j].rotation.x=s*w*.42;r.arms[j].rotation.x=-s*w*.36;r.arms[j].rotation.z=s*.07}
-  r.card.visible=false;for(const finger of r.fingers)finger.visible=false;
-  if(i===0&&(gesture.point>0||gesture.raise>0)){
-   const card=signal.card,arm=r.arms[0],facing=signal.kind==='free'?(direction(signal.team)<0?Math.PI:0):g.rotation.y;
-   g.rotation.y=facing+Math.atan2(Math.sin(g.rotation.y-facing),Math.cos(g.rotation.y-facing))*gesture.raise;
-   arm.rotation.x=mix(arm.rotation.x,-Math.PI*.48,gesture.point);
-   arm.rotation.x=mix(arm.rotation.x,Math.PI-.17,gesture.raise);arm.rotation.z=-.09-.05*gesture.raise;
-   if(gesture.raise>.70){if(card==='yellow'||card==='red'){r.card.material=card==='red'?officialRed:officialYellow;r.card.visible=true}else if(card==='two'){for(const finger of r.fingers)finger.visible=true}}
-  }
-  animateDetailedOfficial(r,i,signal,near,dx,dz,step,dt);
- }
+ const show=refereeCutActive&&!!signal;r.group.visible=show;if(r.detailed)r.detailed.group.visible=show;
+ if(!show){r.signal=null;return}
+ if(r.signal!==signal)placeDecisionOfficial(r,signal);
+ drawDecisionOfficial(r,signal);
 }
 function refreshMatchBadge(p,badge){
  const number=p.role+1+7*(p.substitute||0);if(badge.userData.number===number)return;
@@ -1676,11 +1754,10 @@ const aimGrid=$('aimGrid'),aimDock=$('aimDock'),aimHint=$('aimHint'),aimRay=new 
 let aimViewActive=false,savedFov=49,lastCameraDirection=0;
 let refereeCutActive=false,refereeReturn=null;
 const refereeCameraPos=new THREE.Vector3(),refereeCameraFocus=new THREE.Vector3();
-function refereeShotPlan(r,signal,aspect){
- // Stay on the court side of the official. A wider vertical composition
- // leaves the raised arm and the card in view even with a narrow phone screen.
- const dir=direction(signal.team),portrait=aspect<.9;
- return {x:r.x+(portrait?2.75:2.65),y:1.55,z:clamp(r.z+dir*(portrait?2.4:2.05),-20.8,20.8),focusY:1.28,fov:portrait?43:38};
+function refereeShotPlan(r,signal,aspect,angle){
+ // Three-quarter view from the front: clearly shows the face, palms and raised card.
+ const portrait=aspect<.9,frontX=Math.sin(angle),frontZ=Math.cos(angle),side=portrait?.83:1.25,dist=portrait?3.35:2.90;
+ return {x:clamp(r.x+frontX*dist+frontZ*side,-9.6,9.6),y:1.56,z:clamp(r.z+frontZ*dist-frontX*side,-19.7,19.7),focusY:1.39,fov:portrait?43:35};
 }
 function showRefereeBanner(signal){
  const banner=$('refereeBanner'),culprit=signal.culprit;
@@ -1706,7 +1783,8 @@ function syncRefereeCamera(dt){
   else{$('refereeBanner').hidden=true;if(refereeReturn){camera.position.copy(refereeReturn.position);camera.quaternion.copy(refereeReturn.quaternion);cameraFocus.copy(refereeReturn.focus);camera.fov=refereeReturn.fov;camera.updateProjectionMatrix();camera.updateMatrixWorld(true);refereeReturn=null}}
  }
  if(!active)return false;
- const r=officials[0].group.position,plan=refereeShotPlan(r,M.refSignal,camera.aspect);
+ const official=officials[0];if(official.signal!==M.refSignal)placeDecisionOfficial(official,M.refSignal);
+ const r=official.group.position,plan=refereeShotPlan(r,M.refSignal,camera.aspect,official.group.rotation.y);
  refereeCameraPos.set(plan.x,plan.y,plan.z);refereeCameraFocus.set(r.x,plan.focusY,r.z);
  // Cut to the new shot, then use a slight camera drift rather than sweeping across the court.
  const blend=entering?1:1-Math.exp(-dt*9);camera.position.lerp(refereeCameraPos,blend);
