@@ -81,6 +81,13 @@ function nearest(list,point){return list.reduce((best,p)=>!best||dist(p,point)<d
 function note(text,time=1.5){M.tip=text;M.tipTime=time}
 function ownGoal(team){return -direction(team)*20}
 function inArea(x,z,margin=0){return Math.hypot(Math.max(0,Math.abs(x)-1.5),20-Math.abs(z))<6+margin}
+// Measure from the attacked goal: the 6 m and 9 m lines are straight in
+// front of the goal and curved toward the wings.
+const OPPONENT_SHOT_MIN=6.20,OPPONENT_SHOT_MAX=9.35;
+function attackingArc(point,team){return Math.hypot(Math.max(0,Math.abs(point.x)-1.5),20-point.z*direction(team))}
+function opponentShotAllowed(p){const range=attackingArc(p,p.team);return p.role!==0&&activePlayer(p)&&range>=OPPONENT_SHOT_MIN&&range<=OPPONENT_SHOT_MAX}
+function arcDepth(x,radius){return 20-Math.sqrt(Math.max(.12,radius*radius-Math.pow(Math.max(0,Math.abs(x)-1.5),2)))}
+
 function legal(p,x,z){x=clamp(x,-9.65,9.65);z=clamp(z,-19.65,19.65);
  if(p.role===0){const g=ownGoal(p.team);return {x:clamp(x,-2.5,2.5),z:clamp(z,g>0?g-3.8:g+.35,g>0?g-.35:g+3.8)}}
  if(inArea(x,z,.24)){
@@ -144,6 +151,12 @@ function passingOptions(p,ux=0,uz=0){
   if(d<1.10)score-=3;if(d>20)score-=(d-20)*.50;
   if(q.role===6&&lead.z*dir>11&&lane>.85&&open>.8)score+=.65;
   if(p.role===0&&d>15)score-=(d-15)*.27;
+  if(p.team===1&&!directional){
+   const current=attackingArc(p,p.team),next=attackingArc(lead,p.team),approach=current-next;
+   // Prefer forward options during transition, then open players on the arc.
+   if(current>OPPONENT_SHOT_MAX)score+=clamp(approach,-7,7)*(.30+.20*profile.tactics)+(next<=OPPONENT_SHOT_MAX?1.25*safe:0);
+   else score+=(next<=OPPONENT_SHOT_MAX?.9*safe:-clamp((next-OPPONENT_SHOT_MAX)*.26,0,1.8))+(next<7.6?.4*safe:0);
+  }
   if(!directional&&M.lastPass?.to===p.id&&M.lastPass.from===q.id&&M.clock-M.lastPass.at<2.1)score-=1.1;
   if(!directional&&p.team===1&&profile.tactics<.75)score+=(1-profile.tactics)*.40*Math.sin(M.seed*.001+q.id*2.7+M.clock);
   if(directional)score+=6.2*dot-(dot<-.15?2.3:0);
@@ -249,14 +262,17 @@ function syncMotion(p,dt,attackTeam){
  if(owner)p.blockTime=0;
  if(p.throwAnim){p.throwAnim.age+=dt;if(p.throwAnim.age>=p.throwAnim.windup*2.08)p.throwAnim=null}
 }
-function launch(p,kind,target,x,z,y){const setPiece=M.setPiece?.taker===p?M.setPiece.kind:null;M.setPiece=null;const d=Math.hypot(x-p.x,z-p.z),windup=kind==='shot'?.36:.26,angle=Math.atan2(x-p.x,z-p.z);p.action=.35;p.throwAnim={kind,age:0,windup,angle,startAngle:p.angle,jump:kind==='shot'&&!setPiece&&p.role!==0&&d<13};p.vx=p.vz=0;
+function launch(p,kind,target,x,z,y){
+ // Final invariant: no red-team shot can be launched outside the real shooting zone.
+ if(kind==='shot'&&p.team===1&&!opponentShotAllowed(p))return false;
+ const setPiece=M.setPiece?.taker===p?M.setPiece.kind:null;M.setPiece=null;const d=Math.hypot(x-p.x,z-p.z),windup=kind==='shot'?.36:.26,angle=Math.atan2(x-p.x,z-p.z);p.action=.35;p.throwAnim={kind,age:0,windup,angle,startAngle:p.angle,jump:kind==='shot'&&!setPiece&&p.role!==0&&d<13};p.vx=p.vz=0;
  const release=fieldPose(p,false,false,false,{...p.throwAnim,age:windup}),xyz=localToMatch(p,release.ballLocal,angle),from={x:xyz[0],y:xyz[1],z:xyz[2]};
  M.ball.owner=null;M.ball.flight={kind,setPiece,team:p.team,from,to:{x,y,z},target,thrower:p,elapsed:-windup,duration:clamp(d/(kind==='shot'?20:13),.18,kind==='shot'?1.0:1.25),checked:false};M.aiWait=.45;M.stealWait=.35;
  if(kind==='shot'){
   const g=keeper(1-p.team),f=M.ball.flight,t=clamp((g.z-from.z)/(z-from.z||.001),.12,1);
   g.keeperSave={goalY:y,x:from.x+(x-from.x)*t,y:from.y+(y-from.y)*t+Math.sin(Math.PI*t)*.40,z:g.z,age:-windup,at:t*f.duration,duration:f.duration};
  }
- note(kind==='shot'?'STŘELA!':'PŘIHRÁVKA',.65)
+ note(kind==='shot'?'STŘELA!':'PŘIHRÁVKA',.65);return true
 }
 function pass(p,ux=0,uz=0,target=null){if(M.ball.owner!==p||M.setPiece?.kind==='seven'||(M.setPiece&&M.setPiece.ready>0))return;const q=target??passChoice(p,ux,uz);if(q&&activePlayer(q)&&q.team===p.team&&q.role!==0&&q!==p){M.manualKickoff=false;launch(p,'pass',q,q.x,q.z,1.35);selectNearestBall(true);if(target&&q.role===6)note('PŘIHRÁVKA NA PIVOTA',.85)}}
 function shoot(p,aim=0,aimPoint=null){if(M.ball.owner!==p||p.role===0||(M.setPiece&&M.setPiece.ready>0))return;const dir=direction(p.team),gz=dir*20,d=Math.hypot(p.x,gz-p.z),g=keeper(1-p.team);
@@ -265,7 +281,7 @@ function shoot(p,aim=0,aimPoint=null){if(M.ball.owner!==p||p.role===0||(M.setPie
  const spread=.09+clamp((d-6)*.013,0,.24);
  const x=aimPoint?aimPoint.x+(random()-.5)*spread:targetX+(random()<miss?(random()<.5?-1:1)*(1.2+random()*.9):(random()-.5)*.30);
  const y=aimPoint?aimPoint.y+(random()-.5)*spread:clamp(.42+random()*1.14+(random()<miss*.12?1.5:0),.25,2.45);
- launch(p,'shot',null,x,gz,y)
+ return launch(p,'shot',null,x,gz,y)
 }
 function controlPlayer(){const p=M.players[M.selected];return p?.team===0&&activePlayer(p)?p:(field(0)[2]||field(0)[0]||keeper(0))}
 // Držitel míče a adresát vlastní přihrávky mají přednost; jinak volíme nejbližšího hráče v poli.
@@ -480,13 +496,21 @@ function attackAnchor(p,ball,age,combo){
   }
  }
  const lead=role===6?8.2:role===1||role===5?7.2:role===3?4.5:5.7;
- const advance=clamp(progress+lead,-14,depth);
+ // Bring the opponent's backs to the curved 9 m line once the attack is
+  // established, while keeping the wings wide and the pivot near 6 m.
+  if(p.team===1&&role!==6&&role!==1&&role!==5){
+   const radius=role===3?9.12:8.95;
+   const arc=arcDepth(x,radius);
+   depth=mix(depth,Math.max(depth,arc),settled);
+  }
+  if(p.team===1&&role===6)depth=Math.max(depth,arcDepth(x,6.65));
+  const advance=clamp(progress+lead,-14,depth);
  return legal(p,x,dir*advance);
 }
 function makeAttackPlan(team,owner,dt){
  if(team===undefined){M.attackPlan=null;return}
  const profile=defenseProfile(team);
- if(!M.attackPlan||M.attackPlan.team!==team)M.attackPlan={team,age:0,refresh:0,targets:{},combo:null,nextCombo:3.0};
+ if(!M.attackPlan||M.attackPlan.team!==team)M.attackPlan={team,age:0,refresh:0,targets:{},combo:null,nextCombo:3.0,finish:team===1&&random()<mix(.42,.60,profile.tactics)?'drive':'outside'};
  const plan=M.attackPlan;plan.age+=dt;plan.refresh-=dt;if(plan.refresh>0)return;plan.refresh=profile.think;
  const dir=direction(team),ball=owner||M.ball,players=field(team),opponents=field(1-team),holder=owner?.team===team?owner:M.ball.flight?.target;
  if(plan.combo&&(plan.age-plan.combo.start>=3.6||[plan.combo.a,plan.combo.b].includes(holder?.role)))plan.combo=null;
@@ -529,7 +553,8 @@ function carrierTarget(p,dt){
  const profile=defenseProfile(p.team),dir=direction(p.team),opponents=field(1-p.team);
  let plan=M.carrierPlan;if(!plan||plan.id!==p.id)plan=M.carrierPlan={id:p.id,refresh:0,target:null};
  plan.refresh-=dt;if(plan.refresh>0&&plan.target)return plan.target;plan.refresh=profile.think;
- const depth=p.z*dir,settled=depth>7,near=depth>11,side=p.x<0?-1:1,goalDepth=x=>20-Math.sqrt(Math.max(.12,7.35*7.35-Math.pow(Math.max(0,Math.abs(x)-1.5),2)));
+ const depth=p.z*dir,range=attackingArc(p,p.team),settled=depth>7,near=range<10.5,side=p.x<0?-1:1;
+  const goalDepth=x=>arcDepth(x,6.65);
  const offsets=settled?[[0,2.1],[-1.5,1.65],[1.5,1.65],[-2.25,.25],[2.25,.25],[0,-.65]]:[[0,3.3],[-1.65,2.8],[1.65,2.8],[-2.5,1.9],[2.5,1.9]];
  let best=null,rank=-Infinity;
  for(const [dx,dz] of offsets){
@@ -537,12 +562,14 @@ function carrierTarget(p,dt){
   const targetDepth=Math.min(goalDepth(x),depth+dz),q=legal(p,x,targetDepth*dir);
   const room=roomAt(q,opponents,profile.anticipate),path=corridor(p,q,opponents,profile.anticipate*.5);
   const quality=shotQuality(q,p.team,opponents),advance=(q.z-p.z)*dir;
-  const score=Math.min(room,3.3)*(.64+.82*profile.tactics)+Math.min(path,2.4)*.52+advance*(near?.30:.73)+quality*1.65-Math.abs(q.x-p.x)*.12-(plan.target?dist(q,plan.target)*.13:0)-(room<.65?1.5:0);
+  const newRange=attackingArc(q,p.team),approach=range-newRange;
+   const score=Math.min(room,3.3)*(.64+.82*profile.tactics)+Math.min(path,2.4)*.52+advance*(near?.23:.55)+approach*(range>OPPONENT_SHOT_MAX?.78:.38)+quality*1.65+(newRange<=OPPONENT_SHOT_MAX&&range>OPPONENT_SHOT_MAX?.70:0)-Math.abs(q.x-p.x)*.12-(plan.target?dist(q,plan.target)*.13:0)-(room<.65?1.5:0);
   if(score>rank){rank=score;best=q}
  }
  plan.target=best||legal(p,p.x,dir*(depth+.8));return plan.target;
 }
 function shootOpponent(p){
+ if(!opponentShotAllowed(p))return false;
  const profile=defenseProfile(p.team),dir=direction(p.team),g=keeper(1-p.team),opponents=field(1-p.team),quality=shotQuality(p,p.team,opponents);
  const projectedX=g.x+(g.vx||0)*profile.anticipate*.35;
  const corners=[[-1.12,.36],[-1.12,1.61],[1.12,.36],[1.12,1.61],[-.83,.88],[.83,.88]];
@@ -554,20 +581,47 @@ function shootOpponent(p){
  }
  const error=(1-profile.accuracy)*.48+(1-quality)*.24,off=(!M.setPiece||M.setPiece.kind!=='seven')&&random()<clamp((1-quality)*(.36-profile.accuracy*.24)+(1-profile.accuracy)*.10,0,.33);
  const aimPoint={x:best.x+(random()-.5)*error+(off?Math.sign(best.x)*(.35+random()*.35):0),y:best.y+(random()-.5)*error};
- shoot(p,0,aimPoint);
+ return shoot(p,0,aimPoint);
 }
 function opponentDecision(p){
- const profile=defenseProfile(p.team),opponents=field(1-p.team),d=dist(p,{x:0,z:direction(p.team)*20}),pressure=roomAt(p,opponents,.10),quality=shotQuality(p,p.team,opponents);
- const best=passingOptions(p)[0],urgency=clamp(((M.attackPlan?.age||0)-5.8)/6.5,0,1),threshold=mix(.43,.55,profile.patient)-.105*urgency,mustRelease=p.hold>2.45||p.staticHold>2.05;
- const better=best&&best.safe>.58&&best.quality>quality+.12;
- const clearRange=d<11.1&&pressure>1.04&&quality>=threshold-.065&&p.hold>.70;
- const lateChance=urgency>.80&&d<12.5&&pressure>.78&&quality>.34&&p.hold>.58;
- if(d<14.2&&(quality>=threshold||clearRange||lateChance)&&(!better||p.hold>1.25||quality>.74||lateChance)){shootOpponent(p);return}
- if(best&&((best.safe>.48&&(better||pressure<1.03||p.hold>1.60&&best.progress>1.7))||mustRelease)){
-  if(mustRelease&&d<12.5&&quality>.40&&best.safe<.37){shootOpponent(p);return}
+ const profile=defenseProfile(p.team),opponents=field(1-p.team),range=attackingArc(p,p.team),pressure=roomAt(p,opponents,.10),quality=shotQuality(p,p.team,opponents);
+ const options=passingOptions(p),best=options[0],urgency=clamp(((M.attackPlan?.age||0)-5.8)/6.5,0,1),threshold=mix(.43,.55,profile.patient)-.105*urgency,mustRelease=p.hold>2.45||p.staticHold>2.05;
+ // From midfield and beyond 9 m, never shoot. Build up with a forward
+ // pass or keep dribbling into the attacking zone. Release under pressure.
+ if(!opponentShotAllowed(p)){
+  const forward=options.find(o=>o.safe>.43&&attackingArc(o.q,p.team)<range-1.6);
+  if(forward&&(p.hold>.55&&(pressure<1.3||forward.progress>2.0||p.hold>1.30))){pass(p,0,0,forward.q);return}
+  if(best&&(mustRelease||pressure<.92&&best.safe>.32&&p.hold>.55)){pass(p,0,0,best.q);return}
+  M.aiWait=profile.think;return;
+ }
+ // Shoot from the 9 m line if the lane is open; otherwise use combinations
+ // to release the pivot, wings or to penetrate closer to the 6 m area.
+ const inside=range<=7.55,better=options.find(o=>attackingArc(o.q,p.team)<=OPPONENT_SHOT_MAX&&o.safe>.58&&o.quality>quality+.12);
+ const drive=M.attackPlan?.finish==='drive'&&!inside;
+ if(drive){
+  // While actively dribbling, allow a little more time for penetration;
+  // the existing three-second stationary-ball rule still applies.
+  const driveRelease=p.staticHold>2.05||p.hold>4.0;
+  const close=options.find(o=>attackingArc(o.q,p.team)<=7.55&&o.safe>.30&&o.quality>=quality-.24);
+  if(close&&p.hold>.42){pass(p,0,0,close.q);return}
+  // Give the carrier time to attack the gap. If their holding window ends,
+  // continue with a safe outlet instead of automatically shooting at 9 m.
+  if(!driveRelease){
+   if(pressure<.88&&best&&best.safe>.45&&p.hold>.65){pass(p,0,0,best.q);return}
+   M.aiWait=profile.think;return;
+  }
+  const outlet=options.find(o=>o.safe>.48&&attackingArc(o.q,p.team)<range+.60&&o.q.id!==M.lastPass?.from);
+  if(outlet&&(M.attackPlan?.age||0)<11){pass(p,0,0,outlet.q);return}
+ }
+ const clearRange=pressure>1.04&&quality>=threshold-(inside?.09:.035)&&p.hold>.54;
+ const lateChance=urgency>.80&&pressure>.78&&quality>.34&&p.hold>.58;
+ if((quality>=threshold||clearRange||lateChance)&&(!better||p.hold>1.25||quality>.74||lateChance)&&p.hold>.38){shootOpponent(p);return}
+ if(better&&p.hold>.45){pass(p,0,0,better.q);return}
+ if(best&&((best.safe>.48&&(pressure<1.03||p.hold>1.60&&best.progress>1.2))||mustRelease)){
+  if(mustRelease&&quality>.34&&(inside||best.safe<.42)){shootOpponent(p);return}
   pass(p,0,0,best.q);return;
  }
- if(d<11.8&&mustRelease){shootOpponent(p);return}
+ if(mustRelease){shootOpponent(p);return}
  M.aiWait=profile.think;
 }
 function advance(dt,ux=0,uz=0,sprint=false){
