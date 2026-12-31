@@ -676,8 +676,8 @@ let updateHallScore=()=>{},paintCenterCrest=()=>{};
  const matLowerSteps=new THREE.MeshStandardMaterial({color:0x9b9da0,roughness:.89,envMapIntensity:.12});
  // Jeden model pro všechny tři druhy lavic, včetně čelní hrany sedáku,
  // dvojice širokých opěrných prken a vínového trubkového rámu.
- function addHallBench(x,seatY,z,w,yaw,depth=.36,baseY=seatY-.40){
-   audienceSeats.push({x,y:seatY,z,w,yaw});
+ function addHallBench(x,seatY,z,w,yaw,depth=.36,baseY=seatY-.40,kind='audience',footDrop=.435){
+   if(kind==='audience')audienceSeats.push({x,y:seatY+.037,z,w,yaw,drop:footDrop,tight:seatY>2.9,near:seatY<1});
    const c=Math.cos(yaw),s=Math.sin(yaw),back=-depth*.53;
    const box=(list,l,h,d,u,v,t)=>list.push([l,h,d,x+u*c+t*s,seatY+v,z-u*s+t*c,yaw]);
    const plank=(depth-.016)/3;
@@ -708,7 +708,7 @@ let updateHallScore=()=>{},paintCenterCrest=()=>{};
    const y=2.94+row*.355,z=-9.89-row*.45;
    for(const [x,w] of mainStandSections){
      riser.push([w,.34,.46,x,y+.10,z]);
-     addHallBench(x,y+.40,z,w,0,.33,y+.27);
+     addHallBench(x,y+.40,z,w,0,.33,y+.27,'audience',row===0?.435:.475);
    }
  }
  function beamItem(list,a,b,width,depth=width){list.push({a,b,width,depth});}
@@ -767,7 +767,8 @@ let updateHallScore=()=>{},paintCenterCrest=()=>{};
        hallBox(.11,3.65,.10,side*12.82,5.16,z+.13,matWindowPillar);
        hallBox(.12,.06,4.65,side*12.82,6.78,z+2.6,matGalvanized);
        for(let row=0;row<2;row++){
-         addHallBench(side*(11.84+row*.53),3.08+row*.24,z+2.6,4.55,Math.PI/2,.33,2.89+row*.24);
+         if(row===1)hallBox(.52,.24,4.60,side*12.37,3.01,z+2.6,matBase);
+          addHallBench(side*(11.84+row*.53),3.29+row*.24,z+2.6,4.55,Math.PI/2,.33,2.89+row*.24,'audience',row===0?.437:.47);
        }
      }
    }
@@ -779,8 +780,8 @@ let updateHallScore=()=>{},paintCenterCrest=()=>{};
      const yaw=-side*Math.PI/2;
      if(side===1){
        // Střídačky družstev u časoměřičů mají jen jedinou řadu.
-       addHallBench(11.12,.40,center,4.58,yaw,.43,0);
-       if(Math.abs(center-15.8)<10.5)teamBenchRows.push({x:11.12,y:.4375,z:center,yaw,drop:.4375,team:center<15.8?'blue':'red'});
+       addHallBench(11.12,.40,center,4.58,yaw,.43,0,'team');
+       if(Math.abs(center-15.8)<10.5)teamBenchRows.push({x:11.12,y:.437,z:center,w:4.58,yaw,drop:.437,near:true,team:center<15.8?'blue':'red'});
        continue;
      }
      lowerBenchPlatforms.push([.65,.32,4.42,side*11.145,.16,center]);
@@ -822,9 +823,19 @@ let updateHallScore=()=>{},paintCenterCrest=()=>{};
  }
  // Stolek zapisovatelů a časoměřičů na reklamní straně u středu hřiště.
  const deskMat=new THREE.MeshStandardMaterial({color:0xc69b61,roughness:.72,envMapIntensity:.22});
- hallBox(.74,.085,2.7,11.05,.82,15.8,deskMat);
- hallBox(.08,.72,2.59,10.72,.40,15.8,deskMat);
- for(const z of [14.55,17.05])hallBox(.65,.72,.07,11.05,.40,z,deskMat);
+ // Leave room between the desk and wall for seated timekeepers, entirely off court.
+ hallBox(.77,.085,2.7,10.78,.82,15.8,deskMat);
+ hallBox(.08,.72,2.59,10.43,.40,15.8,deskMat);
+ for(const z of [14.55,17.05])hallBox(.69,.72,.07,10.78,.40,z,deskMat);
+ for(const z of [15.25,16.35]){
+  hallBox(.34,.055,.36,11.27,.425,z,matSeatFrame);
+  hallBox(.045,.40,.34,11.44,.64,z,matSeatFrame);
+  for(const dz of [-.13,.13])for(const x of [11.14,11.39])hallBox(.035,.40,.035,x,.20,z+dz,matMetal);
+ }
+ // Timekeeping console, monitor, score sheets and two bottles on the tabletop.
+ hallBox(.32,.055,.51,10.75,.885,15.8,matMetal);hallBox(.19,.035,.28,10.73,.931,15.8,matDarkWindow);
+ hallBox(.035,.27,.39,10.65,1.02,15.25,matDarkWindow);hallBox(.014,.22,.34,10.674,1.02,15.25,matGlass);
+ hallBox(.27,.012,.34,10.79,.873,16.35,matWall);hallBox(.038,.014,.20,10.81,.89,16.52,matNavySteel);
  // Vlastní textové materiály; fotografie sloužily jako předloha, ne pozadí.
  const hallSignCache=new Map();
  function hallSign(text,bg,fg){
@@ -898,16 +909,116 @@ let updateHallScore=()=>{},paintCenterCrest=()=>{};
  const hallScoreMat=new THREE.MeshBasicMaterial({map:clockTex});
  signAt(3.82,.99,0,5.27,36.126,Math.PI,hallScoreMat);
  let scoreCache='';updateHallScore=()=>{const sec=Math.floor(M.clock),time=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0'),key=M.score.join(':')+time;if(key===scoreCache)return;scoreCache=key;clockPaint.fillStyle='#10171c';clockPaint.fillRect(0,0,512,128);clockPaint.textAlign='center';clockPaint.fillStyle='#ced7da';clockPaint.font='bold 21px Arial';clockPaint.fillText('CEMENT',85,27);clockPaint.fillText('HOSTÉ',427,27);clockPaint.font='bold 55px monospace';clockPaint.fillStyle='#ffb157';clockPaint.fillText(M.score[0],85,92);clockPaint.fillText(M.score[1],427,92);clockPaint.fillStyle='#f9dd74';clockPaint.font='bold 43px monospace';clockPaint.fillText(time,256,89);clockTex.needsUpdate=true};
- // Static, seated spectators: a few shared geometries and no per-frame animation.
+ // Instanced spectator and bench models with varied silhouettes, clothes and seated poses.
  let fanSeed=9203;const randomFan=()=>((fanSeed=(Math.imul(fanSeed,1664525)+1013904223)>>>0)/4294967296);
- const fans=[];for(const row of audienceSeats){
-  const n=Math.floor(row.w/.78),team=row.x>10&&row.y<.55&&Math.abs(row.z-15.8)<10.5;
-  for(let i=0;i<n;i++){if(randomFan()>(team?.87:mobile?.47:.66))continue;const local=(i+.5-n/2)*row.w/n+(randomFan()-.5)*.11;fans.push({x:row.x+local*Math.cos(row.yaw),z:row.z-local*Math.sin(row.yaw),y:row.y,yaw:row.yaw,shirt:team?(row.z<15.8?0x1767b8:0xc52c41):[0x1d528e,0xeeeeeb,0x344055,0x3e4543,0xa65252,0xc3b5a2][Math.floor(randomFan()*6)],skin:[0xd7a37d,0xc79068,0xe4bf9e,0x986c51][Math.floor(randomFan()*4)]})}
+ const pick=a=>a[Math.floor(randomFan()*a.length)],fanSkin=[0xd7a37d,0xc79068,0xe4bf9e,0x986c51,0xb38362,0xe5ae8a],
+ fanHair=[0x302820,0x4e3a2a,0x241e1b,0x9a7848,0x624834,0x96928a,0x3c2b23],
+ fanShirts=[0x244d7c,0x215ea1,0xe5e4dc,0x344055,0x57534c,0x923942,0xb79979,0x3e615b,0x6a7283,0x314155,0x8b7b63],
+ fanPants=[0x262e3b,0x465776,0x343b47,0x64625d,0x22272b,0x374b69];
+ const lathe=(points,n)=>new THREE.LatheGeometry(points.map(([x,y])=>new THREE.Vector2(x,y)),n);
+ const fanShapes={round:new THREE.SphereGeometry(1,8,4),limb:new THREE.CylinderGeometry(.88,1,1,7,1),
+ torso:lathe([[.73,-1],[.80,-.75],[.79,-.28],[.92,.31],[1,.70],[.85,.89],[.49,1],[0,1]],8),
+ head:lathe([[0,-1],[.49,-.93],[.76,-.70],[.94,-.30],[1,.14],[.92,.56],[.62,.86],[0,1]],8),
+ hair:new THREE.SphereGeometry(1,8,4,0,Math.PI*2,0,Math.PI*.61),box:new THREE.BoxGeometry(1,1,1)};
+ const fanBatches=new Map(),fanMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.82,metalness:0});
+ const fanObj=new THREE.Object3D(),fanUp=new THREE.Vector3(0,1,0),fanA=new THREE.Vector3(),fanB=new THREE.Vector3(),fanAxis=new THREE.Vector3();
+ function fanPosition(f,x,y,z,out){const a=Math.cos(f.yaw),b=Math.sin(f.yaw),k=f.scale||1;return out.set(f.x+(x*a+z*b)*k,f.y+y*k,f.z+(-x*b+z*a)*k)}
+ function fanStamp(kind,color){fanObj.updateMatrix();if(!fanBatches.has(kind))fanBatches.set(kind,[]);fanBatches.get(kind).push({matrix:fanObj.matrix.clone(),color})}
+ function fanPart(f,kind,x,y,z,sx,sy,sz,color,pitch=0,roll=0,turn=0){
+  const k=f.scale||1;fanPosition(f,x,y,z,fanObj.position);fanObj.rotation.set(pitch,f.yaw+turn,roll,'YXZ');fanObj.scale.set(sx*k,sy*k,sz*k);fanStamp(kind,color);
  }
- const fanGeo=new THREE.SphereGeometry(1,8,6),fanMat=mat(0xffffff,.91),fanObj=new THREE.Object3D(),fanMesh=new THREE.InstancedMesh(fanGeo,fanMat,fans.length*7);
- let fi=0;function fanPart(f,x,y,z,sx,sy,sz,color){const a=Math.cos(f.yaw),b=Math.sin(f.yaw);fanObj.position.set(f.x+x*a+z*b,f.y+y,f.z-x*b+z*a);fanObj.rotation.set(0,f.yaw,0);fanObj.scale.set(sx,sy,sz);fanObj.updateMatrix();fanMesh.setMatrixAt(fi,fanObj.matrix);fanMesh.setColorAt(fi++,new THREE.Color(color))}
- for(const f of fans){fanPart(f,0,.29,-.025,.195,.255,.13,f.shirt);fanPart(f,0,.62,.03,.105,.132,.102,f.skin);fanPart(f,0,.695,.012,.103,.071,.104,0x41352d);for(const q of [-1,1]){fanPart(f,q*.105,.05,.22,.091,.087,.235,0x293342);fanPart(f,q*.10,-.14,.36,.078,.195,.073,0x333b45)}}
- hallDecor.add(fanMesh);flushHall();
+ function fanLimb(f,a,b,width,color,depth=width){
+  fanPosition(f,...a,fanA);fanPosition(f,...b,fanB);fanAxis.subVectors(fanB,fanA);const len=fanAxis.length(),k=f.scale||1;
+  if(len<.001)return;fanObj.position.copy(fanA).lerp(fanB,.5);fanObj.quaternion.setFromUnitVectors(fanUp,fanAxis.divideScalar(len));fanObj.scale.set(width*k,len+.035*k,depth*k);fanStamp('limb',color);
+ }
+ function fanAt(row,offset,extra={}){
+  const a=Math.cos(row.yaw),b=Math.sin(row.yaw);
+  return {...row,x:row.x+offset*a,z:row.z-offset*b,shirt:pick(fanShirts),skin:pick(fanSkin),hair:pick(fanHair),pants:pick(fanPants),shoe:pick([0x343740,0xdddcd4,0x7d7771,0x243442]),scale:.89+randomFan()*.18,width:.91+randomFan()*.18,lean:(randomFan()-.35)*.12,turn:(randomFan()-.5)*.23,pose:Math.floor(randomFan()*4),...extra};
+ }
+ // Models have recognizable human proportions, arms, shoes and natural postures.
+ // Detail is concentrated in the nearby rows and střídačky; no per-frame crowd updates.
+ function seatedFan(f){
+  const close=f.near||!!f.team||f.staff||f.coach,athlete=!!f.team&&!f.coach,track=!!f.coach||f.staff,standing=!!f.standing;
+  const w=f.width,lean=f.lean,shirt=f.shirt,skin=f.skin,base=standing?.89:.085;
+  const headY=base+.675,shoulderY=base+.44,neckY=base+.525,hipZ=-.025,shoulderZ=hipZ+lean,headZ=shoulderZ+.021;
+  const legColor=athlete?0x252c39:f.pants,armColor=track?shirt:skin;
+  fanPart(f,'torso',0,base+.24,hipZ+lean*.55,.195*w,.255,.128,shirt,lean*1.1);
+  fanPart(f,'round',0,base-.016,hipZ,.149*w,.099,.115,legColor);
+  fanPart(f,'limb',0,neckY,shoulderZ,.056,.075,.057,skin);
+  fanPart(f,'head',0,headY,headZ,.101,.132,.096,skin,0,0,f.turn);
+  fanPart(f,'hair',0,headY+.016,headZ-.010,.106,.133+(f.pose===2?.016:0),.103,f.hair,0,0,f.turn);
+  if(close){
+   for(const q of [-1,1]){
+    fanPart(f,'round',q*.099,headY-.006,headZ-.006,.020,.035,.018,skin);
+    fanPart(f,'round',q*.037,headY+.026,headZ+.091,.010,.009,.006,0x3d3632,0,0,f.turn);
+   }
+   fanPart(f,'round',0,headY-.004,headZ+.098,.023,.028,.024,skin);
+   fanPart(f,'round',0,headY-.053,headZ+.089,.029,.005,.006,0x946959);
+  }
+  for(const q of [-1,1]){
+   const hip=[q*.098*w,base,hipZ],kneez=standing?.015:f.tight?.22:f.x<-10&&f.x>-10.7?.24:.29,
+   knee=[q*(standing?.112:.126)*w,standing?.465:base-.039,kneez+q*.017*f.pose],
+   floor=standing?0:-(f.drop||.435)/(f.scale||1),ankle=[q*.121*w,floor+.085,kneez+.016],toe=[ankle[0],floor+.038,ankle[2]+.057];
+   if(athlete){
+    const hem=hip.map((v,i)=>v+(knee[i]-v)*.66);fanLimb(f,hip,hem,.094,legColor,.10);fanLimb(f,hem,knee,.075,skin);fanLimb(f,knee,ankle,.062,skin);
+    const sock=ankle.map((v,i)=>v+(knee[i]-v)*.35);fanLimb(f,sock,ankle,.065,0xe7ebeb);
+   }else{fanLimb(f,hip,knee,.090,legColor,.087);fanLimb(f,knee,ankle,.073,legColor,.070)}
+   if(close)fanPart(f,'round',...knee,.071,.071,.075,athlete?skin:legColor);
+   fanPart(f,'round',...toe,.079,.047,.125,athlete?0xe2e5e7:f.shoe);
+   if(close)fanPart(f,'box',toe[0],floor+.012,toe[2]+.008,.147,.020,.195,0x30343a);
+   const shoulder=[q*.179*w,shoulderY,shoulderZ],elbow=[q*.214*w,base+.215,shoulderZ+.057];
+   let hand=[q*.126*w,base+.053,kneez-.018];
+   if(f.pose===1&&!standing){hand=[q*.063,base+.37,shoulderZ+.23];elbow[1]+=.055;elbow[2]+=.08}
+   if(f.pose===2||f.coach){hand=[-q*.065,base+.31,shoulderZ+.16];elbow[1]+=.055;elbow[2]+=.045}
+   if(standing&&!f.coach){hand=[q*.225,base-.10,shoulderZ+.03];elbow[1]=base+.15}
+   if(f.staff){hand=[q*.12,base+.38,shoulderZ+.34];elbow[1]=base+.29;elbow[2]+=.10}
+   const sleeve=shoulder.map((v,i)=>v+(elbow[i]-v)*.47);
+   fanLimb(f,shoulder,track?elbow:sleeve,.086,shirt);if(!track)fanLimb(f,sleeve,elbow,.060,skin);
+   fanLimb(f,elbow,hand,.049,armColor);fanPart(f,'round',...hand,.047,.055,.036,skin);
+   if(athlete&&close){const a=shoulder.map((v,i)=>v+(elbow[i]-v)*.35);fanLimb(f,a,sleeve,.089,0xe9ebeb)}
+  }
+  if(athlete){
+   fanPart(f,'box',0,base+.42,shoulderZ+.113,.29*w,.040,.026,0xf0f0ee);
+   fanPart(f,'box',-.087,base+.35,shoulderZ+.132,.049,.044,.014,0xe9ecec);
+  }else if(!track&&f.scarf){
+   fanPart(f,'box',0,neckY-.045,shoulderZ+.117,.235,.055,.037,0x245d9c);
+   for(const q of [-1,1]){fanPart(f,'box',q*.064,base+.325,shoulderZ+.145,.064,.23,.025,0x2464ac,0,q*.08);fanPart(f,'box',q*.064,base+.275,shoulderZ+.163,.069,.065,.016,0xeceee9)}
+  }
+ }
+ const fans=[];
+ for(const row of audienceSeats){
+  const n=Math.floor(row.w/(row.near?.65:.68));
+  for(let i=0;i<n;i++){
+   const filled=row.near?(mobile?.64:.79):(mobile?.53:.70);
+   if(randomFan()>filled)continue;
+   const pos=(i+.5-n/2)*row.w/n+(randomFan()-.5)*.07;fans.push(fanAt(row,pos,{scarf:randomFan()<.29}));
+  }
+ }
+ // Separate team areas: substitute players in blue and red, coaches and equipment.
+ // Purely decorative; the game roster and sanctions are not modified.
+ const teamSlots={blue:0,red:0};
+ for(const row of teamBenchRows){
+  const blue=row.team==='blue',color=blue?0x1767b8:0xc52c41,slot=teamSlots[row.team]++;
+  for(const [i,offset] of [-1.40,-.68,.04,.76].entries())fans.push(fanAt(row,offset,{team:row.team,shirt:color,pants:0x26303d,scale:.98+randomFan()*.05,pose:i%3,lean:.05}));
+  const bag=fanAt(row,1.70,{y:0,scale:1,lean:0});
+  fanPart(bag,'round',0,.17,.13,.30,.15,.19,0x28313a);fanPart(bag,'box',0,.18,.27,.38,.15,.08,color);fanPart(bag,'box',0,.30,.12,.17,.025,.060,0x171e25);
+  const towel=fanAt(row,1.56,{scale:1});fanPart(towel,'box',0,.028,-.025,.34,.055,.24,blue?0xe9efed:0xc43e47);
+  for(let i=0;i<3;i++){const bottle=fanAt(row,1.28+i*.19,{y:0,scale:1});fanPart(bottle,'limb',0,.12,.38,.032,.22,.032,i===1?0xe3e6e5:0x3e88b1);fanPart(bottle,'limb',0,.238,.38,.024,.035,.024,0x293d53)}
+  if(blue?slot===1:slot===0){
+   const offset=blue?2.01:-2.01;fans.push(fanAt(row,offset,{x:10.80,y:0,scale:1,shirt:blue?0x27435d:0x54323b,pants:0x232b34,coach:true,standing:true,pose:2,turn:.05}));
+  }
+ }
+ for(const z of [15.25,16.35]){
+  fans.push(fanAt({x:11.27,y:.452,z,w:.4,yaw:-Math.PI/2,drop:.452,near:true},0,{staff:true,shirt:z<16?0x32465d:0x5d6570,pants:0x292f39,scale:.94,pose:0,lean:.085}));
+  const bottle={x:10.90,y:.865,z:z-.26,yaw:0,scale:1};fanPart(bottle,'limb',0,.09,0,.028,.166,.028,0x74a7c8);fanPart(bottle,'limb',0,.181,0,.022,.025,.022,0xdedbd4);
+ }
+ for(const f of fans)seatedFan(f);
+ for(const [kind,items] of fanBatches){
+  const mesh=new THREE.InstancedMesh(fanShapes[kind],fanMat,items.length);mesh.name='Publikum a lavičky – '+kind;
+  for(let i=0;i<items.length;i++){mesh.setMatrixAt(i,items[i].matrix);mesh.setColorAt(i,new THREE.Color(items[i].color))}
+  mesh.computeBoundingSphere();hallDecor.add(mesh);
+ }
+ flushHall();
 
 }
  // The original training artwork, including the two slogans and cement bag,
