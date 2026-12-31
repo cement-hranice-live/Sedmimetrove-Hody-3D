@@ -74,7 +74,10 @@ function kickoff(team,msg){M.setPiece=null;for(const p of M.players){const dir=d
 function move(p,tx,tz,dt,speed){let dx=tx-p.x,dz=tz-p.z,l=Math.hypot(dx,dz),v=Math.min(speed,l/dt);
  if(l>.001){dx*=v/l;dz*=v/l}else dx=dz=0;
  const oldX=p.x,oldZ=p.z,pt=legal(p,p.x+dx*dt,p.z+dz*dt);p.x=pt.x;p.z=pt.z;p.vx=(p.x-oldX)/dt;p.vz=(p.z-oldZ)/dt;
- const moveSpeed=Math.hypot(p.vx,p.vz);p.step+=moveSpeed*dt*2.7;
+ const moveSpeed=Math.hypot(p.vx,p.vz);
+ // Shorter, quicker steps at walking speed and longer strides at a run.
+ // Advance the animation by actual distance, not time spent pushing the joystick.
+ p.step+=moveSpeed*dt*(p.role===0?2.7:4.05+1.85*(1-clamp(moveSpeed/3.8,0,1)));
  if(moveSpeed>.10){const ang=Math.atan2(p.vx,p.vz),delta=Math.atan2(Math.sin(ang-p.angle),Math.cos(ang-p.angle));p.angle+=delta*Math.min(1,dt*12)}
 }
 // Evaluate the actual passing corridor, not just space around the receiver.
@@ -122,60 +125,72 @@ function throwKey(t,shot){
  return [keys[end][1],keys[end][2]].map(v=>[-v[0],v[1],v[2]]);
 }
 function fieldPose(p,holder=false,defending=false,receiver=false,override=null){
- const m=p.motion||{x:0,z:0,def:defending?1:0,hold:holder?1:0,receive:0},tr=override||p.throwAnim;
+ const m=p.motion||{x:0,z:0,def:defending?1:0,hold:holder?1:0,receive:0,breath:0},tr=override||p.throwAnim;
  const sn=Math.sin(p.angle),cs=Math.cos(p.angle),vx=m.x*cs-m.z*sn,vz=m.x*sn+m.z*cs,vel=Math.hypot(vx,vz),run=clamp(vel/3.8,0,1),move=clamp(vel/.65,0,1),sideMove=vel>.01?vx/vel:0,forward=vel>.01?vz/vel:0;
  const def=p.role===0?Math.max(.7,m.def):m.def,hold=holder?Math.max(m.hold,.65):m.hold,receive=m.receive,throwT=tr?tr.age/tr.windup:0,shot=tr?.kind==='shot';
  const throwWeight=tr?1-ease((throwT-1.6)/.45):0,prep=tr?Math.sin(Math.PI*clamp(throwT/.85,0,1)):0;
  const jump=shot&&tr?.jump?Math.sin(Math.PI*clamp((throwT-.48)/1.50,0,1))*.29:0;
  const gait=p.step,weight=Math.sin(gait)*move;
- const bob=(.010+.019*run)*Math.cos(gait*2)*move,root=-.095*def-.025*run-.045*prep+bob+jump;
+ // A defender stays low and shuffles laterally instead of crossing the feet.
+ const shuffle=def*ease((Math.abs(sideMove)-.20)/.65)*(1-throwWeight),strideBlend=ease(vel/.75);
+ const breath=.005*Math.sin(m.breath||0)*(1-move)*(1-throwWeight);
+ const bob=(.007+.018*run)*(1-.55*shuffle)*Math.cos(gait*2)*strideBlend,root=-.085*def-.035*run-.045*prep-.025*shuffle+bob+jump+breath;
  const drive=tr?Math.sin(Math.PI*clamp((throwT-.70)/.75,0,1))*throwWeight:0;
  const coil=tr?Math.sin(Math.PI*clamp(throwT/.85,0,1))*throwWeight:0;
- const pitch=.10*forward*run+.09*def+.12*drive-.045*coil,roll=-.065*sideMove*run+.022*weight-.035*coil+.035*drive;
- const twist=-.10*weight*(1-def)-.28*coil+.24*drive,ct=Math.cos(twist),st=Math.sin(twist);
+ const pitch=.13*forward*run+.105*def+.12*drive-.045*coil,roll=-.075*sideMove*run+.022*weight-.035*coil+.035*drive;
+ const twist=-.12*weight*(1-.82*def)-.28*coil+.24*drive,ct=Math.cos(twist),st=Math.sin(twist);
  const torso=(x,y,z)=>{const a=clamp((y-1)/.45,0,1),tx=x+(x*ct+z*st-x)*a,tz=z+(-x*st+z*ct-z)*a;return [tx+roll*(y-1),y+root,tz+pitch*(y-1)]};
  const limbs=[];
  for(const side of [-1,1]){
   const phase=((p.step/(2*Math.PI)+(side===1?.5:0))%1+1)%1;
-  const stance=phase<.60,u=stance?phase/.60:(phase-.60)/.40;
-  const travel=stance?mix(1,-1,u):mix(-1,1,ease(u)),lift=stance?0:Math.sin(Math.PI*u)*(.09+.10*run)*move;
-  const stride=(.12+.25*run)*(1-.24*def)*move,wide=.115+.09*def;
-  const hip=[side*.107+.025*weight,.98+root,0];
-  const ankle=[side*wide+travel*stride*sideMove,.12+lift+jump,travel*stride*forward+.025];
+  const stanceEnd=mix(.63,.55,run)+.07*shuffle,stance=phase<stanceEnd,u=stance?phase/stanceEnd:(phase-stanceEnd)/(1-stanceEnd);
+  const travel=stance?mix(1,-1,u):mix(-1,1,ease(u)),lift=stance?0:Math.sin(Math.PI*u)*(.08+.13*run)*(1-.62*shuffle)*strideBlend;
+  const stride=(.11+.30*run)*(1-.20*def)*strideBlend,wide=.115+.105*def+.035*shuffle;
+  const hip=[side*.107+.032*weight*(1-.50*shuffle),.98+root,0];
+  // In a side shuffle the trailing foot closes the gap, never crosses the leading foot.
+  const lateral=travel*mix(stride,Math.min(stride,.15),shuffle)*sideMove;
+  const ankle=[side*Math.max(.075,wide+side*lateral),.12+lift+jump,travel*stride*forward+.025];
+  const footPitch=(stance?-.07*Math.sin(Math.PI*u):.25*Math.sin(2*Math.PI*u))*strideBlend*(1-.80*shuffle)*(1-throwWeight);
   if(tr){ankle[2]=mix(ankle[2],side===1?.20:-.16,throwWeight*.85);ankle[1]+=jump>0?(side===1?.075:.02)*Math.sin(Math.PI*clamp(throwT/2,0,1)):0}
   const leg=jointIK(hip,ankle,.445,.425,[side*.09,0,1]);
-  const shoulder=torso(side*.22,1.48,0),swing=-travel*.27*move;
-  // The arms stay close to the ribs; the forearms swing opposite the legs.
-  const runnerHand=torso(side*(.225-.018*run),1.05+.22*run+.065*Math.max(0,swing/.27),.055+.16*run+swing);
+  const shoulder=torso(side*.22,1.48,0),swing=-travel*(.13+.16*run)*strideBlend*mix(.55,1,Math.abs(forward))*(1-.65*shuffle);
+  // Opposite arm/leg swing; elbows bend more at speed, and stay beside the ribs.
+  const runnerHand=torso(side*(.231-.014*run),1.065+.21*run+.065*Math.max(0,swing/.29),.055+.13*run+swing);
   let hand=runnerHand;
-  // Keep the high defensive guard only when planted or moving slowly.
-  // Even a defender returning at speed uses a compact running arm action.
-  const guardWeight=p.role===0?def:def*(1-.88*ease((vel-.20)/2.15));
-  const guard=torso(side*(p.role===0?.37:mix(.34,.26,move)),1.44+.14*(1-run),.29);
+  // Keep a high guard while planted or shuffling; on a forward sprint the
+  // arms return to a compact running action.
+  const guardWeight=p.role===0?def:def*Math.max(.76*shuffle,1-.88*ease((vel-.20)/2.15));
+  const lead=side*sideMove*shuffle;
+  const guard=torso(side*(p.role===0?.37:mix(.32,.255,move)+.065*Math.max(0,lead)),1.44+.12*(1-run)+.045*lead,.30+.06*shuffle);
   hand=mix3(hand,guard,guardWeight);
-  const dribblePhase=((p.step/(Math.PI*1.35))%1+1)%1;
-  const dribbleDepth=Math.sin(Math.PI*dribblePhase);
-  const carry=side===-1?torso(-.21,1.19-.24*move*dribbleDepth,.34+.04*move):mix3(torso(.12,1.19,.34),runnerHand,move*.90);
+  const dribblePhase=((p.step/(Math.PI*1.65))%1+1)%1;
+  // The dribbling hand pushes the ball down, then waits above it for the rebound.
+  const push=Math.sin(Math.PI*clamp(dribblePhase/.45,0,1));
+  const carry=side===-1?torso(-.235,1.21-.19*strideBlend*push,.35+.06*strideBlend):mix3(torso(.13,1.19,.34),runnerHand,strideBlend*.93);
   hand=mix3(hand,carry,hold);
-  hand=mix3(hand,torso(side*.14,1.31,.45),receive*(1-hold));
+  const catchWeight=holder?clamp((p.catchTime||0)/.28,0,1):receive*(1-hold);
+  hand=mix3(hand,torso(side*.145,1.30,.45),catchWeight);
   if(tr){const k=throwKey(throwT,shot)[side===-1?0:1];hand=mix3(hand,torso(...k),throwWeight)}
-   else if(!holder&&hold<.25&&receive<.25){hand[0]=side*Math.max(.205+.018*run,side*hand[0]);}
+   else if(!holder&&hold<.25&&receive<.25){hand[0]=side*Math.max(.20+.018*run,side*hand[0]);}
   // Choose the elbow bend behind / below the shoulder rather than out sideways.
   // Keep the outward bend for the keeper, planted blocking and overhead throw only.
   const outward=Math.max(guardWeight*(p.role===0?1:.55),throwWeight);
   const hint=mix3([side*.035,-.85,-.65],[side*.80,-.52,-.13],outward);
   const arm=jointIK(shoulder,hand,.295,.275,hint);
-  limbs.push({side,hip,knee:leg.mid,foot:leg.end,shoulder,elbow:arm.mid,hand:arm.end});
+  limbs.push({side,hip,knee:leg.mid,foot:leg.end,footPitch,shoulder,elbow:arm.mid,hand:arm.end});
  }
  const right=limbs[0].hand,left=limbs[1].hand;
- const bounce=Math.pow(Math.sin(Math.PI*(((p.step/(Math.PI*1.35))%1+1)%1)),2);
- const moving=clamp(vel/.85,0,1);
+ const dribblePhase=((p.step/(Math.PI*1.65))%1+1)%1;
+ const moving=strideBlend*(1-clamp((p.catchTime||0)/.28,0,1));
+ // A smooth falling/rising arc with a sharp change of direction at floor contact.
+ const bounce=Math.pow(1-Math.abs(2*dribblePhase-1),2);
  let ballLocal=tr?right.map((n,i)=>n+(i===2?.065:0)):mix3(left,right,.5+.5*moving);
- if(!tr){ballLocal=[ballLocal[0],mix(ballLocal[1]+.045,.10,bounce*moving),ballLocal[2]+.07]}
+ if(!tr){ballLocal=[ballLocal[0],mix(ballLocal[1]+.045,.105,bounce*moving),ballLocal[2]+.075+.045*bounce*moving]}
  return {limbs,root,pitch,roll,twist,torso,ballLocal};
 }
 function syncMotion(p,dt,attackTeam){
- const m=p.motion||(p.motion={x:0,z:0,def:0,hold:0,receive:0});
+ const m=p.motion||(p.motion={x:0,z:0,def:0,hold:0,receive:0,breath:(p.id||0)*.81});
+ m.breath=((m.breath||0)+dt*2.2)%(Math.PI*2);
  const t=1-Math.exp(-dt*13),owner=M.ball.owner===p,receiving=M.ball.flight?.target===p&&M.ball.flight.kind==='pass'&&dist(p,M.ball)<2.7;
  m.x=mix(m.x,p.vx,t);m.z=mix(m.z,p.vz,t);m.def=mix(m.def,p.role!==0&&attackTeam!==undefined&&attackTeam!==p.team?1:0,t);
  m.hold=mix(m.hold,owner?1:0,t);m.receive=mix(m.receive,receiving||p.catchTime>0?1:0,t);
@@ -1279,8 +1294,7 @@ function updateCloseField(k,p,pose){
  for(const [index,name] of ['Right','Left'].entries()){
   const limb=pose.limbs[name==='Right'?0:1],thigh=joints[name+'UpLeg'],shin=joints[name+'Leg'],foot=joints[name+'Foot'];
   keeperLeg(thigh,shin,foot,world(limb.foot),world(limb.knee).sub(pos(thigh)));
-  const stepLift=clamp((limb.foot[1]-.12)/.20,0,1);
-  const stepPitch=(Math.sin(p.step+(index?Math.PI:0))*.16)*stepLift;
+  const stepPitch=limb.footPitch||0;
   setWorld(foot,new THREE.Quaternion().setFromAxisAngle(right,stepPitch).multiply(group.quaternion).multiply(feet[index]));
   const upper=joints[name+'Arm'],fore=joints[name+'ForeArm'],hand=joints[name+'Hand'];
   keeperLeg(upper,fore,hand,world(limb.hand),world(limb.elbow).sub(pos(upper)));
@@ -1484,8 +1498,9 @@ function renderPlayers(){const attackTeam=M.ball.owner?.team??M.ball.flight?.tea
   const shinEnd=foot.map((v,j)=>mix(v,knee[j],.42));segment(parts.socks,ix,shinEnd,foot,.069,p.role===0?pants:0xf1f0eb);
   }
   const f=limb.foot;
-  put(parts.shoes,ix,f[0],Math.max(.074,f[1]-.057),f[2]+.052,.084,.073,.147,p.team===0?0xe5ebef:0xeeeeeb);
-  put(parts.soles,ix,f[0],Math.max(.024,f[1]-.105),f[2]+.057,.088,.023,.153,0x384657);
+  const shoePitch=limb.footPitch||0,shoeY=Math.abs(Math.sin(shoePitch))*.10;
+  instance(parts.shoes,ix,...point(f[0],Math.max(.074,f[1]-.057)+shoeY,f[2]+.052),.084,.073,.147,angle,p.team===0?0xe5ebef:0xeeeeeb,shoePitch);
+  instance(parts.soles,ix,...point(f[0],Math.max(.024,f[1]-.105)+shoeY,f[2]+.057),.088,.023,.153,angle,0x384657,shoePitch);
   instance(parts.shoulders,ix,...shoulder,p.role===0?.097:.082,p.role===0?.100:.084,p.role===0?.103:.084,angle,c);
   const sleeveEnd=shoulder.map((v,j)=>mix(v,elbow[j],.46));
   if(p.role===0){
