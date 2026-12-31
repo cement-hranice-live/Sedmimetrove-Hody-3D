@@ -30,7 +30,7 @@ html:has(dialog[open]),body:has(dialog[open]){touch-action:pan-y}dialog{max-heig
 <div id="message" aria-live="polite"></div><div id="refereeBanner" hidden role="status"><span id="refereeSymbol" aria-hidden="true"></span><div><strong id="refereeDecision"></strong><small id="refereePlayer" hidden></small><small id="refereeRestart"></small></div></div><canvas id="mini" width="208" height="126" aria-label="Přehled hřiště"></canvas>
 <canvas id="aimGrid" hidden aria-hidden="true"></canvas><div id="aimDock" hidden><div><strong id="aimHint">Klepni do brány</strong><small>Vyber místo střely · zápas je pozastavený</small></div><button id="aimCancel">ZRUŠIT</button></div><div id="controls"><div id="joy" aria-label="Joystick"><div id="knob"></div></div><div id="actions"><div id="who">STŘEDNÍ SPOJKA</div><button id="pass">PŘIHRÁT</button><button id="shoot">STŘELA</button><button id="switch">PŘEPNOUT</button><button id="sprint">ZRYCHLIT</button></div></div>
 </div>
-<dialog id="menu"><h1 id="menuTitle">Zápas 7 proti 7</h1><p id="menuInfo">Ovládej Cement joystickem. PŘIHRÁT volí spoluhráče, NA PIVOTA přímo hráče na brankovišti. STŘELA otevře zamíření. Vlastní výhoz provádíš tlačítkem ROZEHRÁT. Oba týmy brání 6–0. Tlačítkem Pohled měníš kameru.</p><label id="lengthLabel">Délka poločasu<select id="length"><option value="180">3 minuty – rychlý zápas</option><option value="300">5 minut</option><option value="600">10 minut</option><option value="1800">30 minut – plný zápas</option></select></label><label id="difficultyLabel">Obtížnost soupeře<select id="difficulty"><option value="easy">Lehká</option><option value="medium" selected>Střední</option><option value="hard">Těžká</option></select></label><button id="start">ZAHÁJIT ZÁPAS</button><button id="resume" hidden>POKRAČOVAT</button><a href="./">Zpět do tréninku</a></dialog>
+<dialog id="menu"><h1 id="menuTitle">Zápas 7 proti 7</h1><p id="menuInfo">Ovládej Cement joystickem. PŘIHRÁT volí spoluhráče, NA PIVOTA přímo hráče na brankovišti. STŘELA otevře zamíření. Vlastní výhoz provádíš tlačítkem ROZEHRÁT. Oba týmy brání 6–0. Tlačítkem Pohled měníš kameru.</p><label id="lengthLabel">Délka poločasu<select id="length"><option value="180">3 minuty – rychlý zápas</option><option value="300">5 minut</option><option value="600">10 minut</option><option value="1800">30 minut – plný zápas</option></select></label><label id="difficultyLabel">Obtížnost soupeře<select id="difficulty"><option value="easy">Lehká</option><option value="medium" selected>Střední</option><option value="hard">Těžká</option><option value="expert">Expert</option></select></label><button id="start">ZAHÁJIT ZÁPAS</button><button id="resume" hidden>POKRAČOVAT</button><a href="./">Zpět do tréninku</a></dialog>
 <div id="error" hidden>3D grafiku se nepodařilo spustit. Zkus otevřít hru v prohlížeči s podporou WebGL. <a href="./">Zpět</a></div>
 <script type="module">
 import * as THREE from 'three';
@@ -40,9 +40,17 @@ const roles=['BRANKÁŘ','LEVÉ KŘÍDLO','LEVÁ SPOJKA','STŘEDNÍ SPOJKA','PRA
 const lanes=[0,-8,-4.7,0,4.7,8,0];
 // Six defenders cover distinct sectors along the straight and curved 6 m line.
 const zoneSlots=[0,-6.5,-4.15,-1.45,4.15,6.5,1.45];
-const matchDifficulty={easy:{zoneSpeed:2.55,challengeRange:2.15,step:1.04,challengeSpeed:2.85,stealRange:.64,stealChance:.23,stealDelay:1.65,intercept:.47,keeperSpeed:1.95,saveBonus:-.14},medium:{zoneSpeed:3.35,challengeRange:2.65,step:1.45,challengeSpeed:3.65,stealRange:.75,stealChance:.36,stealDelay:1.2,intercept:.61,keeperSpeed:2.5,saveBonus:0},hard:{zoneSpeed:4.05,challengeRange:3.35,step:1.95,challengeSpeed:4.35,stealRange:.91,stealChance:.55,stealDelay:.85,intercept:.76,keeperSpeed:3.1,saveBonus:.13}};
-const defenseProfile=team=>matchDifficulty[team===1?M.difficulty:'medium'];
-const M={difficulty:'medium',players:[],score:[0,0],half:1,clock:0,halfLength:180,phase:'menu',selected:3,ball:{owner:null,flight:null,x:0,y:.12,z:0},restart:0,manualKickoff:false,tip:'',tipTime:0,seed:4001,aiWait:0,stealWait:0,selectWait:0,aimOwner:null,goalPause:null};
+const matchDifficulty={
+ easy:{zoneSpeed:2.65,challengeRange:2.15,step:1.08,challengeSpeed:2.95,stealRange:.64,stealChance:.23,stealDelay:1.65,intercept:.47,keeperSpeed:1.95,saveBonus:-.12,think:.48,tactics:.32,cover:.30,anticipate:.10,attackSpeed:3.00,patient:.32,accuracy:.46},
+ medium:{zoneSpeed:3.25,challengeRange:2.70,step:1.48,challengeSpeed:3.65,stealRange:.75,stealChance:.36,stealDelay:1.20,intercept:.60,keeperSpeed:2.50,saveBonus:0,think:.30,tactics:.60,cover:.59,anticipate:.23,attackSpeed:3.25,patient:.57,accuracy:.68},
+ hard:{zoneSpeed:3.75,challengeRange:3.15,step:1.85,challengeSpeed:4.05,stealRange:.84,stealChance:.46,stealDelay:1.02,intercept:.70,keeperSpeed:2.90,saveBonus:.09,think:.22,tactics:.80,cover:.78,anticipate:.34,attackSpeed:3.50,patient:.76,accuracy:.83},
+ expert:{zoneSpeed:3.95,challengeRange:3.45,step:2.04,challengeSpeed:4.25,stealRange:.88,stealChance:.51,stealDelay:.91,intercept:.76,keeperSpeed:3.12,saveBonus:.13,think:.16,tactics:1,cover:.96,anticipate:.47,attackSpeed:3.68,patient:.90,accuracy:.95}
+};
+// Difficulty changes the opponent's decision quality; Cement always has capable
+// supporting players, regardless of the opponent setting.
+const homeProfile={...matchDifficulty.medium,think:.22,tactics:.85,cover:.78,anticipate:.32,attackSpeed:3.40};
+const defenseProfile=team=>team===1?matchDifficulty[M.difficulty]:homeProfile;
+const M={difficulty:'medium',defensePlans:[null,null],carrierPlan:null,lastPass:null,players:[],score:[0,0],half:1,clock:0,halfLength:180,phase:'menu',selected:3,ball:{owner:null,flight:null,x:0,y:.12,z:0},restart:0,manualKickoff:false,tip:'',tipTime:0,seed:4001,aiWait:0,stealWait:0,selectWait:0,aimOwner:null,goalPause:null};
 function random(){M.seed=(Math.imul(M.seed,1664525)+1013904223)>>>0;return M.seed/4294967296}
 const direction=team=>(team===0?-1:1)*(M.half===1?1:-1);
 function teamPlayers(team){return M.players.filter(p=>p.team===team)}
@@ -60,16 +68,16 @@ function legal(p,x,z){x=clamp(x,-9.65,9.65);z=clamp(z,-19.65,19.65);
   x=clamp(base+dx*k,-9.65,9.65);z=s*(20-dz*k);
  }return {x,z:clamp(z,-19.65,19.65)}
 }
-function startMatch(length=180,difficulty=M.difficulty){M.difficulty=Object.hasOwn(matchDifficulty,difficulty)?difficulty:'medium';M.halfLength=length;M.half=1;M.clock=0;M.score=[0,0];M.players=[];M.seed=4001;M.selectWait=0;M.aimOwner=null;M.goalPause=null;M.attackPlan=null;M.setPiece=null;M.teamWarnings=[0,0];M.refSignal=null;
+function startMatch(length=180,difficulty=M.difficulty){M.difficulty=Object.hasOwn(matchDifficulty,difficulty)?difficulty:'medium';M.halfLength=length;M.half=1;M.clock=0;M.score=[0,0];M.players=[];M.seed=4001;M.selectWait=0;M.aimOwner=null;M.goalPause=null;M.attackPlan=null;M.defensePlans=[null,null];M.carrierPlan=null;M.lastPass=null;M.setPiece=null;M.teamWarnings=[0,0];M.refSignal=null;
  for(let team=0;team<2;team++)for(let role=0;role<7;role++)M.players.push({id:team*7+role,team,role,x:0,z:0,vx:0,vz:0,angle:0,step:0,action:0,hold:0});
  M.phase='play';kickoff(0,'ZAČÁTEK ZÁPASU');
 }
-function setOwner(p,announce=false){const caught=M.ball.flight?.kind==='pass'&&M.ball.flight.target===p;p.catchTime=caught?.28:0;M.ball.owner=p;M.ball.flight=null;p.hold=0;p.staticHold=0;M.aiWait=.38;M.ball.x=p.x;M.ball.z=p.z;M.ball.y=1.1;
+function setOwner(p,announce=false){const flight=M.ball.flight,caught=flight?.kind==='pass'&&flight.target===p;M.lastPass=caught?{from:flight.thrower?.id,to:p.id,team:p.team,at:M.clock}:null;M.carrierPlan=null;p.catchTime=caught?.28:0;M.ball.owner=p;M.ball.flight=null;p.hold=0;p.staticHold=0;M.aiWait=.38;M.ball.x=p.x;M.ball.z=p.z;M.ball.y=1.1;
  selectNearestBall(true);
  if(announce)note(p.team===0?'CEMENT ZÍSKAL MÍČ':'MÍČ PRO SOUPEŘE',.8)
 }
 function kickoff(team,msg){M.setPiece=null;for(const p of M.players){const dir=direction(p.team);p.x=lanes[p.role]*.86;p.z=p.role===0?ownGoal(p.team)-Math.sign(ownGoal(p.team))*1.1:-dir*(p.role===6?3.2:7+Math.abs(p.x)*.24);if(p.role!==0&&p.team!==team){const t=zoneBase(p,0);p.x=t.x;p.z=t.z}p.vx=p.vz=0;p.angle=dir<0?Math.PI:0;p.action=0;p.keeperSave=null;p.throwAnim=null;p.catchTime=0;p.motion=null;p.step=0;}
- M.goalPause=null;M.attackPlan=null;const p=field(team).find(p=>p.role===3)||field(team)[0];p.x=0;p.z=0;setOwner(p);M.manualKickoff=team===0;M.restart=team===0?0:1.1;M.stealWait=1.4;note(msg,1.7)
+ M.goalPause=null;M.attackPlan=null;M.defensePlans=[null,null];M.carrierPlan=null;M.lastPass=null;const p=field(team).find(p=>p.role===3)||field(team)[0];p.x=0;p.z=0;setOwner(p);M.manualKickoff=team===0;M.restart=team===0?0:1.1;M.stealWait=1.4;note(msg,1.7)
 }
 function move(p,tx,tz,dt,speed){let dx=tx-p.x,dz=tz-p.z,l=Math.hypot(dx,dz),v=Math.min(speed,l/dt);
  if(l>.001){dx*=v/l;dz*=v/l}else dx=dz=0;
@@ -80,30 +88,50 @@ function move(p,tx,tz,dt,speed){let dx=tx-p.x,dz=tz-p.z,l=Math.hypot(dx,dz),v=Ma
  p.step+=moveSpeed*dt*(p.role===0?2.7:4.05+1.85*(1-clamp(moveSpeed/3.8,0,1)));
  if(moveSpeed>.10){const ang=Math.atan2(p.vx,p.vz),delta=Math.atan2(Math.sin(ang-p.angle),Math.cos(ang-p.angle));p.angle+=delta*Math.min(1,dt*12)}
 }
-// Evaluate the actual passing corridor, not just space around the receiver.
-function corridor(from,to,opponents){
- const dx=to.x-from.x,dz=to.z-from.z,l2=dx*dx+dz*dz;
- if(l2<.04)return 0;
+// Predict short movements instead of evaluating only the current frame.
+function predicted(p,time=.25){return {x:p.x+(p.vx||0)*time,z:p.z+(p.vz||0)*time}}
+function roomAt(point,opponents,time=0){let gap=5;for(const e of opponents)gap=Math.min(gap,dist(point,time?predicted(e,time):e));return gap}
+// Evaluate the complete passing corridor; endpoints are covered by roomAt.
+function corridor(from,to,opponents,time=0){
+ const dx=to.x-from.x,dz=to.z-from.z,l2=dx*dx+dz*dz;if(l2<.04)return 0;
  let clearance=4;
- for(const e of opponents){
-  const t=clamp(((e.x-from.x)*dx+(e.z-from.z)*dz)/l2,0,1);
+ for(const e0 of opponents){
+  const e=time?predicted(e0,time):e0,t=clamp(((e.x-from.x)*dx+(e.z-from.z)*dz)/l2,0,1);
   if(t>.12&&t<.96)clearance=Math.min(clearance,Math.hypot(e.x-from.x-dx*t,e.z-from.z-dz*t));
+ }return clearance;
+}
+// Shot quality models goal angle, distance, the closest defender, and whether
+// a throwing lane to the goal is open. It doesn't peek at the save RNG.
+function shotQuality(p,team,opponents=field(1-team)){
+ const dir=direction(team),goal={x:0,z:dir*20},depth=Math.max(.35,20-p.z*dir),d=dist(p,goal);
+ const openness=clamp(depth/Math.max(.4,d),0,1),space=roomAt(p,opponents,.12);
+ const lane=Math.max(corridor(p,{x:-1.1,z:goal.z},opponents,.10),corridor(p,{x:1.1,z:goal.z},opponents,.10));
+ let quality=.80-clamp((d-6)*.055,0,.60)-(.20*(1-openness))+.13*clamp((space-.8)/2,0,1)-.18*(1-clamp(lane/.9,0,1));
+ if(space<.84)quality-=.17*(1-space/.84);
+ return clamp(quality,0,1);
+}
+function passingOptions(p,ux=0,uz=0){
+ const dir=direction(p.team),opponents=field(1-p.team),profile=defenseProfile(p.team),input=Math.hypot(ux,uz),directional=input>.2;
+ const choices=[];
+ for(const q of field(p.team)){
+  if(q===p)continue;
+  const lead=legal(q,q.x+(q.vx||0)*profile.anticipate,q.z+(q.vz||0)*profile.anticipate),d=dist(p,lead);
+  const progress=(lead.z-p.z)*dir,open=roomAt(lead,opponents,profile.anticipate),lane=corridor(p,lead,opponents,profile.anticipate);
+  const dot=d>.01&&directional?((lead.x-p.x)*ux+(lead.z-p.z)*uz)/(d*input):0;
+  const quality=shotQuality(lead,p.team,opponents),safe=clamp(lane/1.4,0,1)*clamp(open/1.55,0,1);
+  let score=1.1*Math.min(open,3.8)+1.55*Math.min(lane,2.4)+progress*(.19+.09*profile.tactics)-d*.12+quality*(.65+profile.tactics*2.35);
+  if(lane<.85)score-=2.7*(.85-lane)/.85;
+  if(d<1.10)score-=3;if(d>20)score-=(d-20)*.50;
+  if(q.role===6&&lead.z*dir>11&&lane>.85&&open>.8)score+=.65;
+  if(p.role===0&&d>15)score-=(d-15)*.27;
+  if(!directional&&M.lastPass?.to===p.id&&M.lastPass.from===q.id&&M.clock-M.lastPass.at<2.1)score-=1.1;
+  if(!directional&&p.team===1&&profile.tactics<.75)score+=(1-profile.tactics)*.40*Math.sin(M.seed*.001+q.id*2.7+M.clock);
+  if(directional)score+=6.2*dot-(dot<-.15?2.3:0);
+  choices.push({q,score,safe,quality,progress,lane,open});
  }
- return clearance;
+ return choices.sort((a,b)=>b.score-a.score);
 }
-function passChoice(p,ux=0,uz=0){
- const dir=direction(p.team),opponents=field(1-p.team),input=Math.hypot(ux,uz),directional=input>.2;
- return field(p.team).filter(q=>q!==p).map(q=>{
-  const d=dist(q,p),f=(q.z-p.z)*dir,open=dist(nearest(opponents,q),q),lane=corridor(p,q,opponents);
-  const dot=d>.01&&directional?((q.x-p.x)*ux+(q.z-p.z)*uz)/(d*input):0;
-  let score=1.05*Math.min(open,3.8)+1.2*Math.min(lane,2.4)+f*.20-d*.16;
-  if(lane<.85)score-=2.2*(.85-lane)/.85;
-  if(d<1.15)score-=2.5;
-  if(q.role===6&&q.z*dir>11&&lane>.85&&open>.8)score+=.6;
-  if(directional)score+=5.8*dot-(dot<-.15?2:0);
-  return {q,score}
- }).sort((a,b)=>b.score-a.score)[0]?.q;
-}
+function passChoice(p,ux=0,uz=0){return passingOptions(p,ux,uz)[0]?.q}
 // Lightweight two-bone poses shared by the rendered players and the ball release.
 const mix=(a,b,t)=>a+(b-a)*t, ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
 const mix3=(a,b,t)=>a.map((v,i)=>mix(v,b[i],t));
@@ -245,7 +273,7 @@ function awardSetPiece(team,spot,kind='free',reason='FAUL',preferred=null,card=n
  const culprit=offender?{team:offender.team,number:offender.role+1+7*(offender.substitute||0)}:null;
  const dir=direction(team),goal=dir*20,place=kind==='seven'?{x:0,z:dir*12.75}:outsideFreeLine(spot.x,spot.z,team);
  const taker=preferred?.team===team&&preferred.role!==0&&activePlayer(preferred)?preferred:nearest(field(team),place);
- M.manualKickoff=false;M.restart=0;M.aimOwner=null;M.phase='play';M.attackPlan=null;
+ M.manualKickoff=false;M.restart=0;M.aimOwner=null;M.phase='play';M.attackPlan=null;M.defensePlans=[null,null];M.carrierPlan=null;
  for(const p of M.players){p.vx=p.vz=0;p.throwAnim=null;p.keeperSave=null;p.catchTime=0;p.motion=null;p.action=0;if(p===taker||!activePlayer(p))continue;
   if(p.role===0){if(kind==='seven'&&p.team!==team){p.x=0;p.z=goal-dir*1.05;p.angle=direction(p.team)<0?Math.PI:0}continue}
   if(kind==='seven'){const x=lanes[p.role]*.86+(p.role===6?1.8:0),z=dir*(p.team===team?8.3:9.5);p.x=x;p.z=z}
@@ -259,7 +287,7 @@ function awardSetPiece(team,spot,kind='free',reason='FAUL',preferred=null,card=n
  }
  taker.x=place.x;taker.z=place.z;taker.angle=Math.atan2(-place.x,goal-place.z);setOwner(taker);
  const label=kind==='seven'?'7M HOD':'VOLNÝ HOD',side=team===0?'CEMENT':'SOUPEŘ';
- const duration=card?3.05:2.20;
+ const duration=card?5.20:4.00;
  M.setPiece={team,taker,kind,ready:duration,wait:0,label:reason+' • '+label+' • '+side};
  M.refSignal={team,kind,card,reason,restartLabel:label,culprit,x:place.x,z:place.z,age:0,duration};
  M.stealWait=1.1;note(M.setPiece.label,duration);
@@ -286,7 +314,7 @@ function updateSetPiece(dt){
  const s=M.setPiece;if(!s)return false;
  for(const p of M.players){p.vx=p.vz=0;if(activePlayer(p))syncMotion(p,dt,s.team)}
  s.ready=Math.max(0,s.ready-dt);
- if(!s.ready&&s.team===1){s.wait+=dt;if(s.wait>.65){if(s.kind==='seven')shoot(s.taker);else pass(s.taker)}}
+ if(!s.ready&&s.team===1){s.wait+=dt;if(s.wait>.65){if(s.kind==='seven')shootOpponent(s.taker);else pass(s.taker)}}
  return true;
 }
 function defensiveAction(){const p=controlPlayer(),o=M.ball.owner;if(!o||o.team===0||o.role===0){switchPlayer();return}
@@ -324,83 +352,167 @@ function updateFlight(dt){let f=M.ball.flight;if(!f)return;
  }
  setOwner(g);note(save?'ZÁKROK BRANKÁŘE':'STŘELA MIMO',1.3);M.aiWait=.78
 }
+// Team defense shares a low-frequency plan: protect the sector, step out with
+// one defender, cover the vacated gap with neighbours and respect the pivot.
 function zoneBase(p,ballX=M.ball.x){
- // The goal area is a 6 m straight section with quarter circles around the posts.
- const shift=clamp(ballX*.14,-.85,.85),x=zoneSlots[p.role]+shift,r=6.55,dx=Math.max(0,Math.abs(x)-1.5);
- return {x,z:ownGoal(p.team)+direction(p.team)*Math.sqrt(Math.max(0,r*r-dx*dx))};
+ const active=field(p.team).sort((a,b)=>zoneSlots[a.role]-zoneSlots[b.role]),index=active.indexOf(p);
+ const slot=active.length===6?zoneSlots[p.role]:active.length>1?mix(-5.65,5.65,index/(active.length-1)):0;
+ const profile=defenseProfile(p.team),shift=clamp(ballX*(.12+.05*profile.cover),-1.10,1.10),x=clamp(slot+shift,-6.95,6.95);
+ return zoneArc(p,x,6.57);
 }
-function zoneChallenger(team,owner){
- if(!owner||owner.team===team||owner.role===0)return null;
- let best=null,near=defenseProfile(team).challengeRange;for(const p of field(team)){const d=dist(zoneBase(p,owner.x),owner);if(d<near){best=p;near=d}}return best;
+function zoneArc(p,x,r=6.57){
+ const dx=Math.max(0,Math.abs(x)-1.5);
+ return {x,z:ownGoal(p.team)+direction(p.team)*Math.sqrt(Math.max(.12,r*r-dx*dx))};
 }
-function zoneTarget(p,owner,challenger){
- const base=zoneBase(p,owner?.x??M.ball.x);if(p!==challenger||!owner)return base;
- // Only the defender in the threatened sector steps out, without chasing across court.
- const d=dist(base,owner),step=Math.min(defenseProfile(p.team).step,Math.max(0,d-.35)),k=step/Math.max(.001,d);
- return legal(p,base.x+(owner.x-base.x)*k,base.z+(owner.z-base.z)*k);
+function makeDefensePlan(team,attackTeam,owner,dt){
+ if(attackTeam===undefined||attackTeam===team){M.defensePlans[team]=null;return null}
+ const profile=defenseProfile(team),previous=M.defensePlans[team];
+ let plan=previous;if(!plan||plan.attackTeam!==attackTeam)plan=M.defensePlans[team]={attackTeam,refresh:0,targets:{},challenger:null};
+ plan.refresh-=dt;if(plan.refresh>0&&(!plan.challenger||activePlayer(plan.challenger)))return plan;
+ plan.refresh=profile.think;
+ const defenders=field(team),opponents=field(attackTeam),receiver=M.ball.flight?.kind==='pass'?M.ball.flight.target:null,
+ threat=owner?.team===attackTeam?owner:receiver||M.ball,point=predicted(threat,profile.anticipate*.70);
+ const bases=new Map(defenders.map(p=>[p,zoneBase(p,point.x)]));
+ let challenger=null,rank=Infinity;
+ if(threat.role!==0){
+  for(const p of defenders){
+   const base=bases.get(p),sector=dist(base,point),actual=dist(p,point);
+   if(sector>profile.challengeRange+.25&&actual>1.5)continue;
+   const cost=sector*.70+actual*.30-(previous?.challenger===p?.48:0);
+   if(cost<rank){rank=cost;challenger=p}
+  }
+ }
+ const vacated=challenger?bases.get(challenger):null,pivot=opponents.find(q=>q.role===6),targets={};
+ for(const p of defenders){
+  const base=bases.get(p);let x=base.x,r=6.57;
+  if(p===challenger){
+   const d=dist(base,point),step=Math.min(profile.step,Math.max(0,d-.45)),k=step/Math.max(.001,d);
+   targets[p.id]=legal(p,base.x+(point.x-base.x)*k,base.z+(point.z-base.z)*k);continue;
+  }
+  if(vacated&&Math.abs(vacated.x-base.x)<3.35){
+   x+=clamp((vacated.x-base.x)*.25*profile.cover,-.64,.64);
+   r+=.18*profile.cover;
+  }
+  if(pivot&&Math.abs(pivot.x-base.x)<1.50&&dist(base,pivot)<2.05){
+   // Stay goal-side of the pivot, rather than blindly following across the area.
+   x+=clamp((pivot.x-base.x)*.50*profile.cover,-.55,.55);r-=.10*profile.cover;
+  }
+  // Opposite-side defenders tuck inward slightly; wing defenders preserve width.
+  if(Math.abs(point.x)>3.10&&Math.sign(base.x)!==Math.sign(point.x))x+=Math.sign(point.x)*.30*profile.cover;
+  const spot=zoneArc(p,clamp(x,-7.0,7.0),r);targets[p.id]=legal(p,spot.x,spot.z);
+ }
+ plan.targets=targets;plan.challenger=challenger;return plan;
 }
 function faceBall(p,dt){const b=M.ball,wanted=Math.atan2(b.x-p.x,b.z-p.z);p.angle+=Math.atan2(Math.sin(wanted-p.angle),Math.cos(wanted-p.angle))*Math.min(1,dt*10)}
-// A shared, low-frequency plan gives each attacking role a different job.
+// A coordinated attack retains handball roles. The nearest backs offer an
+// outlet after a save, the wings maintain width, and the pivot seeks a gap.
 function attackAnchor(p,ball,age,combo){
- const dir=direction(p.team),role=p.role,bx=ball.x,progress=clamp(ball.z*dir,-9,16);
+ const dir=direction(p.team),role=p.role,bx=ball.x,progress=clamp(ball.z*dir,-19,16);
  const settled=clamp((progress-3)/6,0,1),base=lanes[role],phase=age*.85+p.role*.9;
  let x=base,depth=0;
  if(role===6){
-  x=clamp(bx*.43+Math.sin(phase)*1.25,-3.6,3.6);
-  depth=13.05;
+  x=clamp(bx*.36+Math.sin(phase)*1.45,-3.8,3.8);depth=13.12;
  }else if(role===1||role===5){
   const side=Math.sign(base),cut=(.5+.5*Math.sin(phase*.75))*settled;
-  // Keep the wings wide, then time a run along the outside of the 6 m arc.
-  x=side*(8.65-.95*cut);depth=15.4+cut*.6;
+  x=side*(8.60-1.05*cut);depth=15.3+cut*.75;
  }else{
-  x=base+clamp(bx*.12,-.75,.75)+Math.sin(phase)*.48*settled;
-  depth=role===3?9.0:10.1;
-  if(role!==3&&Math.sign(base)===Math.sign(bx))depth+=.5*settled;
-  // The crossing pair swaps paths at different depths and returns to shape.
+  x=base+clamp(bx*.16,-.95,.95)+Math.sin(phase)*.5*settled;
+  depth=role===3?9.35:10.1;if(role!==3&&Math.sign(base)===Math.sign(bx))depth+=.75*settled;
   if(combo&&(role===combo.a||role===combo.b)){
-   const t=clamp((age-combo.start)/3.6,0,1),blend=Math.sin(Math.PI*t);
-   const other=role===combo.a?combo.b:combo.a;
-   x+=(lanes[other]-base)*blend;
-   depth+=(role===combo.a?1.35:-1.55)*blend;
+   const t=clamp((age-combo.start)/3.6,0,1),blend=Math.sin(Math.PI*t),other=role===combo.a?combo.b:combo.a;
+   x+=(lanes[other]-base)*blend;depth+=(role===combo.a?1.35:-1.55)*blend;
   }
  }
- const advance=clamp(progress+(role===6?8:role===1||role===5?7.4:5.7),-5,depth);
+ const lead=role===6?8.2:role===1||role===5?7.2:role===3?4.5:5.7;
+ const advance=clamp(progress+lead,-14,depth);
  return legal(p,x,dir*advance);
 }
 function makeAttackPlan(team,owner,dt){
  if(team===undefined){M.attackPlan=null;return}
- if(!M.attackPlan||M.attackPlan.team!==team)M.attackPlan={team,age:0,refresh:0,targets:{},combo:null,nextCombo:3.5};
- const plan=M.attackPlan;plan.age+=dt;plan.refresh-=dt;
- if(plan.refresh>0)return;
- plan.refresh=.23;
+ const profile=defenseProfile(team);
+ if(!M.attackPlan||M.attackPlan.team!==team)M.attackPlan={team,age:0,refresh:0,targets:{},combo:null,nextCombo:3.0};
+ const plan=M.attackPlan;plan.age+=dt;plan.refresh-=dt;if(plan.refresh>0)return;plan.refresh=profile.think;
  const dir=direction(team),ball=owner||M.ball,players=field(team),opponents=field(1-team),holder=owner?.team===team?owner:M.ball.flight?.target;
  if(plan.combo&&(plan.age-plan.combo.start>=3.6||[plan.combo.a,plan.combo.b].includes(holder?.role)))plan.combo=null;
  // Only initiate a crossing when both participating backs are without the ball.
  if(plan.age>=plan.nextCombo&&ball.z*dir>5&&!plan.combo){
   const pairs=ball.x<0?[[3,4],[2,3]]:[[2,3],[3,4]];
-  const pair=pairs.find(pair=>!pair.includes(holder?.role));
-  if(pair){plan.combo={a:pair[0],b:pair[1],start:plan.age};plan.nextCombo=plan.age+7}
+  const pair=pairs.find(pair=>!pair.includes(holder?.role)&&pair.every(role=>players.some(p=>p.role===role)));
+  if(pair){plan.combo={a:pair[0],b:pair[1],start:plan.age};plan.nextCombo=plan.age+mix(10,5.5,profile.tactics)}
  }
  const chosen=[];
- for(const p of players){
-  if(p===holder)continue;
-  const anchor=attackAnchor(p,ball,plan.age,plan.combo),role=p.role;
-  const offsets=role===6?[[-1.4,0],[0,0],[1.4,0],[-.65,-.45],[.65,-.45]]:role===1||role===5?[[0,0],[0,-.8],[Math.sign(lanes[role])*.55,.6]]:[[0,0],[-.75,0],[.75,0],[0,-.8],[0,.85]];
+ // Plan the pivot and central outlet first, then the wings and backs.
+ const order=[6,3,1,5,2,4];
+ const ordered=players.slice().sort((a,b)=>order.indexOf(a.role)-order.indexOf(b.role));
+ for(const p of ordered){
+  if(p===holder&&owner===p)continue;
+  const anchor=attackAnchor(p,ball,plan.age,plan.combo),role=p.role,receiving=M.ball.flight?.kind==='pass'&&M.ball.flight.target===p;
+  if(receiving){plan.targets[p.id]=legal(p,M.ball.flight.to.x,M.ball.flight.to.z);chosen.push(plan.targets[p.id]);continue}
+  const offsets=role===6?[[-1.55,0],[0,0],[1.55,0],[-.65,-.65],[.65,-.65]]:
+   role===1||role===5?[[0,0],[0,-1.15],[Math.sign(lanes[role])*.55,.60],[-Math.sign(lanes[role])*.75,-.35]]:
+   [[0,0],[-1.05,0],[1.05,0],[0,-1.05],[0,1.05],[-.7,.7],[.7,.7]];
   let best=null,score=-Infinity;
   for(const [dx,dz] of offsets){
-   const x=role===6?clamp(anchor.x+dx,-4.1,4.1):clamp(anchor.x+dx,-9.25,9.25),q=legal(p,x,anchor.z+dir*dz);
-   const room=Math.min(3,dist(nearest(opponents,q),q)),lane=Math.min(2.4,corridor(ball,q,opponents));
-   const spacing=Math.min(2.15,...chosen.map(r=>dist(q,r)),holder?dist(q,holder):2.15);
-   const prev=plan.targets[p.id],value=room*.75+lane*.65+spacing*.95-dist(q,anchor)*.57-dist(q,p)*.07-(prev?dist(q,prev)*.11:0)-(spacing<1.25?(1.25-spacing)*2.5:0);
+   const x=role===6?clamp(anchor.x+dx,-4.2,4.2):clamp(anchor.x+dx,-9.25,9.25),q=legal(p,x,anchor.z+dir*dz);
+   const room=Math.min(3,roomAt(q,opponents,profile.anticipate)),lane=Math.min(2.4,corridor(ball,q,opponents,profile.anticipate));
+   const spacing=Math.min(2.4,...chosen.map(r=>dist(q,r)),holder?dist(q,holder):2.4),quality=shotQuality(q,team,opponents);
+   const prev=plan.targets[p.id],value=room*(.65+.65*profile.tactics)+lane*(.52+.58*profile.tactics)+spacing*.92+quality*.85-dist(q,anchor)*.57-dist(q,p)*.07-(prev?dist(q,prev)*.14:0)-(spacing<1.35?(1.35-spacing)*3.2:0);
    if(value>score){score=value;best=q}
   }
   plan.targets[p.id]=best||anchor;chosen.push(plan.targets[p.id]);
  }
 }
-function formation(p,owner,challenger){
+function formation(p,owner,defense){
  const has=owner?.team===p.team||M.ball.flight?.team===p.team;
  if(has)return M.attackPlan?.targets[p.id]||attackAnchor(p,owner||M.ball,0,null);
- return zoneTarget(p,owner,challenger);
+ return defense?.targets[p.id]||zoneBase(p,M.ball.x);
+}
+// Opponent ball carrier looks for a legal gap; select a new route only at its
+// difficulty-specific thinking interval, avoiding direction changes every frame.
+function carrierTarget(p,dt){
+ const profile=defenseProfile(p.team),dir=direction(p.team),opponents=field(1-p.team);
+ let plan=M.carrierPlan;if(!plan||plan.id!==p.id)plan=M.carrierPlan={id:p.id,refresh:0,target:null};
+ plan.refresh-=dt;if(plan.refresh>0&&plan.target)return plan.target;plan.refresh=profile.think;
+ const depth=p.z*dir,settled=depth>7,near=depth>11,side=p.x<0?-1:1,goalDepth=x=>20-Math.sqrt(Math.max(.12,7.35*7.35-Math.pow(Math.max(0,Math.abs(x)-1.5),2)));
+ const offsets=settled?[[0,2.1],[-1.5,1.65],[1.5,1.65],[-2.25,.25],[2.25,.25],[0,-.65]]:[[0,3.3],[-1.65,2.8],[1.65,2.8],[-2.5,1.9],[2.5,1.9]];
+ let best=null,rank=-Infinity;
+ for(const [dx,dz] of offsets){
+  let x=clamp(p.x+dx,-8.5,8.5);if(near&&Math.abs(p.x)>6)x=clamp(x,side<0?-8.6:4,side<0?-4:8.6);
+  const targetDepth=Math.min(goalDepth(x),depth+dz),q=legal(p,x,targetDepth*dir);
+  const room=roomAt(q,opponents,profile.anticipate),path=corridor(p,q,opponents,profile.anticipate*.5);
+  const quality=shotQuality(q,p.team,opponents),advance=(q.z-p.z)*dir;
+  const score=Math.min(room,3.3)*(.64+.82*profile.tactics)+Math.min(path,2.4)*.52+advance*(near?.30:.73)+quality*1.65-Math.abs(q.x-p.x)*.12-(plan.target?dist(q,plan.target)*.13:0)-(room<.65?1.5:0);
+  if(score>rank){rank=score;best=q}
+ }
+ plan.target=best||legal(p,p.x,dir*(depth+.8));return plan.target;
+}
+function shootOpponent(p){
+ const profile=defenseProfile(p.team),dir=direction(p.team),g=keeper(1-p.team),opponents=field(1-p.team),quality=shotQuality(p,p.team,opponents);
+ const projectedX=g.x+(g.vx||0)*profile.anticipate*.35;
+ const corners=[[-1.12,.36],[-1.12,1.61],[1.12,.36],[1.12,1.61],[-.83,.88],[.83,.88]];
+ let best=null,rank=-Infinity;
+ for(const [x,y] of corners){
+  const gap=Math.abs(x-projectedX),lane=corridor(p,{x,z:dir*20},opponents,.10);
+  const value=gap*(.75+profile.tactics*.55)+Math.min(lane,1.5)*.30+Math.abs(y-1.08)*.42+random()*(1.15-profile.accuracy*.90);
+  if(value>rank){rank=value;best={x,y}}
+ }
+ const error=(1-profile.accuracy)*.30+(1-quality)*.24,off=(!M.setPiece||M.setPiece.kind!=='seven')&&random()<(1-quality)*(.24-profile.accuracy*.15);
+ const aimPoint={x:best.x+(random()-.5)*error+(off?Math.sign(best.x)*(.35+random()*.35):0),y:best.y+(random()-.5)*error};
+ shoot(p,0,aimPoint);
+}
+function opponentDecision(p){
+ const profile=defenseProfile(p.team),opponents=field(1-p.team),d=dist(p,{x:0,z:direction(p.team)*20}),pressure=roomAt(p,opponents,.10),quality=shotQuality(p,p.team,opponents);
+ const best=passingOptions(p)[0],urgency=clamp(((M.attackPlan?.age||0)-5.8)/6.5,0,1),threshold=mix(.43,.55,profile.patient)-.105*urgency,mustRelease=p.hold>2.45||p.staticHold>2.05;
+ const better=best&&best.safe>.58&&best.quality>quality+.12;
+ const clearRange=d<11.1&&pressure>1.04&&quality>=threshold-.065&&p.hold>.70;
+ const lateChance=urgency>.80&&d<12.5&&pressure>.78&&quality>.34&&p.hold>.58;
+ if(d<14.2&&(quality>=threshold||clearRange||lateChance)&&(!better||p.hold>1.25||quality>.74||lateChance)){shootOpponent(p);return}
+ if(best&&((best.safe>.48&&(better||pressure<1.03||p.hold>1.60&&best.progress>1.7))||mustRelease)){
+  if(mustRelease&&d<12.5&&quality>.40&&best.safe<.37){shootOpponent(p);return}
+  pass(p,0,0,best.q);return;
+ }
+ if(d<11.8&&mustRelease){shootOpponent(p);return}
+ M.aiWait=profile.think;
 }
 function advance(dt,ux=0,uz=0,sprint=false){
  if(M.phase!=='play')return;
@@ -423,9 +535,9 @@ function advance(dt,ux=0,uz=0,sprint=false){
  if(updateSetPiece(dt))return;
  if(M.ball.flight?.setPiece&&M.ball.flight.elapsed<0){for(const p of M.players){p.vx=p.vz=0;const tr=p.throwAnim;if(tr)p.angle=tr.angle;syncMotion(p,dt,M.ball.flight.team)}updateFlight(dt);return}
   M.clock+=dt;if(M.clock>=M.halfLength){M.clock=M.halfLength;M.phase=M.half===1?'halftime':'finished';return}
- updatePenalties(dt);selectNearestBall();const o=M.ball.owner,controlled=controlPlayer(),attackTeam=o?.team??M.ball.flight?.team,redChaser=zoneChallenger(1,o),blueChaser=zoneChallenger(0,o);
+ updatePenalties(dt);selectNearestBall();const o=M.ball.owner,controlled=controlPlayer(),attackTeam=o?.team??M.ball.flight?.team;
  if(o)o.hold+=dt;
- makeAttackPlan(attackTeam,o,dt);
+ makeAttackPlan(attackTeam,o,dt);const blueDefense=makeDefensePlan(0,attackTeam,o,dt),redDefense=makeDefensePlan(1,attackTeam,o,dt),blueChaser=blueDefense?.challenger,redChaser=redDefense?.challenger;
  for(const p of M.players){
   if(!activePlayer(p))continue;
   p.action=Math.max(0,p.action-dt);
@@ -440,11 +552,13 @@ function advance(dt,ux=0,uz=0,sprint=false){
  const yaw=holding?0:clamp(Math.atan2((b.x-p.x)*dir,Math.max(.5,(b.z-p.z)*dir)),-.92,.92),wanted=baseAngle+yaw;
  p.angle=prev+Math.atan2(Math.sin(wanted-prev),Math.cos(wanted-prev))*Math.min(1,dt*9);continue
  }
-  const defending=attackTeam!==undefined&&attackTeam!==p.team,challenger=p.team===0?blueChaser:redChaser;
-  if(p===controlled){let l=Math.hypot(ux,uz);if(l>.06||!defending){if(l>1){ux/=l;uz/=l}let s=sprint?4.7:3.8;move(p,p.x+ux*s,p.z+uz*s,dt,s*Math.min(1,l));continue}}
-  let target=formation(p,o,challenger),speed=defending?defenseProfile(p.team).zoneSpeed:(p.role===1||p.role===5?3.35:p.role===6?2.85:3.15);
-  if(p===o&&p.team===1){const dir=direction(1),goal=dir*20;target={x:clamp(p.x*.96,-7.3,7.3),z:goal-dir*(Math.abs(p.x)>5?5.7:7.2)};speed=3.15}
-  else if(p===challenger)speed=defenseProfile(p.team).challengeSpeed;
+  const defending=attackTeam!==undefined&&attackTeam!==p.team,defense=p.team===0?blueDefense:redDefense,challenger=defense?.challenger,profile=defenseProfile(p.team);
+  // Direct joystick control always wins. The selected receiver may find an
+  // outlet without input, but the AI never moves or shoots the user's ball carrier.
+  if(p===controlled){let l=Math.hypot(ux,uz);if(l>.06||o===p){const scale=Math.max(1,l),speed=sprint?4.7:3.8;move(p,p.x+ux/scale*speed,p.z+uz/scale*speed,dt,speed*Math.min(1,l));continue}}
+  let target=formation(p,o,defense),speed=defending?profile.zoneSpeed:profile.attackSpeed+(p.role===1||p.role===5?.18:p.role===6?-.24:0);
+  if(p===o&&p.team===1){target=carrierTarget(p,dt);speed=profile.attackSpeed}
+  else if(p===challenger)speed=profile.challengeSpeed;
   move(p,target.x,target.z,dt,speed);if(defending||Math.hypot(p.vx,p.vz)<.22)faceBall(p,dt)
  }
  // Soft separation prevents players from occupying the same spot.
@@ -454,12 +568,12 @@ function advance(dt,ux=0,uz=0,sprint=false){
  if(!o)return;M.ball.x=o.x;M.ball.z=o.z;M.ball.y=1.22;
  if(o.role!==0){o.staticHold=Math.hypot(o.vx,o.vz)>.28?0:(o.staticHold||0)+dt;if(o.staticHold>3.01){awardSetPiece(1-o.team,o,'free','3 SEKUNDY',null,null,o);return}}
  if(o.role===0){if(o.team===1&&M.aiWait<=0)pass(o);return}
- if(o.team===1&&M.aiWait<=0){const goal=direction(1)*20,d=Math.hypot(o.x,goal-o.z),close=dist(nearest(field(0),o),o);
-  if(d<11.1&&(close>.82||o.hold>2.6))shoot(o);
-  else if(o.hold>2.4||close<.9){pass(o);M.aiWait=.6}
- }
- if(o.team===0&&o.role!==0&&redChaser&&dist(redChaser,o)<defenseProfile(1).stealRange&&M.stealWait<=0){
-  const profile=defenseProfile(1);M.stealWait=profile.stealDelay;contactChallenge(redChaser,o,profile);
+ if(o.team===1&&M.aiWait<=0)opponentDecision(o);
+ // The non-controlled home defender may close down and win a ball; the user's
+ // selected defender keeps its manual ZÍSKAT MÍČ action. Both teams intercept.
+ if(M.ball.owner===o&&M.stealWait<=0){
+  const defensiveTeam=1-o.team,profile=defenseProfile(defensiveTeam),chaser=defensiveTeam===1?redChaser:blueChaser;
+  if(chaser&&(defensiveTeam===1||chaser!==controlled)&&dist(chaser,o)<profile.stealRange){M.stealWait=profile.stealDelay;contactChallenge(chaser,o,profile)}
  }
 }
 function nextHalf(){M.half=2;M.clock=0;M.phase='play';kickoff(1,'DRUHÝ POLOČAS')}
@@ -1507,7 +1621,7 @@ function officialPrint(back){
 function refereeGesture(signal){
  if(!signal)return {point:0,explain:0,raise:0};
  const age=signal.age,release=1-ease((age-signal.duration+.24)/.24),enter=ease(age/.18);
- const next=ease((age-.64)/.30);
+ const next=ease((age-1.10)/.42);
  return {point:enter*(1-next)*release,explain:signal.card?0:next*release,raise:signal.card?next*release:0};
 }
 function decisionOfficialPose(signal,angle){
