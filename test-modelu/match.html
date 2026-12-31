@@ -217,7 +217,7 @@ function fieldPose(p,holder=false,defending=false,receiver=false,override=null){
   const leg=jointIK(hip,ankle,.445,.425,[side*.09,0,1]);
   const shoulder=torso(side*.22,1.48,0),swing=-travel*(.13+.16*run)*strideBlend*mix(.55,1,Math.abs(forward))*(1-.65*shuffle);
   // Opposite arm/leg swing; elbows bend more at speed, and stay beside the ribs.
-  const runnerHand=torso(side*(.231-.014*run),1.065+.21*run+.065*Math.max(0,swing/.29),.055+.13*run+swing);
+  const runnerHand=torso(side*(.234-.012*run),1.065+.205*run+.078*Math.max(0,swing/.29),.040+.125*run+swing*1.10);
   let hand=runnerHand;
   // Keep a high guard while planted or shuffling; on a forward sprint the
   // arms return to a compact running action.
@@ -307,8 +307,11 @@ function outsideFreeLine(x,z,team,r=9.25){
 }
 function clearScoringChance(o,offender){
  const dir=direction(o.team),depth=20-o.z*dir;
- if(depth<6||depth>8.6||Math.abs(o.x)>4.4)return false;
- return !field(1-o.team).some(p=>p!==offender&&(p.z-o.z)*dir>.05&&dist(p,o)<2.1&&Math.abs(p.x-o.x)<1.15);
+ if(depth<6.2||depth>8.6||Math.abs(o.x)>4.4)return false;
+ const approaching=(o.vz||0)*dir>.25||Math.cos(o.angle)*dir>.48;
+ if(!approaching)return false;
+ const other=field(1-o.team).filter(p=>p!==offender),goalZ=dir*20;
+ return !other.some(p=>(p.z-o.z)*dir>.05&&dist(p,o)<2.1&&Math.abs(p.x-o.x)<1.15)&&Math.max(corridor(o,{x:-1.05,z:goalZ},other,.08),corridor(o,{x:1.05,z:goalZ},other,.08))>.70;
 }
 function awardSetPiece(team,spot,kind='free',reason='FAUL',preferred=null,card=null,offender=null){
  const culprit=offender?{team:offender.team,number:offender.role+1+7*(offender.substitute||0)}:null;
@@ -328,27 +331,52 @@ function awardSetPiece(team,spot,kind='free',reason='FAUL',preferred=null,card=n
  }
  taker.x=place.x;taker.z=place.z;taker.angle=Math.atan2(-place.x,goal-place.z);setOwner(taker);
  const label=kind==='seven'?'7M HOD':'VOLNÝ HOD',side=team===0?'CEMENT':'SOUPEŘ';
- const duration=card?5.20:4.00;
+ const duration=card?4.75:kind==='seven'?3.45:2.55;
  M.setPiece={team,taker,kind,ready:duration,wait:0,label:reason+' • '+label+' • '+side};
  M.refSignal={team,kind,card,reason,restartLabel:label,culprit,x:place.x,z:place.z,age:0,duration};
  M.stealWait=1.1;note(M.setPiece.label,duration);
 }
 function personalPenalty(p,severe){
- // Keep at least two active outfield roles in this miniature game without a full bench system.
- if(!severe&&!p.warned&&M.teamWarnings[p.team]<3&&!(p.suspensions>0)){p.warned=true;M.teamWarnings[p.team]++;return 'yellow'}
+ // A card is reserved for a clearly reckless or repeated infringement.
+ // Ordinary technical/tactical fouls are handled with a free throw alone.
+ if(!severe){
+  p.cautionsSinceCard=(p.cautionsSinceCard||0)+1;
+  if(!p.warned&&M.teamWarnings[p.team]<3&&!(p.suspensions>0)){p.warned=true;p.cautionsSinceCard=0;M.teamWarnings[p.team]++;return 'yellow'}
+  if(p.cautionsSinceCard<2)return null;
+ }
  if(field(p.team).length<=2)return null;
- p.suspensions=(p.suspensions||0)+1;p.penaltyRemaining=120;p.vx=p.vz=0;p.throwAnim=null;clearPlayerActions(p);
+ p.cautionsSinceCard=0;p.suspensions=(p.suspensions||0)+1;p.penaltyRemaining=120;p.vx=p.vz=0;p.throwAnim=null;clearPlayerActions(p);
  if(p.suspensions>=3){p.disqualified=true;return 'red'}return 'two';
 }
 function updatePenalties(dt){for(const p of M.players){if(!(p.penaltyRemaining>0))continue;p.penaltyRemaining=Math.max(0,p.penaltyRemaining-dt);if(p.penaltyRemaining>0)continue;
  const t=legal(p,-9.6,0);p.x=t.x;p.z=t.z;p.vx=p.vz=0;p.motion=null;p.throwAnim=null;p.step=0;
- if(p.disqualified){p.disqualified=false;p.warned=false;p.suspensions=0;p.substitute=(p.substitute||0)+1;}M.attackPlan=null;note((p.team===0?'CEMENT':'SOUPEŘ')+' • KONEC VYLOUČENÍ',1.8);
+ if(p.disqualified){p.disqualified=false;p.warned=false;p.suspensions=0;p.cautionsSinceCard=0;p.substitute=(p.substitute||0)+1;}M.attackPlan=null;note((p.team===0?'CEMENT':'SOUPEŘ')+' • KONEC VYLOUČENÍ',1.8);
 }}
+function judgeContact(defender,owner){
+ const dx=defender.x-owner.x,dz=defender.z-owner.z,d=Math.hypot(dx,dz)||.001;
+ const front=(dx*Math.sin(owner.angle)+dz*Math.cos(owner.angle))/d;
+ // Only closing motion creates a collision. Players moving in opposite
+ // directions or sliding past one another are not automatically reckless.
+ const rvx=(defender.vx||0)-(owner.vx||0),rvz=(defender.vz||0)-(owner.vz||0);
+ const closing=Math.max(0,-(rvx*dx+rvz*dz)/d);
+ const rear=d<.89&&front<-.68&&closing>1.35;
+ const impact=d<.72&&closing>5.8;
+ const severe=(rear&&closing>4.8)||(d<.69&&closing>7.0);
+ const caution=severe||(rear&&closing>3.5)||(impact&&closing>6.35);
+ // Identical interpretation on all four difficulties: skill and speed
+ // improve on Expert, not the referee's intolerance of ordinary contact.
+ const ordinaryRisk=d<.82?.025+.045*clamp((closing-1.6)/3.2,0,1)+.035*clamp((-front-.35)/.50,0,1):0;
+ const foul=rear||impact||random()<ordinaryRisk;
+ return {foul,severe,caution,closing,rear,impact};
+}
 function contactChallenge(defender,owner,profile=null){
- const dx=defender.x-owner.x,dz=defender.z-owner.z,d=Math.hypot(dx,dz)||.001,front=(dx*Math.sin(owner.angle)+dz*Math.cos(owner.angle))/d;
- const relative=Math.hypot(defender.vx-owner.vx,defender.vz-owner.vz),hard=front<-.30||relative>4.6;
- const foul=hard||random()<(profile?.stealChance??.36)*.24;
- if(foul){const severe=front<-.5&&relative>3.7||relative>5.5,card=hard?personalPenalty(defender,severe):null;const reason=card==='yellow'?'ŽLUTÁ KARTA':card==='two'?'VYLOUČENÍ 2 MIN':card==='red'?'ČERVENÁ KARTA':'FAUL';awardSetPiece(owner.team,owner,clearScoringChance(owner,defender)?'seven':'free',reason,owner,card,defender);return}
+ const call=judgeContact(defender,owner);
+ if(call.foul){
+  const card=call.caution?personalPenalty(defender,call.severe):null;
+  const reason=card==='yellow'?'ŽLUTÁ KARTA':card==='two'?'VYLOUČENÍ 2 MIN':card==='red'?'ČERVENÁ KARTA':'FAUL';
+  const deniesChance=(call.rear||call.impact||call.closing>2.6)&&clearScoringChance(owner,defender);
+  awardSetPiece(owner.team,owner,deniesChance?'seven':'free',reason,owner,card,defender);return;
+ }
  if(!profile||random()<profile.stealChance)setOwner(defender,true);
 }
 function updateSetPiece(dt){
@@ -1442,24 +1470,28 @@ const torsoPos=shirtGeo.attributes.position;
 for(let i=0;i<torsoPos.count;i++){
  const x=torsoPos.getX(i),y=torsoPos.getY(i),z=torsoPos.getZ(i);
  const chest=Math.exp(-Math.pow((y-.12)/.12,2));
- const shape=z>0?1+.12*chest:1-.065*chest;
- torsoPos.setXYZ(i,x,y,z*shape+.013*chest);
+ const shape=z>0?1+.16*chest:1-.085*chest;
+ const sideTaper=.96+.04*Math.exp(-Math.pow((y-.18)/.12,2))+.025*Math.exp(-Math.pow((y+.20)/.09,2));
+ torsoPos.setXYZ(i,x*sideTaper,y,z*shape+.014*chest);
 }
 shirtGeo.computeVertexNormals();
 const shirtMat=mat(0xffffff,.79);shirtMat.onBeforeCompile=shader=>{shader.vertexShader='varying vec3 vMatchKitPos;\n'+shader.vertexShader;shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvMatchKitPos=position;');shader.fragmentShader='varying vec3 vMatchKitPos;\n'+shader.fragmentShader;shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
- float sidePanel=smoothstep(.093,.108,abs(vMatchKitPos.x));
- float diagonal=smoothstep(-.012,.003,vMatchKitPos.x+vMatchKitPos.y*.36);
- float front=step(0.,vMatchKitPos.z);
- float whitePanel=diagonal*front*.86;
- float cuff=1.0-smoothstep(.007,.017,abs(vMatchKitPos.y+.25));
- float collar=smoothstep(.254,.281,vMatchKitPos.y);
- diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.82,.87,.91),max(whitePanel,max(sidePanel*.32,max(cuff*.72,collar*.9))));
- vec2 knit=vMatchKitPos.xy*vec2(510.,620.);
- float aa=1.-smoothstep(.65,3.14159,max(fwidth(knit.x),fwidth(knit.y)));
- float seam=1.-smoothstep(.002,.006,abs(abs(vMatchKitPos.x)-.16));
- float folds=.028*sin(vMatchKitPos.y*48.+vMatchKitPos.z*19.)+.012*sin(vMatchKitPos.x*58.+vMatchKitPos.y*24.);
- diffuseColor.rgb*=1.+folds+.035*sin(knit.x)*sin(knit.y)*aa-.045*seam;
- `)};shirtMat.customProgramCacheKey=()=> 'match-knit-v3';shirtMat.envMapIntensity=.34;
+ vec3 kp=vMatchKitPos;
+ float front=smoothstep(-.035,.055,kp.z);
+ float sidePanel=smoothstep(.119,.177,abs(kp.x));
+ float diagonal=smoothstep(-.012,.003,kp.x+kp.y*.36);
+ float whitePanel=diagonal*front*.89;
+ float hem=1.-smoothstep(.005,.015,abs(kp.y+.255));
+ float collar=smoothstep(.254,.268,kp.y)*(1.-smoothstep(.282,.291,kp.y));
+ float piping=1.-smoothstep(.002,.009,abs(abs(kp.x)-.178));
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.79,.85,.90),max(whitePanel,max(sidePanel*.21,max(hem*.58,collar*.95))));
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.09,.15,.23),piping*.18);
+ vec2 knit=kp.xy*vec2(620.,690.);
+ float aa=1.-smoothstep(.6,3.14159,max(fwidth(knit.x),fwidth(knit.y)));
+ float sideFold=smoothstep(.07,.18,abs(kp.x))*(1.-smoothstep(.08,.22,kp.y));
+ float folds=.045*sin(kp.y*47.+kp.z*22.+kp.x*17.)*sideFold+.025*sin(kp.y*64.+kp.x*29.)*(1.-smoothstep(-.26,-.04,kp.y));
+ diffuseColor.rgb*=1.+folds+.033*sin(knit.x)*sin(knit.y)*aa-.040*piping;
+ `)};shirtMat.customProgramCacheKey=()=> 'match-knit-v4';shirtMat.envMapIntensity=.34;
 function instances(geometry,count){const mesh=new THREE.InstancedMesh(geometry,playerMat,count);mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.frustumCulled=false;scene.add(mesh);return mesh}
 let colorsReady=false;
 const shoeGeo=sphere.clone();
@@ -1507,6 +1539,15 @@ const teamColor=p=>p.role===0?(p.team===0?0xe58a2a:0x31a86a):p.team===0?0x1767b8
 function instance(mesh,i,x,y,z,sx,sy,sz,rotation=0,color,pitch=0,roll=0){obj.position.set(x,y,z);obj.rotation.set(pitch,rotation,roll,'YXZ');obj.scale.set(sx,sy,sz);obj.updateMatrix();mesh.setMatrixAt(i,obj.matrix);if(!colorsReady&&color!==undefined)mesh.setColorAt(i,new THREE.Color(color))}
 function segment(mesh,i,a,b,r,color){aV.set(...a);bV.set(...b);dv.subVectors(bV,aV);obj.position.copy(aV).add(bV).multiplyScalar(.5);const length=dv.length();obj.quaternion.setFromUnitVectors(Y,dv.normalize());obj.scale.set(r,length,r);obj.updateMatrix();mesh.setMatrixAt(i,obj.matrix);if(!colorsReady&&color!==undefined)mesh.setColorAt(i,new THREE.Color(color))}
 const badges=[];for(let i=0;i<14;i++){const c=document.createElement('canvas');c.width=128;c.height=128;const g=c.getContext('2d');g.textAlign='center';g.lineJoin='round';g.strokeStyle='#233142';g.fillStyle='#fff';g.font='bold 17px Arial';g.lineWidth=3;g.strokeText(i<7?'CEMENT':'HOSTÉ',64,25,116);g.fillText(i<7?'CEMENT':'HOSTÉ',64,25,116);g.font='900 77px Arial';g.lineWidth=6;g.strokeText(String(i%7+1),64,100);g.fillText(String(i%7+1),64,100);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const m=new THREE.Mesh(new THREE.PlaneGeometry(.285,.32),new THREE.MeshBasicMaterial({map:t,transparent:true,depthWrite:false,side:THREE.DoubleSide}));scene.add(m);badges.push(m)}
+// Small chest numbers are rendered only on nearby fallback players facing the
+// viewer. The fully rigged models already carry their own printed numbers.
+const frontBadges=Array.from({length:14},(_,i)=>{
+ if(i%7===0)return null;
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
+ const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+ const mesh=new THREE.Mesh(new THREE.PlaneGeometry(.128,.128),new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}));
+ mesh.visible=false;scene.add(mesh);return mesh;
+});
 const marker=new THREE.Mesh(new THREE.RingGeometry(.37,.45,32),new THREE.MeshBasicMaterial({color:0x9cf4ff,side:THREE.DoubleSide,depthTest:false,depthWrite:false}));marker.rotation.x=-Math.PI/2;marker.renderOrder=9;scene.add(marker);
 const facingArrow=new THREE.Group(),arrowShape=new THREE.Shape();
 arrowShape.moveTo(-.09,.40);arrowShape.lineTo(.09,.40);arrowShape.lineTo(.09,.72);arrowShape.lineTo(.23,.72);arrowShape.lineTo(0,1.02);arrowShape.lineTo(-.23,.72);arrowShape.lineTo(-.09,.72);arrowShape.closePath();
@@ -1572,7 +1613,7 @@ function buildMatchHeads(rig){
  for(const p of partsData){
   const geometry=new THREE.BufferGeometry();for(let i=0;i<p.vertices.length;i+=3){p.vertices[i]=(p.vertices[i]-center.x)*scale;p.vertices[i+1]=(p.vertices[i+1]-center.y)*scale;p.vertices[i+2]=(p.vertices[i+2]-center.z)*scale}
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(p.vertices,3));geometry.setAttribute('uv',new THREE.Float32BufferAttribute(p.texcoords,2));geometry.setIndex(p.indices);if(p.normals.length===p.vertices.length)geometry.setAttribute('normal',new THREE.Float32BufferAttribute(p.normals,3));else geometry.computeVertexNormals();geometry.computeBoundingSphere();
-  const material=p.original.clone();material.vertexColors=false;material.aoMap=null;material.normalMap=null;material.bumpMap=null;material.roughness=.73;material.envMapIntensity=.32;
+  const material=p.original.clone();material.vertexColors=false;material.aoMap=null;material.bumpMap=null;material.roughness=.69;material.envMapIntensity=.26;if(material.normalMap)material.normalScale.multiplyScalar(.68);
   const inst=new THREE.InstancedMesh(geometry,material,14);inst.frustumCulled=false;inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const hidden=new THREE.Matrix4().makeScale(0,0,0);
   for(let i=0;i<14;i++){inst.setMatrixAt(i,hidden);const tone=.96+.04*((i*7%11)/10);inst.setColorAt(i,new THREE.Color().setRGB(tone,Math.min(1,tone+.023),Math.min(1,tone+.035)))}
@@ -1702,9 +1743,9 @@ function updateDetailedKeeper(k,p){
  }
  rig.position.y+=jump;group.updateMatrixWorld(true);detail.updateElbows();
 }
-// One reusable full-body skinned field player for close-up views, using the
-// existing training character instead of exposing simplified joints at eye level.
-let closeFieldRig=null;
+// Reusable scanned athletes for the controlled player and a nearby teammate/opponent.
+ // Render only one in smooth mode or when measured mobile performance drops.
+ const closeFieldRigs=[];
 async function setupCloseField(rig,attach,makeAthlete,loadKit,official=false){
  const textures=official?null:await loadKit(),refresh=[],jersey={name:'CEMENT',number:2,kit:'original'};
  if(official)attach(rig,null,()=>jersey,refresh,{keeperPrints:[officialPrint(false),officialPrint(true)],getKeeperColors:()=>({main:'#e6d329',accent:'#262c32',trim:'#f9ed95'})});else attach(rig,textures,()=>jersey,refresh);
@@ -1721,31 +1762,42 @@ async function setupCloseField(rig,attach,makeAthlete,loadKit,official=false){
  let athlete=null;try{athlete=makeAthlete(rig,{keeper:true})}catch(e){console.warn('Detail dlaní:',e)}
  const rest=Object.values(joints).map(b=>[b,b.quaternion.clone()]),feet=sides.map(n=>joints[n+'Foot'].getWorldQuaternion(new THREE.Quaternion()));
  const group=new THREE.Group();group.add(rig);scene.add(group);group.visible=false;
- const k={group,rig,joints,rest,feet,athlete,base:rig.position.clone(),jersey,refresh,id:-1,last:-100,official};if(!official)closeFieldRig=k;return k;
+ const k={group,rig,joints,rest,feet,athlete,base:rig.position.clone(),jersey,refresh,id:-1,last:-100,official};if(!official)closeFieldRigs.push(k);return k;
 }
 const closeDir=new THREE.Vector3(),closeDelta=new THREE.Vector3();
 function selectCloseField(){
- if(!closeFieldRig)return null;
- if(M.phase==='aim'||refereeCutActive){closeFieldRig.group.visible=false;return null}
+ const assignments=new Map(),rigs=closeFieldRigs.filter(k=>!k.broken);
+ for(const k of closeFieldRigs)k.group.visible=false;
+ if(!rigs.length||M.phase==='aim'||refereeCutActive)return assignments;
  camera.getWorldDirection(closeDir);
- let best=null,score=Infinity;
+ const controlled=controlPlayer(),candidates=[];
+ const budget=graphicsMode==='smooth'||(graphicsMode==='auto'&&quality.ratio<maxPixelRatio()*.77)?1:2;
  for(const p of M.players){
   if(p.role===0||p===M.aimOwner||!activePlayer(p))continue;
   closeDelta.set(p.x-camera.position.x,1.15-camera.position.y,p.z-camera.position.z);
   const d=closeDelta.length(),f=closeDelta.dot(closeDir)/Math.max(.001,d);
-  const detailRange=p===controlPlayer()?(graphicsMode==='smooth'?10.5:15.5):11.5;
+  const detailRange=p===controlled?(budget===1?13.5:16.5):(budget===1?11.5:14.5);
   if(d>detailRange||f<.50)continue;
-  const rank=d+(1-f)*2-(p.id===closeFieldRig.id?.8:0)-(p===controlPlayer()?2.9:0);
-  if(rank<score){score=rank;best=p}
+  const rank=d+(1-f)*2-(rigs.some(k=>k.id===p.id)?.95:0)-(p===controlled?3.5:0);
+  candidates.push({p,rank});
  }
- closeFieldRig.group.visible=!!best;return best;
+ const selected=candidates.sort((a,b)=>a.rank-b.rank).slice(0,Math.min(budget,rigs.length)).map(x=>x.p),used=new Set();
+ // Preserve the model/number of a player already represented by a detailed rig.
+ for(const p of selected){
+  const k=rigs.find(k=>k.id===p.id&&!used.has(k));if(k){assignments.set(p,k);used.add(k)}
+ }
+ for(const p of selected){
+  if(!assignments.has(p)){const k=rigs.find(k=>!used.has(k));if(k){assignments.set(p,k);used.add(k)}}
+  const k=assignments.get(p);if(k){k.group.visible=true;k.priority=p===controlled||p===M.ball.owner}
+ }
+ return assignments;
 }
 function updateCloseField(k,p,pose){
  const {group,rig,joints,rest,feet,jersey,refresh}=k;
  group.position.set(p.x,0,p.z);group.rotation.y=p.angle;
  const changed=!k.official&&(k.id!==p.id||jersey.number!==p.role+1+7*(p.substitute||0)),now=performance.now()/1000;
  if(changed){k.id=p.id;jersey.name=p.team===0?'CEMENT':'HOSTÉ';jersey.number=p.role+1+7*(p.substitute||0);jersey.kit=p.team===0?'original':'alternate';for(const repaint of refresh)repaint()}
- if(!changed&&now-k.last<1/(k.official?(mobile?15:24):(mobile?24:30)))return;k.last=now;
+ if(!changed&&now-k.last<1/(k.official?(mobile?15:24):(mobile?(k.priority?24:18):30)))return;k.last=now;
  for(const [bone,q] of rest)bone.quaternion.copy(q);
  rig.position.copy(k.base);rig.position.y+=pose.root;group.updateMatrixWorld(true);
  const pos=b=>b.getWorldPosition(new THREE.Vector3());
@@ -1769,15 +1821,27 @@ async function loadDetailedKeepers(){
  try{
   const [{GLTFLoader},{attachCementKit,makeCementAthlete,loadCementKit}]=await Promise.all([import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js'),import('./cement-athlete.js?v=__ATHLETE_HASH__')]);
   const model=await new GLTFLoader().loadAsync('../test-postav/cement-player.glb?v=__MODEL_HASH__');
-  const rigs=[model.scene,copyMatchRig(model.scene)],closeRig=copyMatchRig(model.scene),refRig=copyMatchRig(model.scene);for(const rig of [closeRig,refRig])rig.traverse(o=>{if(o.isSkinnedMesh)o.geometry=o.geometry.clone()});let i=0;
-  const next=()=>{try{addDetailedKeeper(rigs[i],i,attachCementKit,makeCementAthlete);if(!matchHeadMeshes.length){try{buildMatchHeads(rigs[i])}catch(e){console.warn('Detailní obličeje:',e)}}}catch(e){console.warn('Detailní brankář:',e)}i++;if(i<2){if(typeof requestIdleCallback==='function')requestIdleCallback(next,{timeout:1500});else setTimeout(next,80)}else{const later=fn=>typeof requestIdleCallback==='function'?requestIdleCallback(fn,{timeout:1800}):setTimeout(fn,150);const load=async()=>{try{const k=await setupCloseField(refRig,attachCementKit,makeCementAthlete,loadCementKit,true);k.customHands=prepareOfficialHands(k);officials[0].detailed=k}catch(e){console.warn('Detail rozhodčího:',e)}later(async()=>{try{await setupCloseField(closeRig,attachCementKit,makeCementAthlete,loadCementKit)}catch(e){console.warn('Detail hráče:',e)}})};later(load)}};
-  if(typeof requestIdleCallback==='function')requestIdleCallback(next,{timeout:1800});else setTimeout(next,80)
+  const rigs=[model.scene,copyMatchRig(model.scene)],closeRigs=[copyMatchRig(model.scene),copyMatchRig(model.scene)],refRig=copyMatchRig(model.scene);
+  // Each skeleton and deformable geometry is independent. Share base texture assets.
+  for(const rig of [...closeRigs,refRig])rig.traverse(o=>{if(o.isSkinnedMesh)o.geometry=o.geometry.clone()});
+  let kitPromise;const loadKit=()=>kitPromise||(kitPromise=loadCementKit(['./kit-blue.webp?v=__BLUE_HASH__','./kit-red.webp?v=__RED_HASH__']));
+  const later=fn=>typeof requestIdleCallback==='function'?requestIdleCallback(fn,{timeout:1600}):setTimeout(fn,100);
+  const addField=async i=>{try{await setupCloseField(closeRigs[i],attachCementKit,makeCementAthlete,loadKit)}catch(e){console.warn('Detail hráče:',e)}};
+  let i=0;
+  const next=()=>{try{addDetailedKeeper(rigs[i],i,attachCementKit,makeCementAthlete);if(!matchHeadMeshes.length){try{buildMatchHeads(rigs[i])}catch(e){console.warn('Detailní obličeje:',e)}}}catch(e){console.warn('Detailní brankář:',e)}
+   if(++i<2){later(next);return}
+   later(async()=>{await addField(0);
+    later(async()=>{try{const k=await setupCloseField(refRig,attachCementKit,makeCementAthlete,loadKit,true);k.customHands=prepareOfficialHands(k);officials[0].detailed=k}catch(e){console.warn('Detail rozhodčího:',e)}
+      later(async()=>{await addField(1)});
+    });
+   });
+  };later(next);
  }catch(e){console.warn('Model brankáře nedostupný:',e)}
 }
 // MATCH_KEEPER_END
 // Smooth field-player limb shells. One shared mesh for all twelve players;
 // each sleeve, arm, shorts leg, knee and sock is continuous across the joint.
-const limbSides=14,limbRings=[0,.10,.23,.23,.34,.43,.50,.57,.67,.78,.78,.90,1],limbCount=12*4,limbVerts=limbSides*limbRings.length;
+const limbSides=16,limbRings=[0,.10,.23,.23,.34,.43,.50,.57,.67,.78,.78,.90,1],limbCount=12*4,limbVerts=limbSides*limbRings.length;
 const limbPositions=new Float32Array(limbCount*limbVerts*3),limbNormals=new Float32Array(limbPositions.length),limbColors=new Float32Array(limbPositions.length),limbIndices=[];
 for(let n=0;n<limbCount;n++)for(let r=0;r<limbRings.length-1;r++)for(let j=0;j<limbSides;j++){
  const a=n*limbVerts+r*limbSides+j,b=n*limbVerts+r*limbSides+(j+1)%limbSides,c=a+limbSides,d=b+limbSides;
@@ -1793,7 +1857,7 @@ const ringCos=Array.from({length:limbSides},(_,j)=>Math.cos(j*2*Math.PI/limbSide
 const ovalNormals=[.88,.91].map(oval=>ringCos.map((c,j)=>{
  const x=c/oval,y=ringSin[j],inv=1/Math.hypot(x,y);return [x*inv,y*inv];
 }));
-const armRadii=[.087,.083,.078,.069,.066,.059,.058,.061,.058,.049,.049,.040,.035],legRadii=[.114,.112,.105,.094,.084,.075,.075,.073,.077,.068,.071,.053,.047];
+const armRadii=[.085,.085,.081,.074,.071,.061,.056,.060,.064,.053,.051,.041,.035],legRadii=[.111,.111,.108,.103,.089,.076,.070,.075,.084,.072,.070,.052,.045];
 function drawLimb(slot,a,b,c,leg,skinColor,shirtColor){
  limbA.fromArray(a);limbB.fromArray(b);limbC.fromArray(c);
  limbFirst.subVectors(limbB,limbA).normalize();limbSecond.subVectors(limbC,limbB).normalize();limbAxis.crossVectors(limbFirst,limbSecond);
@@ -1807,6 +1871,9 @@ function drawLimb(slot,a,b,c,leg,skinColor,shirtColor){
   limbU.crossVectors(limbAxis,limbTangent).normalize();limbV.crossVectors(limbTangent,limbU).normalize();
   const radius=(leg?legRadii:armRadii)[r];
   limbColor.set(leg?(r<=2?0x222b37:r>=10?0xf0f0ea:skinColor):(r<=2?shirtColor:skinColor));
+  // Narrow piping at the jersey sleeve and a darker contour at the shorts hem.
+  if(r===2)limbColor.multiplyScalar(leg?.80:.78);
+  if(leg&&r===10)limbColor.multiplyScalar(.88);
   for(let j=0;j<limbSides;j++){
    const k=(slot*limbVerts+r*limbSides+j)*3;
    // Slightly oval muscle cross-section rather than a round hose.
@@ -2011,18 +2078,20 @@ function updateOfficials(dt){
 }
 function refreshMatchBadge(p,badge){
  const number=p.role+1+7*(p.substitute||0);if(badge.userData.number===number)return;
- const tex=badge.material.map,c=tex.image,g=c.getContext('2d');g.clearRect(0,0,128,128);g.textAlign='center';g.lineJoin='round';g.strokeStyle='#233142';g.fillStyle='#fff';g.font='bold 17px Arial';g.lineWidth=3;g.strokeText(p.team===0?'CEMENT':'HOSTÉ',64,25,116);g.fillText(p.team===0?'CEMENT':'HOSTÉ',64,25,116);g.font='900 77px Arial';g.lineWidth=6;g.strokeText(String(number),64,100);g.fillText(String(number),64,100);tex.needsUpdate=true;badge.userData.number=number
+ const tex=badge.material.map,c=tex.image,g=c.getContext('2d');g.clearRect(0,0,128,128);g.textAlign='center';g.lineJoin='round';g.strokeStyle='#233142';g.fillStyle='#fff';g.font='bold 17px Arial';g.lineWidth=3;g.strokeText(p.team===0?'CEMENT':'HOSTÉ',64,25,116);g.fillText(p.team===0?'CEMENT':'HOSTÉ',64,25,116);g.font='900 77px Arial';g.lineWidth=6;g.strokeText(String(number),64,100);g.fillText(String(number),64,100);tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());tex.needsUpdate=true;badge.userData.number=number;
+ const front=frontBadges[p.id];if(front){const ft=front.material.map,fg=ft.image.getContext('2d');fg.clearRect(0,0,128,128);fg.textAlign='center';fg.textBaseline='middle';fg.lineJoin='round';fg.font='900 83px Arial';fg.lineWidth=7;fg.strokeStyle='#f6fafb';fg.strokeText(String(number),64,64,118);fg.fillStyle='#192c42';fg.fillText(String(number),64,64,118);ft.needsUpdate=true}
 }
 
-function renderPlayers(){const attackTeam=M.ball.owner?.team??M.ball.flight?.team;let ownerBall=null;const closePlayer=selectCloseField();
+function renderPlayers(){const attackTeam=M.ball.owner?.team??M.ball.flight?.team;let ownerBall=null;const closePlayers=selectCloseField();
  for(const p of M.players){
  const detail=p.role===0&&detailedKeepers[p.team];
  if(detail){updateDetailedKeeper(detail,p);obj.position.set(p.x+.14,.028,p.z-.08);obj.rotation.set(-Math.PI/2,0,0);obj.scale.set(.58,.43,1);obj.updateMatrix();parts.shadow.setMatrixAt(p.id,obj.matrix);writeFootShadow(p.id*2,0,0,1,0);writeFootShadow(p.id*2+1,0,0,1,0);continue}
  const i=p.id,c=teamColor(p),s=p.role!==0&&matchHeadMeshes.length?0xcfaa92:skin[p.role],h=hair[(p.role+p.team*2)%7],angle=p.angle,owner=M.ball.owner===p,defending=p.role!==0&&attackTeam!==undefined&&attackTeam!==p.team;
  const pose=fieldPose(p,owner,defending,M.ball.flight?.target===p),point=(x,y,z)=>localToMatch(p,[x,y,z]);
- let closeActive=false;if(p===closePlayer){try{updateCloseField(closeFieldRig,p,pose);closeActive=true}catch(e){closeFieldRig.group.visible=false;console.warn('Detail hráče:',e);closeFieldRig=null}}
+ let closeActive=false;const closeRig=closePlayers.get(p);
+ if(closeRig){try{updateCloseField(closeRig,p,pose);closeActive=true}catch(e){closeRig.group.visible=false;closeRig.broken=true;console.warn('Detail hráče:',e)}}
  const put=(m,k,x,y,z,sx,sy,sz,col,upper=false)=>{const a=point(...(upper?pose.torso(x,y,z):[x,y,z]));instance(m,k,...a,sx,sy,sz,angle,col,upper?pose.pitch:0,upper?-pose.roll:0)};
- put(parts.body,i,0,1.25,0,1,1,.71,c,true);put(parts.stripe,i,0,1.54,0,.082,.026,.076,0xe8eff5,true);put(parts.waist,i,0,1.012,0,.193,.10,.118,0x222b37,true);
+ put(parts.body,i,0,1.25,0,1,1,.71,c,true);put(parts.stripe,i,0,1.54,0,.082,.026,.076,0xe8eff5,true);put(parts.waist,i,0,.996,0,.180,.080,.116,0x222b37,true);
  put(parts.neck,i,0,1.56,0,.071,.105,.068,s,true);
  if(matchHeadMeshes.length&&p.role!==0){put(parts.head,i,0,0,0,0,0,0,s);put(parts.hair,i,0,0,0,0,0,0,h);for(const mesh of matchHeadMeshes)put(mesh,i,0,1.715,.003,1,1,1,undefined,true)}
  else{put(parts.head,i,0,1.70,.005,.105,.139,.111,s,true);put(parts.hair,i,0,1.772,-.027,.109,.080,.111,h,true)}
@@ -2041,14 +2110,19 @@ function renderPlayers(){const attackTeam=M.ball.owner?.team??M.ball.flight?.tea
   const shoePitch=limb.footPitch||0,shoeY=Math.abs(Math.sin(shoePitch))*.10;writeFootShadow(ix,foot[0],foot[2],foot[1],angle);
   instance(parts.shoes,ix,...point(f[0],Math.max(.074,f[1]-.057)+shoeY,f[2]+.052),.084,.073,.147,angle,p.team===0?0xe5ebef:0xeeeeeb,shoePitch);
   instance(parts.soles,ix,...point(f[0],Math.max(.024,f[1]-.105)+shoeY,f[2]+.057),.088,.023,.153,angle,0x384657,shoePitch);
-  instance(parts.shoulders,ix,...shoulder,p.role===0?.097:.082,p.role===0?.100:.084,p.role===0?.103:.084,angle,c);
+  instance(parts.shoulders,ix,...shoulder,p.role===0?.097:.079,p.role===0?.100:.077,p.role===0?.103:.087,angle,c);
   const sleeveEnd=shoulder.map((v,j)=>mix(v,elbow[j],.46));
   if(p.role===0){
   segment(parts.arms,k,shoulder,elbow,.069,s);segment(parts.arms,k+1,elbow,hand,.054,s);segment(parts.sleeves,ix,shoulder,sleeveEnd,.082,c);
   instance(parts.elbows,ix,...elbow,.056,.055,.055,angle,s);
   }if(p.role!==0)shapeHand(p,ix,side,elbow,hand,s);else{instance(parts.hands,ix,...hand,.048,.067,.041,angle,s);instance(parts.thumbs,ix,0,0,0,0,0,0,angle,s);for(let n=0;n<4;n++)instance(parts.fingers,ix*4+n,0,0,0,0,0,0,angle,s)}
  }
- const badge=badges[i];if(p.role!==0){badge.visible=true;refreshMatchBadge(p,badge)}badge.position.set(...point(...pose.torso(0,1.32,-.177)));badge.rotation.set(-pose.pitch,angle+Math.PI,pose.roll,'YXZ');
+ const badge=badges[i],frontBadge=frontBadges[i];if(p.role!==0){badge.visible=true;refreshMatchBadge(p,badge)}badge.position.set(...point(...pose.torso(0,1.32,-.177)));badge.rotation.set(-pose.pitch,angle+Math.PI,pose.roll,'YXZ');
+ if(frontBadge){
+  const dx=camera.position.x-p.x,dz=camera.position.z-p.z,range=Math.hypot(dx,camera.position.y-1.36,dz);
+  frontBadge.visible=!closeActive&&range<17&&(dx*Math.sin(angle)+dz*Math.cos(angle))>range*.17;
+  if(frontBadge.visible){frontBadge.position.set(...point(...pose.torso(.073,1.36,.181)));frontBadge.rotation.set(-pose.pitch,angle+.18,pose.roll,'YXZ')}
+ }
  obj.position.set(p.x+.14,.028,p.z-.08);obj.rotation.set(-Math.PI/2,0,0);obj.scale.set(.58,.43,1);obj.updateMatrix();parts.shadow.setMatrixAt(i,obj.matrix);
  if(p.role!==0&&!colorsReady)hideLimbParts(p);
  if(p.role!==0&&(M.phase==='aim'||refereeObstructs(p)||closeActive||!activePlayer(p))){
@@ -2056,7 +2130,7 @@ function renderPlayers(){const attackTeam=M.ball.owner?.team??M.ball.flight?.tea
   // Neither presentation mode changes the match logic.
   obj.position.set(0,0,0);obj.rotation.set(0,0,0);obj.scale.set(0,0,0);obj.updateMatrix();
   for(const [name,count] of Object.entries({body:1,shoulders:2,stripe:1,waist:1,shoes:2,soles:2,head:1,hair:1,neck:1,hands:2,thumbs:2,fingers:8})){for(let j=0;j<count;j++)parts[name].setMatrixAt(i*count+j,obj.matrix)}
-  for(const mesh of matchHeadMeshes)mesh.setMatrixAt(i,obj.matrix);badge.visible=false;
+  for(const mesh of matchHeadMeshes)mesh.setMatrixAt(i,obj.matrix);badge.visible=false;if(frontBadge)frontBadge.visible=false;
   if(M.phase==='aim'||refereeObstructs(p)||!activePlayer(p)){parts.shadow.setMatrixAt(i,obj.matrix);footShadow.setMatrixAt(i*2,obj.matrix);footShadow.setMatrixAt(i*2+1,obj.matrix);}
   const slot=(p.team*6+p.role-1)*4;limbPositions.fill(0,slot*limbVerts*3,(slot+4)*limbVerts*3);
  }
