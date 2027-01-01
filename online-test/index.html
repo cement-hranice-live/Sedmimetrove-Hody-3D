@@ -8,13 +8,14 @@
 #viewMode{font-size:12px;white-space:nowrap}
 #graphicsStatus{margin:0 0 4px;color:#bad7eb;font-size:12px}
 </style></head><body><main>
-<header class="top"><div class="logo"><span>CH</span> Házená online</div><div class="tag">ONLINE BETA 2</div></header>
-<section id="lobby"><h1>Hraj proti kamarádovi</h1><p>Dva telefony, jedna místnost. Zahraj si 7m hody nebo zápas 7 na 7 v novém 3D online testu.</p>
+<header class="top"><div class="logo"><span>CH</span> Házená online</div><div class="tag">ONLINE BETA 3</div></header>
+<section id="lobby"><h1>Hraj proti kamarádovi</h1><p>Dva telefony, jedna místnost. Zahraj si 7m hody nebo zápas 7 na 7 v hale Cement Hranice s klubovými modely.</p>
 <div class="panel"><label>Vytvořit novou hru</label><div class="modes"><button class="mode" id="penMode" aria-pressed="true"><div class="mini-court pen"></div>7m hody</button><button class="mode" id="matchMode" aria-pressed="false"><div class="mini-court"></div>7 na 7</button></div><button id="create" class="primary wide" style="margin-top:12px">+ Vytvořit místnost</button><div class="sep">NEBO SE PŘIPOJ</div><label for="joinCode">Kód místnosti od soupeře</label><div class="row"><input id="joinCode" maxlength="9" placeholder="ABCD-1234" autocomplete="off" autocapitalize="characters" spellcheck="false" class="grow"><button id="join">Připojit</button></div></div>
 <div id="lobbyStatus" class="status" role="status" aria-live="polite">Vyber režim a vytvoř místnost nebo zadej kód.</div><div id="roomPanel" class="panel room" hidden><label>Kód pro soupeře</label><div id="roomCode" class="code"></div><div class="row"><button id="copyCode">Kopírovat kód</button><button id="copyLink">Kopírovat odkaz</button></div><button id="cancel" class="secondary wide">Zrušit místnost</button></div>
 <div class="panel"><button id="practice" class="secondary wide">Vyzkoušet ovládání proti počítači</button><p class="muted" style="margin:8px 0 0">Offline náhled: neověřuje přenos mezi telefony. Online spojení používá WebRTC; některé mobilní sítě mohou vyžadovat pomocný server.</p></div></section>
-<section id="game" hidden><div class="connection"><span id="dot" class="dot"></span><span id="networkLabel">Připojeno</span><span id="latency" style="margin-left:auto"></span></div><div class="score"><div class="team">CEMENT <strong id="blueScore">0</strong></div><div><div class="timer" id="clock">00:00</div><div id="modeLabel" class="muted">7m HODY</div></div><div class="team red">SOUPEŘ <strong id="redScore">0</strong></div></div><div class="game-info"><strong id="roleLabel"></strong><span id="roundLabel"></span></div><div class="board"><canvas id="court" width="960" height="480" aria-label="Hrací plocha"></canvas></div><div class="game-msg" id="gameMessage" role="status"></div><div class="controls"><div id="joy" class="joystick" role="group" aria-label="Joystick: pohyb hráče nebo brankáře"><div class="stick" id="stick"></div></div><div class="actions" id="actions"><button id="pass">PŘIHRÁT</button><button id="shoot">STŘELA</button><button id="switch">PŘEPNOUT</button></div></div><div class="game-footer"><button id="viewMode" type="button" aria-pressed="false">Pohled: 2D</button><button id="leave">← Zpět do nabídky</button><button id="rematch" hidden>Nová hra</button><span class="muted" id="roomSmall"></span></div></section>
-<div class="fine">Samostatný online test · původní hra zůstává beze změny · <a href="../">Původní hra</a></div></main>
+<section id="game" hidden><div class="connection"><span id="dot" class="dot"></span><span id="networkLabel">Připojeno</span><span id="latency" style="margin-left:auto"></span></div><div class="score"><div class="team">CEMENT <strong id="blueScore">0</strong></div><div><div class="timer" id="clock">00:00</div><div id="modeLabel" class="muted">7m HODY</div></div><div class="team red">SOUPEŘ <strong id="redScore">0</strong></div></div><div class="game-info"><strong id="roleLabel"></strong><span id="roundLabel"></span></div><div class="board"><canvas id="court" width="960" height="480" aria-label="Hrací plocha"></canvas></div><div class="game-msg" id="gameMessage" role="status"></div><div class="controls"><div id="joy" class="joystick" role="group" aria-label="Joystick: pohyb hráče nebo brankáře"><div class="stick" id="stick"></div></div><div class="actions" id="actions"><button id="pass">PŘIHRÁT</button><button id="shoot">STŘELA</button><button id="switch">PŘEPNOUT</button></div></div><div class="game-footer"><button id="viewMode" type="button" aria-pressed="false">Pohled: 2D</button><button id="leave">← Zpět do nabídky</button><button id="rematch" hidden>Nová hra</button><span class="muted" id="roomSmall"></span></div><div id="graphicsStatus" class="muted" role="status"></div></section>
+<div class="fine">Online test · offline režimy zůstávají beze změny · <a href="../test-modelu/">Hlavní hra</a></div></main>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
 <script id="simulation">
 'use strict';
@@ -49,11 +50,11 @@ const $=id=>document.getElementById(id), cvs=$('court'),ctx=cvs.getContext('2d')
 let selected='pen',peer=null,conn=null,role=null,room='',state=null,local=false,connected=false,gen=0,timer=null,simTimer=null,heartbeat=null,lastSeen=0,inputs=[neutral(),neutral()],me=0,userInput=neutral(),seq=0,remoteSeq=-1,lastAction={},lastSend=0,lastHud=0,viewState=null,renderTime=0,lag=null,lastPing=0,lastFrame=0;
 const setStatus=(msg,error=false)=>{$('lobbyStatus').textContent=msg;$('lobbyStatus').className='status'+(error?' error':'');};
 function choose(mode){selected=mode;$('penMode').setAttribute('aria-pressed',String(mode==='pen'));$('matchMode').setAttribute('aria-pressed',String(mode==='match'));}
-$('penMode').onclick=()=>choose('pen');$('matchMode').onclick=()=>choose('match');
+$('penMode').onclick=()=>choose('pen');$('matchMode').onclick=()=>choose('match');if(new URLSearchParams(location.search).get('mode')==='match')choose('match');
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';function code(){return Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>alphabet[n&31]).join('');}
 const normalize=v=>v.toUpperCase().replace(/[^A-Z0-9]/g,'');const pretty=v=>v.slice(0,4)+'-'+v.slice(4);const peerId=v=>'cement-handball-test-v1-'+v.toLowerCase();
 function busy(on){for(const id of ['create','join','joinCode','penMode','matchMode','practice'])$(id).disabled=on;}
-function invite(){const u=new URL(location.href);u.search='';u.searchParams.set('room',room);return u.href;}
+function invite(){const u=new URL(location.href);u.search='';u.searchParams.set('v','3');u.searchParams.set('room',room);return u.href;}
 async function copy(value){try{await navigator.clipboard.writeText(value);setStatus('Zkopírováno. Pošli odkaz nebo kód soupeři.');}catch{setStatus('Kód je '+pretty(room)+'. Zkopíruj ho ručně.');}}
 $('copyCode').onclick=()=>copy(pretty(room));$('copyLink').onclick=()=>copy(invite());
 function cleanup(msg='Vyber režim a vytvoř místnost nebo zadej kód.',error=false){gen++;clearTimeout(timer);clearInterval(simTimer);clearInterval(heartbeat);simTimer=heartbeat=null;const old=peer,c=conn;peer=conn=null;connected=false;local=false;state=viewState=null;role=null;room='';releaseJoy();keys.clear();inputs=[neutral(),neutral()];try{c?.close();old?.destroy();}catch{}$('game').hidden=true;$('lobby').hidden=false;$('roomPanel').hidden=true;busy(false);setStatus(msg,error);}
@@ -94,15 +95,16 @@ function syncGraphics(){
 }
 function loseGraphics(){
   graphicsFailed=true;graphicsPending=false;graphics3d=false;
-  try{arena?.dispose();}catch{}arena=null;syncGraphics();
+  try{arena?.dispose();}catch{}arena=null;syncGraphics();$('graphicsStatus').textContent='3D na tomto zařízení není dostupné · záložní 2D pohled';
 }
 async function loadGraphics(){
   if(arena||graphicsPending||graphicsFailed)return;
   graphicsPending=true;syncGraphics();
   try{
     let limit;
-    const mod=await Promise.race([import('./arena3d.js?v=2'),new Promise((_,reject)=>{limit=setTimeout(()=>reject(new Error('3D load timeout')),12000);})]).finally(()=>clearTimeout(limit));
-    arena=mod.makeArena(cvs.parentElement,(x,y)=>act('aim',x,y),loseGraphics);
+    const mod=await Promise.race([import('./arena-cement.js?v=3'),new Promise((_,reject)=>{limit=setTimeout(()=>reject(new Error('3D load timeout')),18000);})]).finally(()=>clearTimeout(limit));
+    try{arena=mod.makeArena(cvs.parentElement,(x,y)=>act('aim',x,y),loseGraphics,msg=>{$('graphicsStatus').textContent=msg;});}
+    catch(e){console.warn('Hala Cement nedostupná:',e);const basic=await import('./arena3d.js?v=2');arena=basic.makeArena(cvs.parentElement,(x,y)=>act('aim',x,y),loseGraphics);$('graphicsStatus').textContent='Zjednodušená 3D grafika';}
     graphicsPending=false;syncGraphics();
   }catch(e){console.warn('3D preview unavailable:',e);loseGraphics();}
 }

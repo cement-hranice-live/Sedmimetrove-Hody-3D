@@ -95,7 +95,7 @@ jobs:
           versions = {token: hashlib.sha256(Path(path).read_bytes()).hexdigest()[:20]
                       for token, path in assets.items()}
           versions["__BUILD_VERSION__"] = os.environ["GITHUB_SHA"][:20]
-          for path in map(Path, ("test-modelu/index.html", "test-modelu/match.html", "test-modelu/sw.js")):
+          for path in map(Path, ("test-modelu/index.html", "test-modelu/match.html", "test-modelu/sw.js", "online-test/cement-players.js")):
               content = path.read_text(encoding="utf-8")
               for token, version in versions.items():
                   content = content.replace(token, version)
