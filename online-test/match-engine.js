@@ -681,7 +681,13 @@ function snapshot(target={}){
  active:[controlPlayer(0).id,controlPlayer(1).id],ball:{x:b.z+20,y:10-b.x,height:b.y,owner:b.owner?.id??-1,kind:f?.kind||'',from:f?.thrower?.id??-1,team:f?.team??null,elapsed:f?.elapsed??0,duration:f?.duration??0},pause:M.goalPause?.time||M.restart||0,result:M.tipTime>0?M.tip:'',kickoff:!!M.manualKickoff,setPiece:M.setPiece?{team:M.setPiece.team,kind:M.setPiece.kind,ready:M.setPiece.ready}:null,referee:M.refSignal?{card:M.refSignal.card,reason:M.refSignal.reason,team:M.refSignal.team,age:M.refSignal.age}:null});
  return target;
 }
-return {snapshot,action(team,a){userAction(team,a);},tick(inputs,dt){
+function nativeSnapshot(){
+ const b=M.ball,f=b.flight;
+ return {score:M.score.slice(),clock:M.clock,half:M.half,halfLength:M.halfLength,phase:M.phase,difficulty:M.difficulty,selected:[controlPlayer(0).id,controlPlayer(1).id],
+  players:M.players.map(p=>({...p})),ball:{x:b.x,y:b.y,z:b.z,owner:b.owner?.id??-1,flight:f?{kind:f.kind,team:f.team,elapsed:f.elapsed,duration:f.duration,thrower:f.thrower?.id??-1,target:f.target?.id??-1}:null},
+  restart:M.restart,manualKickoff:M.manualKickoff,goalPause:M.goalPause?{...M.goalPause}:null,setPiece:M.setPiece?{...M.setPiece,taker:M.setPiece.taker?.id??-1}:null,refSignal:M.refSignal?{...M.refSignal}:null,tip:M.tip,tipTime:M.tipTime};
+}
+return {snapshot,nativeSnapshot,action(team,a){userAction(team,a);},tick(inputs,dt){
  if(M.phase==='halftime'){halftime+=dt;if(halftime>3){halftime=0;nextHalf();}return;}
  advance(dt,inputs);
 }};

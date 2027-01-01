@@ -600,8 +600,8 @@ body[data-mode] #powerRow{order:3;gap:4px;margin:0;justify-content:center}
  <button class="modeCard" type="button" data-role="free" aria-pressed="false"><span class="modeCourt free" aria-hidden="true"><i class="modeDot"></i></span><span><strong>Volná střelba</strong><small>Vyber si vlastní místo hodu.</small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
   <button class="modeCard" type="button" data-role="breakaway" aria-pressed="false"><span class="modeCourt free" aria-hidden="true"><i class="modeDot"></i></span><span><strong>Rychlý protiútok</strong><small>Rozběh, driblink a zakončení s volitelným výskokem.</small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
  <a class="modeCard" href="./match.html" style="text-decoration:none" aria-label="Spustit zápas sedm proti sedmi"><span class="modeCourt free" aria-hidden="true"><i class="modeDot"></i></span><span><strong>Zápas 7 proti 7</strong><small>Celé hřiště, týmová hra a časomíra.</small></span><span aria-hidden="true">→</span></a>
- <a class="modeCard" href="../online-test/?v=5&amp;mode=pen" style="text-decoration:none" aria-label="7m hody online"><span class="modeCourt free" aria-hidden="true"><i class="modeDot"></i></span><span><strong>7m hody online</strong><small>Střelec proti brankáři na druhém telefonu. Hra přes kód.</small></span><span aria-hidden="true">→</span></a>
-<a class="modeCard" href="../online-test/?v=5&amp;mode=match" style="text-decoration:none" aria-label="Zápas 7 na 7 online"><span class="modeCourt free" aria-hidden="true"><i class="modeDot"></i></span><span><strong>Zápas 7 na 7 online</strong><small>Dva hráči, dva týmy, společný zápas přes kód.</small></span><span aria-hidden="true">→</span></a>
+ <a class="modeCard" href="./?v=6&amp;online=pen" style="text-decoration:none" aria-label="7m hody online"><span class="modeCourt free" aria-hidden="true"><i class="modeDot"></i></span><span><strong>7m hody online</strong><small>Střelec proti brankáři na druhém telefonu. Hra přes kód.</small></span><span aria-hidden="true">→</span></a>
+<a class="modeCard" href="./match.html?v=6&amp;online=match" style="text-decoration:none" aria-label="Zápas 7 na 7 online"><span class="modeCourt free" aria-hidden="true"><i class="modeDot"></i></span><span><strong>Zápas 7 na 7 online</strong><small>Dva hráči, dva týmy, společný zápas přes kód.</small></span><span aria-hidden="true">→</span></a>
  </div><button id="modeCancel" type="button">ZPĚT DO HRY</button></dialog>
 <dialog id="jerseyPicker" aria-labelledby="jerseyTitle"><h2 id="jerseyTitle">Nastavení dresů</h2>
  <form id="jerseyForm">
@@ -755,6 +755,9 @@ body[data-mode] #powerRow{order:3;gap:4px;margin:0;justify-content:center}
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { makeCementAthlete,loadCementKit,attachCementKit } from './cement-athlete.js?v=__ATHLETE_HASH__';
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
+const nativePenaltyRequested=new URLSearchParams(location.search).get('online')==='pen';
+let nativePenalty=null,nativeApplyingShot=false,nativeApplyingSave=false,nativeApplyingResult=false;
+if(nativePenaltyRequested)document.body.dataset.nativeOnline='pen';
 const host=document.querySelector('#scene'),status=document.querySelector('#status'),error=document.querySelector('#error'),diagnostic=document.querySelector('#diagnostic');
 // Begin the real model/texture downloads before building the hall or compiling shaders.
 // The legacy model is loaded only if the detailed model or keeper cannot be prepared.
@@ -2565,7 +2568,7 @@ const seriesLength=5;let roundResults=[],resultShownAt=0,gesture=null,shotDestin
  try{const saved=JSON.parse(localStorage.getItem('handball-difficulty-v1')||'{}');
    for(const role of Object.keys(roleDifficulty))if(Object.hasOwn(difficultyProfiles,saved?.[role]))roleDifficulty[role]=saved[role];
  }catch(e){}
- const currentDifficulty=()=>difficultyProfiles[roleDifficulty[gameRole]];
+ const currentDifficulty=()=>difficultyProfiles[nativePenaltyRequested?'medium':roleDifficulty[gameRole]];
  let keeperAimBiasX=0,keeperAimBiasY=0;
  // Paměť soupeře je oddělená podle režimu. Přežívá nové série, ale
  // drží jen posledních 12 střel daného režimu v této relaci hry.
@@ -3948,6 +3951,11 @@ function syncKeeperControls(){
   powerRange.value=String(selectedShotPower);powerValue.textContent=selectedShotPower+' %';updatePowerFill();
   keeperShoot.disabled=!manual||!goalkeeper||!canStartShot();
   keeperShoot.textContent=complete?'HOTOVO':activeShot?'STŘELA…':'STŘELA';
+  if(nativePenaltyRequested){
+   keeperShoot.disabled=true;keeperShotDock.hidden=true;modeToggle.disabled=true;difficultyToggle.disabled=true;newSeriesButton.disabled=true;turnButton.disabled=true;statsOpen.disabled=true;jerseyToggle.disabled=true;ballToggle.disabled=true;
+   document.querySelector('#replayOpen').hidden=true;
+   if(!nativePenalty?.canShoot()){powerRange.disabled=true;shotTypeControl.disabled=true;}
+  }
  }
  function refreshShotControl(){
   const allowed=canThrow(),complete=roundResults.length>=seriesLength,manual=gameRole==='keeper';
@@ -3974,7 +3982,7 @@ function syncKeeperControls(){
   }
   framePenaltyCamera();
  }
- function canStartShot(allowAimDialog=false){return (allowAimDialog||!goalAimDialog.open)&&!hudMenu.open&&!statsDialog.open&&!replayView&&portraitMode===0&&!helpDialog.open&&!shotPicker.open&&!difficultyPicker.open&&!jerseyPicker.open&&!ballPicker.open&&canThrow()&&!activeShot&&roundResults.length<seriesLength&&(gameRole!=='breakaway'||breakRun.phase==='waiting'||(breakRun.phase==='running'&&breakRun.zone&&!breakRun.pending));}
+ function canStartShot(allowAimDialog=false){return (!nativePenaltyRequested||!!nativePenalty?.canShoot())&&(allowAimDialog||!goalAimDialog.open)&&!hudMenu.open&&!statsDialog.open&&!replayView&&portraitMode===0&&!helpDialog.open&&!shotPicker.open&&!difficultyPicker.open&&!jerseyPicker.open&&!ballPicker.open&&canThrow()&&!activeShot&&roundResults.length<seriesLength&&(gameRole!=='breakaway'||breakRun.phase==='waiting'||(breakRun.phase==='running'&&breakRun.zone&&!breakRun.pending));}
 function classifyAim(p){
  const x=Math.abs(p.x),y=p.y;
  if(x<=GOAL_HALF-ballRadius&&y>=ballRadius&&y<=GOAL_HEIGHT-ballRadius)return 'goal';
@@ -3984,7 +3992,12 @@ function classifyAim(p){
  return 'miss';
 }
 function startSwipeShot(rawPoint,power,cpu=false,aimPad=false,cpuType="normal"){
- if(!canStartShot()||!mixer||(gameRole==='keeper')!==cpu)return;
+ if(!nativeApplyingShot&&(!canStartShot()||!mixer||(gameRole==='keeper')!==cpu))return;
+ if(nativePenaltyRequested&&!nativeApplyingShot){
+  nativePenalty?.requestShot({x:THREE.MathUtils.clamp(rawPoint.x,-3.6,3.6),y:THREE.MathUtils.clamp(rawPoint.y,ballRadius,3.2),power:THREE.MathUtils.clamp(power,30,100),shotType:selectedShotType,aimPad});
+  return;
+ }
+ if(nativeApplyingShot&&(!ready||!mixer||!model||activeShot))return;
  if(gameRole==='breakaway'&&breakRun.phase==='running'){
    if(!breakRun.pending){breakRun.pending={rawPoint:rawPoint.clone(),power,cpu,aimPad,cpuType};status.textContent=jumpArmed?'PŘÍPRAVA NA VÝSKOK…':'PŘÍPRAVA NA STŘELU…';syncKeeperControls();}
    return;
@@ -3998,7 +4011,7 @@ function startSwipeShot(rawPoint,power,cpu=false,aimPad=false,cpuType="normal"){
  if(gameRole!=='breakaway')sportSound('whistle',.70,0);
  shotPower=THREE.MathUtils.clamp(Math.round(power),30,100);
  shotSpeed=THREE.MathUtils.lerp(12,27,(shotPower-30)/70);
- activeShotType=cpu?(Object.hasOwn(shotTypeNames,cpuType)?cpuType:'normal'):selectedShotType;
+ activeShotType=cpu||nativeApplyingShot?(Object.hasOwn(shotTypeNames,cpuType)?cpuType:'normal'):selectedShotType;
   const profile=currentDifficulty();
   keeperAimBiasX=cpu?0:(Math.random()*2-1)*profile.errorX;
   keeperAimBiasY=cpu?0:(Math.random()*2-1)*profile.errorY;
@@ -4021,13 +4034,18 @@ function startSwipeShot(rawPoint,power,cpu=false,aimPad=false,cpuType="normal"){
 }
 // Počítač vybírá směr předem, nezávisle na hráčově zákroku.
  function startCpuShot(){
+  if(nativePenaltyRequested)return;
   if(gameRole!=='keeper'||!goalkeeper||!canStartShot())return;
   const plan=chooseCpuPlan(roleDifficulty.keeper,cpuLastZone);
    cpuLastZone=plan.zone;
    startSwipeShot(new THREE.Vector3(plan.x,plan.y,-6.2),plan.power,true,false,plan.type);
  }
  function chooseKeeperSave(screenX,screenY){
-  if(gameRole!=='keeper'||!activeShot||manualSave||shotOutcome||portraitMode!==0)return false;
+  if(nativePenaltyRequested&&!nativeApplyingSave){
+   if(gameRole!=='keeper'||!activeShot||manualSave||shotOutcome||portraitMode!==0)return false;
+   return !!nativePenalty?.requestSave(THREE.MathUtils.clamp(Math.round(screenX),-1,1),THREE.MathUtils.clamp(Math.round(screenY),-1,1),activeShot.time);
+  }
+  if((gameRole!=='keeper'&&!nativeApplyingSave)||!activeShot||manualSave||shotOutcome||portraitMode!==0)return false;
   screenX=THREE.MathUtils.clamp(Math.round(screenX),-1,1);screenY=THREE.MathUtils.clamp(Math.round(screenY),-1,1);
   // Kamera míří opačně než střelec: obrazová pravá = -X.
   manualSave={screenX,screenY,time:keeperTime,target:new THREE.Vector3(-screenX*1.03,keeperReachHeights[screenY+1],-5.18)};
@@ -4050,6 +4068,7 @@ function startSwipeShot(rawPoint,power,cpu=false,aimPad=false,cpuType="normal"){
   if(isOpenAttack())openPositionPicker();
  }
  modeToggle.addEventListener('click',()=>{
+   if(nativePenaltyRequested)return;
    if(!ready||activeShot||modePicker.open)return;
    gesture=null;hideTrace();syncKeeperControls();modePicker.showModal();modeToggle.setAttribute('aria-expanded','true');
  });
@@ -5760,7 +5779,7 @@ function createGoalkeeper(source,sourceCenter,detailed=false){
    function update(time,flightElapsed){
      prepareFacing();
      for(const [bone,q] of rest)bone.quaternion.copy(q);
-     const manual=gameRole==='keeper';
+     const manual=gameRole==='keeper'||nativePenaltyRequested;
      const profile=currentDifficulty();
      const dt=readyLastTime==null?0:THREE.MathUtils.clamp(time-readyLastTime,0,.1);
      readyLastTime=time;
@@ -6651,7 +6670,7 @@ function pointOnFlightAtZ(z){
    return outcome==='save'||outcome==='caught'?'save':'miss';
  }
  function finishShot(outcome,message,actualGoalPoint=null){
- if(shotOutcome)return;
+ if(shotOutcome||nativePenaltyRequested&&!nativeApplyingResult&&!nativePenalty?.authority)return;
  shotOutcome=outcome;roundResults.push(outcome);resultShownAt=keeperTime;learnKeeperShot(outcome);
   let statResult=null;try{statResult=recordShotStats(outcome,actualGoalPoint);}catch(e){console.warn('Statistiky:',e);}
   // Úspěch brankáře má stejnou oslavu jako gól při střelbě.
@@ -6674,8 +6693,12 @@ function pointOnFlightAtZ(z){
    }}catch(e){/* Zvuk nesmí ovlivnit výsledek hodu. */}
  status.textContent=(gameRole==='keeper'&&outcome==='goal'?'INKASOVANÝ GÓL!':message)+(statResult?.speed!=null?' · '+statsSpeedText(statResult.speed):'');status.dataset.result=outcome;
  renderRound();syncKeeperControls();
+ if(nativePenaltyRequested&&!nativeApplyingResult&&nativePenalty?.authority){
+  nativePenalty.complete({outcome,message,position:ball.position.toArray(),velocity:freeMotion?.velocity?.toArray()||null,goalPoint:actualGoalPoint?.toArray()||null,spin:ballSpin.toArray()});
+ }
 }
 function resolveShot(){
+   if(nativePenaltyRequested&&!nativePenalty?.authority)return;
    if(!activeShot||shotOutcome||!flightSegment)return;
    const {from,to,progress}=flightSegment;
    const hit=goalkeeper?goalkeeper.intersectBall(from,to):null,frame=hitFrame(from,to),block=intersectBreakDefenders(from,to);
@@ -6730,6 +6753,7 @@ function resolveShot(){
    if(!freePositionError(x,z))attackPosition().set(x,z);
  }
  resetThrow();if(gameRole==='breakaway'){prepareBreakAttempt();applyShooterLocation();}else if(landed)applyShooterLocation();refreshShotControl();
+ if(nativePenaltyRequested){nativePenalty?.animationDone();return;}
  if(roundResults.length===seriesLength)openSeriesStats();
 }
 // Televizní nájezd na konkrétní fanoušky v aktuálně otočené hale.
@@ -7186,5 +7210,40 @@ function frameKeeperCamera(){
  camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(best.halfTan*1.04));camera.updateProjectionMatrix();
 }
 addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);framePenaltyCamera()});
+
+if(nativePenaltyRequested&&ready&&goalkeeper){
+ try{
+  const {createNativePenalty}=await import('./native-pen.js?v=6');
+  const nativeStyle=document.createElement('style');nativeStyle.textContent='body[data-native-online="pen"] #newSeries,body[data-native-online="pen"] #modeToggle,body[data-native-online="pen"] #difficultyToggle,body[data-native-online="pen"] #turn,body[data-native-online="pen"] #statsOpen,body[data-native-online="pen"] #replayOpen,body[data-native-online="pen"] #jerseyToggle,body[data-native-online="pen"] #ballToggle,body[data-native-online="pen"] #keeperShotDock{display:none!important}.nativeOnlineBar[hidden]{display:none!important}';document.head.append(nativeStyle);
+  nativePenalty=createNativePenalty({
+   reset(){
+    for(const k of Object.keys(roleRounds)){roleRounds[k]=[];seriesStats[k]=[];}
+    roundResults=[];crowdCut=null;hideCloseFans();delete document.body.dataset.crowdCut;document.querySelector('#crowdCutLabel').hidden=true;orbit.enabled=false;orbit.pointers.clear();portraitMode=0;lastReplay=null;resetThrow();refreshShotControl();
+   },
+   setRole(role){if(role!==gameRole)switchGameMode(role);else refreshShotControl();},
+   launch(p){
+    for(const d of [goalAimDialog,hudMenu,statsDialog,helpDialog,shotPicker,difficultyPicker,jerseyPicker,ballPicker,modePicker,positionPicker])if(d.open)d.close();
+    nativeApplyingShot=true;try{startSwipeShot(new THREE.Vector3(p.x,p.y,-6.2),p.power,gameRole==='keeper',p.aimPad,p.shotType);}finally{nativeApplyingShot=false;}
+   },
+   save(x,y,elapsed){
+    nativeApplyingSave=true;try{if(chooseKeeperSave(x,y)&&manualSave&&Number.isFinite(elapsed)&&activeShot){manualSave.time-=THREE.MathUtils.clamp(activeShot.time-elapsed,0,.24);}}finally{nativeApplyingSave=false;}
+   },
+   result(r){
+    if(!activeShot||shotOutcome)return;
+    const pos=new THREE.Vector3(...r.position);ball.position.copy(pos);ballSpin.set(...r.spin);savedPoint=pos.clone();savedSceneTime=keeperTime;savedAt=activeShot.time;
+    if(r.velocity)startFree(pos,new THREE.Vector3(...r.velocity));else freeMotion=null;
+    nativeApplyingResult=true;try{finishShot(r.outcome,r.message,r.goalPoint?new THREE.Vector3(...r.goalPoint):null);}finally{nativeApplyingResult=false;}
+   },
+   changed(){
+    syncKeeperControls();
+    if(nativePenalty?.phase==='aim'&&gameRole==='keeper'&&!activeShot)status.textContent='Čekáš na střelu soupeře · švihni směrem zákroku.';
+    else if(nativePenalty?.phase==='pending')status.textContent='Odesílám střelu…';
+   },
+   finished(mine,theirs){status.textContent='KONEC ONLINE SÉRIE · '+mine+' : '+theirs+' · '+(mine===theirs?'REMÍZA':mine>theirs?'VÝHRA':'VYHRÁL SOUPEŘ');}
+  });
+  syncKeeperControls();
+ }catch(e){console.error('Online 7m:',e);status.textContent='Online režim se nepodařilo načíst. Obnov stránku.';}
+}else if(nativePenaltyRequested){status.textContent='Online 7m vyžadují načteného střelce a brankáře. Zkus obnovit hru.';}
+
 </script>
 </body></html>
