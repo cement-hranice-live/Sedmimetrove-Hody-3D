@@ -598,7 +598,7 @@ body[data-mode] #powerRow{order:3;gap:4px;margin:0;justify-content:center}
  <button class="modeCard" type="button" data-role="shooter" aria-pressed="true"><span class="modeCourt" aria-hidden="true"><i class="modeDot"></i></span><span><strong>7m hody</strong><small>Pět sedmimetrových hodů.</small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
  <button class="modeCard" type="button" data-role="keeper" aria-pressed="false"><span class="modeCourt keeper" aria-hidden="true"><i class="modeDot"></i></span><span><strong>Brankář</strong><small>Chytej střely soupeře.</small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
  <button class="modeCard" type="button" data-role="free" aria-pressed="false"><span class="modeCourt free" aria-hidden="true"><i class="modeDot"></i></span><span><strong>Volná střelba</strong><small>Vyber si vlastní místo hodu.</small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
-  <button class="modeCard" type="button" data-role="breakaway" aria-pressed="false"><span class="modeCourt free" aria-hidden="true"><i class="modeDot"></i></span><span><strong>Rychlý protiútok</strong><small>Rozběh, driblink a zakončení z výskoku.</small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
+  <button class="modeCard" type="button" data-role="breakaway" aria-pressed="false"><span class="modeCourt free" aria-hidden="true"><i class="modeDot"></i></span><span><strong>Rychlý protiútok</strong><small>Rozběh, driblink a zakončení s volitelným výskokem.</small></span><span class="modeCheck" aria-hidden="true">✓</span></button>
  <a class="modeCard" href="./match.html" style="text-decoration:none" aria-label="Spustit zápas sedm proti sedmi"><span class="modeCourt free" aria-hidden="true"><i class="modeDot"></i></span><span><strong>Zápas 7 proti 7</strong><small>Celé hřiště, týmová hra a časomíra.</small></span><span aria-hidden="true">→</span></a>
  </div><button id="modeCancel" type="button">ZPĚT DO HRY</button></dialog>
 <dialog id="jerseyPicker" aria-labelledby="jerseyTitle"><h2 id="jerseyTitle">Nastavení dresů</h2>
@@ -656,7 +656,7 @@ body[data-mode] #powerRow{order:3;gap:4px;margin:0;justify-content:center}
     <li>Nastav sílu vpravo a švihni prstem od míče směrem k bráně.</li>
     <li>Z ostrých úhlů použij také malou bránu vpravo dole.</li>
    </ol><div class="helpAimRow"><span class="helpAimExample" aria-hidden="true"></span><p><strong>První klepnutí otevře zvětšenou bránu, druhým zvolíš cíl a vystřelíš.</strong> Vyber roh, střed nebo nízkou střelu. Zásah není zaručený, brankář a konstrukce zůstávají ve hře.</p></div></section>
-   <section class="helpCard helpWide"><h3>Rychlý protiútok</h3><ol><li>V nabídce <strong>ROZESTAVENÍ</strong> zvol výchozí pozice a až tři obránce s vlastní obtížností.</li><li>Stiskni <strong>ROZBĚH</strong> a hráč vyrazí s míčem.</li><li>Levým joystickem ovládej směr a rychlost běhu: tažením do stran kličkuj, nahoru běž k bráně a dolů ustup. U obránce rychle pohni joystickem do strany a potom dopředu pro krátké zrychlení. Po uvolnění pokračuje automatický rozběh. Jakmile se aktivuje malá brána, otevři ji a klepnutím do zvětšené brány zvol místo zakončení.</li><li>Hráč se připraví na výskok a vystřelí. Před brankovištěm se zastaví, pokud ještě nestřílel.</li></ol></section>
+   <section class="helpCard helpWide"><h3>Rychlý protiútok</h3><ol><li>V nabídce <strong>ROZESTAVENÍ</strong> zvol výchozí pozice a až tři obránce s vlastní obtížností.</li><li>Vychyl levý joystick a hráč vyrazí s míčem.</li><li>Levým joystickem ovládej směr a rychlost běhu: tažením do stran kličkuj, nahoru běž k bráně a dolů ustup. U obránce rychle pohni joystickem do strany a potom dopředu pro krátké zrychlení. Po uvolnění pokračuje automatický rozběh. Tlačítkem <strong>↑ VÝSKOK</strong> připrav nebo zruš výskok. Jakmile se aktivuje malá brána, otevři ji a klepnutím do zvětšené brány zvol místo zakončení.</li><li>Pokud je výskok připravený, hráč se odrazí a vystřelí ve vzduchu; jinak vystřelí ze země. Před brankovištěm se zastaví, pokud ještě nestřílel.</li></ol></section>
    <section class="helpCard helpWide"><h3>Kamera 360° (7m a volná střelba)</h3><ul>
     <li>Stiskni <strong>KAMERA 360°</strong> vlevo dole. Tažením po hřišti do stran otáčíš kamerou kolem střelce, nahoru a dolů měníš výšku pohledu.</li>
     <li>Výchozí pohled je za střelcem. Roztáhni dva prsty pro přechod k jeho očím a optické přiblížení brány; přibliž je k sobě pro návrat k pohledu kolem střelce. V pohledu z očí měníš tažením směr pohledu. Na počítači funguje i kolečko myši.</li>
@@ -2663,6 +2663,7 @@ const seriesLength=5;let roundResults=[],resultShownAt=0,gesture=null,shotDestin
  const isOpenAttack=()=>gameRole==='free'||gameRole==='breakaway';
  const attackPosition=()=>gameRole==='breakaway'?breakPosition:freePosition;
  function prepareBreakAttempt(){
+    jumpArmed=false;
    const x=breakSetup.start?.x??[0,-1.7,1.7,-2.4,2.4][roundResults.length%5],z=breakSetup.start?.z??BREAK_START;
    Object.assign(breakRun,{phase:'ready',elapsed:0,speed:0,startX:x,startZ:z,endX:x*.30,vx:0,manual:false,steer:0,steerY:0,inputActive:false,blocked:false,pending:null,zone:false,lastBounce:-1,lastStep:-1,feintUntil:0,sideUntil:0,burstUntil:0,feintCooldown:0,lastSteer:0,feintStarted:-100,feintDir:0,feintExit:-100});
    breakPosition.set(x,z);
@@ -3931,14 +3932,14 @@ function syncKeeperControls(){
   powerSetting.hidden=manual;powerFeedback.hidden=!manual;
   freeShotDock.hidden=manual||portraitMode!==0;
    jumpButton.hidden=!isOpenAttack();
-  jumpButton.disabled=gameRole==='breakaway'?(!ready||!!activeShot||complete||breakRun.phase!=='ready'):(!isOpenAttack()||!canStartShot());
+  jumpButton.disabled=!canArmJump();
   goalAimPad.disabled=manual||!canStartShot(true);
    orbitToggle.hidden=manual||gameRole==='breakaway'||portraitMode!==0;
    orbitToggle.disabled=!ready||manual||gameRole==='breakaway'||portraitMode!==0;
    orbitToggle.setAttribute('aria-pressed',String(orbit.enabled));
    orbitToggle.textContent=orbit.enabled?'↶ PŮVODNÍ POHLED':'↻ KAMERA 360°';
   jumpButton.setAttribute('aria-pressed',String(jumpArmed));
-  jumpButton.textContent=gameRole==='breakaway'?(breakRun.phase==='ready'?'▶ ROZBĚH':breakRun.phase==='running'?'BĚŽÍŠ…':activeShot?'VÝSKOK…':'ZAKONČI'):jumpArmed?'↑ VÝSKOK PŘIPRAVEN':'↑ VÝSKOK';
+  jumpButton.textContent=jumpShot&&activeShot?'VÝSKOK…':jumpArmed?'↑ VÝSKOK PŘIPRAVEN':'↑ VÝSKOK';
   powerRange.disabled=manual||!ready||!!activeShot||complete;
   shotTypeControl.disabled=manual||!ready||!!activeShot||complete||portraitMode!==0;
   syncShotPicker();
@@ -3963,7 +3964,7 @@ function syncKeeperControls(){
   }else if(!allowed){
     status.textContent='Pohled zepředu · otoč hráče k bráně.';
   }else if(gameRole==='breakaway'&&!activeShot){
-    status.textContent=breakRun.phase==='ready'?'Protiútok '+(roundResults.length+1)+' z 5 · stiskni ROZBĚH':breakRun.phase==='waiting'?(breakRun.blocked?'OBRÁNCE V CESTĚ · klička nebo střela':'ZAKONČI · otevři malou bránu'):breakRun.pending?'PŘÍPRAVA NA VÝSKOK…':breakRun.zone?'STŘÍLEJ NEBO ZMĚŇ SMĚR JOYSTICKEM':'ROZBĚH · směr ovládej joystickem';
+    status.textContent=breakRun.phase==='ready'?'Protiútok '+(roundResults.length+1)+' z 5 · vyraž joystickem':breakRun.phase==='waiting'?(breakRun.blocked?'OBRÁNCE V CESTĚ · klička nebo střela':'ZAKONČI · otevři malou bránu'):breakRun.pending?(jumpArmed?'PŘÍPRAVA NA VÝSKOK…':'PŘÍPRAVA NA STŘELU…'):breakRun.zone?'STŘÍLEJ NEBO ZMĚŇ SMĚR JOYSTICKEM':'ROZBĚH · směr ovládej joystickem';
   }else if(!activeShot&&orbit.enabled){
     status.textContent='Kamera 360° · dvěma prsty přibliž · otevři malou bránu pro střelu.';
    }else if(!activeShot){
@@ -3983,10 +3984,10 @@ function classifyAim(p){
 function startSwipeShot(rawPoint,power,cpu=false,aimPad=false,cpuType="normal"){
  if(!canStartShot()||!mixer||(gameRole==='keeper')!==cpu)return;
  if(gameRole==='breakaway'&&breakRun.phase==='running'){
-   if(!breakRun.pending){breakRun.pending={rawPoint:rawPoint.clone(),power,cpu,aimPad,cpuType};status.textContent='PŘÍPRAVA NA VÝSKOK…';syncKeeperControls();}
+   if(!breakRun.pending){breakRun.pending={rawPoint:rawPoint.clone(),power,cpu,aimPad,cpuType};status.textContent=jumpArmed?'PŘÍPRAVA NA VÝSKOK…':'PŘÍPRAVA NA STŘELU…';syncKeeperControls();}
    return;
  }
- const useJump=isOpenAttack()&&!cpu&&(jumpArmed||gameRole==='breakaway');
+ const useJump=isOpenAttack()&&!cpu&&jumpArmed;
  stopFanChant();unlockSportAudio();
  resetThrow();
  jumpShot=useJump;jumpArmed=false;
@@ -4247,9 +4248,11 @@ function readJoyPosition(event){
  });
  addEventListener('blur',clearBreakSteer);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)clearBreakSteer();});
+ function canArmJump(){
+  return gameRole==='breakaway'?canUseBreakJoystick():gameRole==='free'&&canStartShot();
+ }
  jumpButton.addEventListener('click',()=>{
- if(gameRole==='breakaway'){startBreakRun();return;}
- if(gameRole!=='free'||!canStartShot())return;
+ if(!canArmJump())return;
  jumpArmed=!jumpArmed;refreshShotControl();
 });
 // Malá brána je otevírací ovladač, nikoli spoušť střely.
