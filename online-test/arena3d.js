@@ -138,7 +138,7 @@ export function makeArena(board, aim, failed) {
       camera.position.set(0,30*distance,30*distance);camera.lookAt(0,0,0);
       for(let i=0;i<14;i++){
         const a=players[i],p=s.players[i],tx=p.x-20,tz=p.y-10;
-        if(!Number.isFinite(a.px)||Math.hypot(tx-a.px,tz-a.pz)>6){a.px=tx;a.pz=tz;}
+        a.root.visible=!(p.penaltyRemaining>0);if(!Number.isFinite(a.px)||Math.hypot(tx-a.px,tz-a.pz)>6){a.px=tx;a.pz=tz;}
         const dx=tx-a.px,dz=tz-a.pz,w=1-Math.exp(-dt*20), moving=Math.hypot(dx,dz)>.025;
         a.px+=dx*w;a.pz+=dz*w;a.root.position.set(a.px,0,a.pz);
         const angle=moving?Math.atan2(dx,dz):(p.t? -Math.PI/2:Math.PI/2);
@@ -154,7 +154,7 @@ export function makeArena(board, aim, failed) {
       }
       const b=s.ball;let by=.24;
       if(b.owner>=0){const a=players[b.owner];by=.55+Math.abs(Math.sin(now*.014))*.4;matchBall.position.set(a.px+Math.sin(a.root.rotation.y)*.33,by,a.pz+Math.cos(a.root.rotation.y)*.33);}
-      else{matchBall.position.set(b.x-20,b.kind==='shot'?1.5:.85,b.y-10);}
+      else{matchBall.position.set(b.x-20,Number.isFinite(b.height)?b.height:b.kind==='shot'?1.5:.85,b.y-10);}
       matchBall.rotation.x+=dt*6;matchBall.rotation.z+=dt*3;
     }else{
       const k=s.keeper, f=s.flight;
@@ -170,7 +170,7 @@ export function makeArena(board, aim, failed) {
       aimRing.visible=s.shooter===me&&s.phase==='aim';
       aimRing.position.set((s.aim.x-.5)*3,(1-s.aim.y)*2,.36);
       let t=f?Math.max(0,Math.min(1,f.elapsed/f.duration)):0;
-      penBall.position.set(f?(f.x-.5)*3*t:0,f?(.65*(1-t)+(1-f.y)*2*t+Math.sin(t*Math.PI)*.2):.65, f?2.65*(1-t)+.13*t:2.65);
+      if(f?.pos)penBall.position.set(-f.pos.x,f.pos.y,20-f.pos.z);else penBall.position.set(f?(f.x-.5)*3*t:0,f?(.65*(1-t)+(1-f.y)*2*t+Math.sin(t*Math.PI)*.2):.65,f?2.65*(1-t)+.13*t:2.65);
       penBall.rotation.x+=f?dt*18:0;
     }
     renderer.render(scene,camera);

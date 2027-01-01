@@ -314,6 +314,7 @@ function renderMatch(players,ball,me,dt){
  try{
   for(const p of players){
    const owner=M.ball.owner===p;
+   if(p.penaltyRemaining>0&&p.role!==0){fieldRigs.get(p.id).group.visible=false;continue;}
    if(p.role===0){const k=keepers[p.team];k.group.visible=true;updateDetailedKeeper(k,p);continue;}
    const k=fieldRigs.get(p.id);k.group.visible=true;k.priority=p.id===me||owner;const pose=fieldPose(p,owner,M.ball.owner&&M.ball.owner.team!==p.team,false);
    updateCloseField(k,p,pose);if(owner)ownerBall=localToMatch(p,pose.ballLocal);

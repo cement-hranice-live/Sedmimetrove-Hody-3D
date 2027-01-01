@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import {buildCementHall} from './cement-hall.js?v=3';
-import {createCementPlayers} from './cement-players.js?v=3';
+import {buildCementHall} from './cement-hall.js?v=4';
+import {createCementPlayers} from './cement-players.js?v=4';
 const clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
 export function makeArena(board,aim,failed,onStatus=()=>{}){
  const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
@@ -89,22 +89,18 @@ export function makeArena(board,aim,failed,onStatus=()=>{}){
    if(thrower!==flightFrom){flightFrom=thrower;flightAge=0;}else flightAge+=dt;
 
    for(const p of pState){
-    const src=s.players[p.id],tx=10-src.y,tz=src.x-20,home=p.team===0?0:Math.PI;
+    const src=s.players[p.id],tx=10-src.y,tz=src.x-20,home=(p.team===0)===(s.half===1)?0:Math.PI;
     const facing=p.role===0?Math.atan2((10-b.y)-tx,b.x-20-tz):home;
     smoothPlayer(p,tx,tz,dt,b.owner===p.id,!!owner&&owner.t!==p.team,facing);
-    p.keeperSave=null;
-    // The existing throw animation follows the host's ball flight. It never
-    // starts a second gameplay shot or changes the shared scoring.
-    p.throwAnim=p.id===thrower&&flightAge<.42?{kind:b.kind,age:.265+flightAge,windup:.30,jump:false}:null;
-    if(p.role===0&&b.kind==='shot'&&b.owner<0&&b.team!==p.team&&Math.abs(tz-(b.x-20))<4){
-      p.keeperSave={x:10-b.y,y:1.};// The save pose follows the shared live ball, not a local random choice.
-      Object.assign(p.keeperSave,{z:b.x-20,age:.43,duration:.72,at:.35,goalY:1.2});
-    }
-    shadows[p.id].visible=true;shadows[p.id].position.set(p.x,.045,p.z);
+    if(Number.isFinite(src.angle)){
+      p.angle=src.angle;p.step=src.step;p.vx=-src.vy;p.vz=src.vx;p.motion=src.motion?{...src.motion}:p.motion;
+      p.keeperSave=src.keeperSave;p.throwAnim=src.throwAnim;p.jumpTime=src.jumpTime;p.blockTime=src.blockTime;p.catchTime=src.catchTime;p.substitute=src.substitute;p.penaltyRemaining=src.penaltyRemaining;
+    }else{p.keeperSave=null;p.throwAnim=null;p.penaltyRemaining=0;}
+    shadows[p.id].visible=!(p.penaltyRemaining>0);shadows[p.id].position.set(p.x,.045,p.z);
    }
-   const ballPose={x:10-b.y,z:b.x-20,y:b.owner>=0?.75:b.kind==='shot'?1.25:.85,owner:b.owner};
+   const ballPose={x:10-b.y,z:b.x-20,y:Number.isFinite(b.height)?b.height:b.owner>=0?.75:b.kind==='shot'?1.25:.85,owner:b.owner};
    const result=detailed.renderMatch(pState,ballPose,s.active[me],dt);
-   for(const p of pState)basicPose(p,!result);
+   for(const p of pState)basicPose(p,!result&&!(p.penaltyRemaining>0));
    const player=pState[s.active[me]];halo.visible=true;halo.position.set(player.x,.07,player.z);
    if(result?.ownerBall)ball.position.set(...result.ownerBall);
    else if(owner){const p=pState[b.owner];ball.position.set(p.x+.27*Math.sin(p.angle),.5+.45*Math.abs(Math.sin(now*.012)),p.z+.27*Math.cos(p.angle));}
@@ -114,9 +110,9 @@ export function makeArena(board,aim,failed,onStatus=()=>{}){
    camera.position.set(0,1.18,20-Math.max(4.05,5.3/camera.aspect));camera.lookAt(0,1.06,20);
    const k=s.keeper,team=1-s.shooter,p=pState[team*7],ty=(1-k.y)*2,tx=(.5-k.x)*3;
    smoothPlayer(p,tx,19.65,dt,false,true,Math.PI);p.angle=Math.PI;
-   p.throwAnim=null;p.keeperSave={x:tx,y:ty,z:20,age:.4,duration:.72,at:.45,goalY:ty};
+   p.throwAnim=null;p.penaltyRemaining=0;p.keeperSave={x:tx,y:ty,z:20,age:.4,duration:.72,at:.45,goalY:ty};
    const f=s.flight,t=f?clamp(f.elapsed/f.duration,0,1):0;
-   ball.position.set(f?(.5-f.x)*3*t:0,f?.65*(1-t)+(1-f.y)*2*t+Math.sin(t*Math.PI)*.2:.65,20-(f?2.65*(1-t)+.13*t:2.65));
+   if(f?.pos)ball.position.set(f.pos.x,f.pos.y,f.pos.z);else ball.position.set(f?(.5-f.x)*3*t:0,f?.65*(1-t)+(1-f.y)*2*t+Math.sin(t*Math.PI)*.2:.65,20-(f?2.65*(1-t)+.13*t:2.65));
    const ready=detailed.renderPenalty(p,{x:ball.position.x,y:ball.position.y,z:ball.position.z});
    for(const other of pState){basicPose(other,other===p&&!ready,ty);shadows[other.id].visible=other===p;if(other===p)shadows[other.id].position.set(p.x,.045,p.z);}
    target.visible=s.shooter===me&&s.phase==='aim';target.position.set((.5-s.aim.x)*3,(1-s.aim.y)*2,19.62);

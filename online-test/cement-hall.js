@@ -728,7 +728,7 @@ return {makeBall(){return new THREE.Mesh(new THREE.SphereGeometry(.115,32,20),ne
 M.clock=snapshot.t;M.score=snapshot.score;M.phase=snapshot.mode==='pen'?'aim':'play';
 if(lastScore&&snapshot.score.some((n,i)=>n>lastScore[i])){
  const team=snapshot.score[0]>lastScore[0]?0:1;const f=snapshot.flight;
- hit={duration:1.6,time:1.6,impact:{sign:snapshot.mode==='pen'?1:(team===0?1:-1),x:snapshot.mode==='pen'?(0.5-(f?.x??.5))*3:10-snapshot.ball.y,y:snapshot.mode==='pen'?(1-(f?.y??.5))*2:1.35,amp:.17}};
+ hit={duration:1.6,time:1.6,impact:{sign:snapshot.mode==='pen'?1:((team===0)===(snapshot.half===1)?1:-1),x:snapshot.mode==='pen'?(0.5-(f?.x??.5))*3:10-snapshot.ball.y,y:snapshot.mode==='pen'?(1-(f?.y??.5))*2:(snapshot.ball.height??1.35),amp:.17}};
 }
 lastScore=snapshot.score.slice();if(hit){hit.time-=dt;if(hit.time<=0)hit=null;}
 M.goalPause=hit;updateHallScore();updateGoalNets();
