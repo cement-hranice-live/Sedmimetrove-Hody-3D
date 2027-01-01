@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-export function makeCementAthlete(model,{keeper=false}={}){
+export function makeCementAthlete(model,{keeper=false,sharedHandAxes=null}={}){
  const joints={},rest=new Map();
  model.traverse(o=>{if(o.isBone){joints[o.name]=o;rest.set(o,o.quaternion.clone());}});
  model.updateMatrixWorld(true);
@@ -295,7 +295,13 @@ export function makeCementAthlete(model,{keeper=false}={}){
   if(moveBall)updateElbowHelpers();
  }
 
- findRightHandAxes();
+ if(sharedHandAxes?.rightGrip&&sharedHandAxes?.leftGrip){
+  rightGrip=sharedHandAxes.rightGrip;leftGrip=sharedHandAxes.leftGrip;
+  ({handAxis,palmAxis,gripCenter}=rightGrip);
+ }else{
+  findRightHandAxes();
+  if(sharedHandAxes&&rightGrip&&leftGrip){sharedHandAxes.rightGrip=rightGrip;sharedHandAxes.leftGrip=leftGrip;}
+ }
  if(keeper){
   // The detailed mesh has a single hand bone (no individual finger rig).
   // Determine the actual palm orientation from the skinned hand vertices.
@@ -358,16 +364,27 @@ export async function loadCementKit(urls=['./kit-blue.webp','./kit-red.webp']){
  for(const tex of textures){tex.flipY=false;tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;tex.needsUpdate=true;}
  return textures;
 }
-export function attachCementKit(rig,textures,getJersey,refresh,{keeperPrints=null,getKeeperColors=null}={}){
+// Keep the immutable vertex buffers shared; each rig gets its own geometry
+// wrapper because the elbow solver replaces only skinIndex/skinWeight.
+function sharedFieldCopy(g){
+ const copy=new THREE.BufferGeometry();for(const [name,attr] of Object.entries(g.attributes))copy.setAttribute(name,attr);
+ copy.setIndex(g.index);for(const group of g.groups)copy.addGroup(group.start,group.count,group.materialIndex);
+ copy.boundingBox=g.boundingBox?.clone()||null;copy.boundingSphere=g.boundingSphere?.clone()||null;
+ return copy;
+}
+export function attachCementKit(rig,textures,getJersey,refresh,{keeperPrints=null,getKeeperColors=null,fieldCache=null,printSize=1024}={}){
  const keeper=!!keeperPrints;
  rig.updateMatrixWorld(true);
  let mesh=null;
  rig.traverse(o=>{if(o.isSkinnedMesh&&(!mesh||o.geometry.attributes.position.count>mesh.geometry.attributes.position.count))mesh=o;});
  if(!mesh||Array.isArray(mesh.material))throw new Error('Nenalezen dres nového hráče.');
- const size=1024,make=()=>{const canvas=document.createElement('canvas');canvas.width=canvas.height=size;
+ const size=printSize,make=()=>{const canvas=document.createElement('canvas');canvas.width=canvas.height=size;
  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=4;
  return {canvas,texture,ctx:canvas.getContext('2d')};};
  const front=keeper?{texture:keeperPrints[0]}:make(),back=keeper?{texture:keeperPrints[1]}:make();
+ if(!keeper&&fieldCache?.geometry){
+  mesh.geometry=sharedFieldCopy(fieldCache.geometry);
+ }else{
  const rootInv=rig.matrixWorld.clone().invert();
  const count=mesh.geometry.attributes.position.count,coords=new Float32Array(count*3),v=new THREE.Vector3();
  const bodyGeometry=mesh.geometry.clone();mesh.geometry=bodyGeometry;
@@ -488,6 +505,8 @@ export function attachCementKit(rig,textures,getJersey,refresh,{keeperPrints=nul
  bodyGeometry.computeBoundingBox();bodyGeometry.computeBoundingSphere();
  mesh.geometry.setAttribute('cementKitPos',new THREE.BufferAttribute(coords,3));
  if(keeper)mesh.geometry.setAttribute('cementKeeperMask',new THREE.BufferAttribute(keeperMasks,3));
+ if(!keeper&&fieldCache)fieldCache.geometry=sharedFieldCopy(mesh.geometry);
+ }
  const keeperMain={value:new THREE.Color()},keeperAccent={value:new THREE.Color()},keeperTrim={value:new THREE.Color()};
  const mat=mesh.material.clone();mesh.material=mat;
  // Shared PBR response for every detailed athlete (training, defence and match).

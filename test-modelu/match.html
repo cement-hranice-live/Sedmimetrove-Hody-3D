@@ -1743,12 +1743,40 @@ function updateDetailedKeeper(k,p){
  }
  rig.position.y+=jump;group.updateMatrixWorld(true);detail.updateElbows();
 }
-// Reusable scanned athletes for the controlled player and a nearby teammate/opponent.
- // Render only one in smooth mode or when measured mobile performance drops.
- const closeFieldRigs=[];
-async function setupCloseField(rig,attach,makeAthlete,loadKit,official=false){
- const textures=official?null:await loadKit(),refresh=[],jersey={name:'CEMENT',number:2,kit:'original'};
- if(official)attach(rig,null,()=>jersey,refresh,{keeperPrints:[officialPrint(false),officialPrint(true)],getKeeperColors:()=>({main:'#e6d329',accent:'#262c32',trim:'#f9ed95'})});else attach(rig,textures,()=>jersey,refresh);
+// Every outfield slot owns one persistent scanned rig. Adaptive quality only
+// changes render resolution and pose cadence, never the player or jersey.
+const fieldRigs=new Map();let fieldReady=false,fieldLoading=false,fieldLoadFailed=false;
+function compactFieldBody(rig,indices,sourceVertexCount,sourceIndexCount){
+ let body=null;rig.traverse(o=>{if(o.isSkinnedMesh&&(!body||o.geometry.attributes.position.count>body.geometry.attributes.position.count))body=o});
+ if(!body||body.geometry.attributes.position.count!==sourceVertexCount||body.geometry.index?.count!==sourceIndexCount)throw Error('Neshoda verze modelu hráče');
+ const old=body.geometry,remap=new Int32Array(sourceVertexCount).fill(-1),used=[],out=new Uint16Array(indices.length);
+ for(let i=0;i<indices.length;i++){const j=indices[i];if(j>=sourceVertexCount)throw Error('Index hráče mimo geometrii');if(remap[j]<0){remap[j]=used.length;used.push(j)}out[i]=remap[j]}
+ if(used.length>=65536)throw Error('Příliš velká geometrie hráče');
+ const g=new THREE.BufferGeometry();
+ for(const [name,a] of Object.entries(old.attributes)){
+  if(a.isInterleavedBufferAttribute)throw Error('Neočekávaný formát modelu');
+  const data=new a.array.constructor(used.length*a.itemSize);
+  for(let i=0;i<used.length;i++)for(let j=0;j<a.itemSize;j++)data[i*a.itemSize+j]=a.array[used[i]*a.itemSize+j];
+  g.setAttribute(name,new THREE.BufferAttribute(data,a.itemSize,a.normalized));
+ }
+ g.setIndex(new THREE.BufferAttribute(out,1));g.computeBoundingBox();g.computeBoundingSphere();body.geometry=g;
+ return {vertices:used.length,triangles:out.length/3};
+}
+function syncFieldRendering(){
+ limbMesh.visible=!fieldReady;
+ for(const mesh of matchHeadMeshes)mesh.visible=!fieldReady;
+ const hideAll=fieldReady&&detailedKeepers.every(Boolean);
+ for(const [name,mesh] of Object.entries(parts))if(name!=='shadow')mesh.visible=!hideAll;
+ if(fieldReady){for(const p of M.players)if(p.role!==0){hideSimpleKeeper(p.id);if(frontBadges[p.id])frontBadges[p.id].visible=false}}
+ else for(const k of fieldRigs.values())k.group.visible=false;
+}
+function setFieldLoadStatus(message,loading){
+ const el=$('start');el.disabled=loading;
+ if(M.phase==='menu'){$('menuInfo').textContent=message;el.textContent=loading?'NAČÍTÁM HRÁČE…':'ZAHÁJIT ZÁPAS'}
+}
+async function setupCloseField(rig,attach,makeAthlete,loadKit,official=false,field=null){
+ const textures=official?null:await loadKit(),refresh=[],jersey={name:field?.team===1?'HOSTÉ':'CEMENT',number:field?field.role+1:2,kit:field?.team===1?'alternate':'original'};
+ if(official)attach(rig,null,()=>jersey,refresh,{keeperPrints:[officialPrint(false),officialPrint(true)],getKeeperColors:()=>({main:'#e6d329',accent:'#262c32',trim:'#f9ed95'})});else attach(rig,textures,()=>jersey,refresh,{fieldCache:field?.cache,printSize:512});
  rig.updateMatrixWorld(true);rig.traverse(o=>{if(o.isSkinnedMesh){o.skeleton.update();o.computeBoundingBox();o.computeBoundingSphere()}});
  const height=new THREE.Box3().setFromObject(rig).getSize(new THREE.Vector3()).y;if(height<.1)throw Error('Výška hráče');
  rig.scale.multiplyScalar(1.82/height);rig.updateMatrixWorld(true);
@@ -1759,45 +1787,18 @@ async function setupCloseField(rig,attach,makeAthlete,loadKit,official=false){
  const front=keeperUp.clone().cross(right).normalize();
  rig.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(keeperUp,-Math.atan2(front.x,front.z)));rig.updateMatrixWorld(true);
  const middle=pos(joints.RightFoot).add(pos(joints.LeftFoot)).multiplyScalar(.5);rig.position.x-=middle.x;rig.position.z-=middle.z;rig.updateMatrixWorld(true);
- let athlete=null;try{athlete=makeAthlete(rig,{keeper:true})}catch(e){console.warn('Detail dlaní:',e)}
+ let athlete=null;try{athlete=makeAthlete(rig,{keeper:true,sharedHandAxes:field?.cache})}catch(e){console.warn('Detail dlaní:',e)}
  const rest=Object.values(joints).map(b=>[b,b.quaternion.clone()]),feet=sides.map(n=>joints[n+'Foot'].getWorldQuaternion(new THREE.Quaternion()));
  const group=new THREE.Group();group.add(rig);scene.add(group);group.visible=false;
- const k={group,rig,joints,rest,feet,athlete,base:rig.position.clone(),jersey,refresh,id:-1,last:-100,official};if(!official)closeFieldRigs.push(k);return k;
-}
-const closeDir=new THREE.Vector3(),closeDelta=new THREE.Vector3();
-function selectCloseField(){
- const assignments=new Map(),rigs=closeFieldRigs.filter(k=>!k.broken);
- for(const k of closeFieldRigs)k.group.visible=false;
- if(!rigs.length||M.phase==='aim'||refereeCutActive)return assignments;
- camera.getWorldDirection(closeDir);
- const controlled=controlPlayer(),candidates=[];
- const budget=graphicsMode==='smooth'||(graphicsMode==='auto'&&quality.ratio<maxPixelRatio()*.77)?1:2;
- for(const p of M.players){
-  if(p.role===0||p===M.aimOwner||!activePlayer(p))continue;
-  closeDelta.set(p.x-camera.position.x,1.15-camera.position.y,p.z-camera.position.z);
-  const d=closeDelta.length(),f=closeDelta.dot(closeDir)/Math.max(.001,d);
-  const detailRange=p===controlled?(budget===1?13.5:16.5):(budget===1?11.5:14.5);
-  if(d>detailRange||f<.50)continue;
-  const rank=d+(1-f)*2-(rigs.some(k=>k.id===p.id)?.95:0)-(p===controlled?3.5:0);
-  candidates.push({p,rank});
- }
- const selected=candidates.sort((a,b)=>a.rank-b.rank).slice(0,Math.min(budget,rigs.length)).map(x=>x.p),used=new Set();
- // Preserve the model/number of a player already represented by a detailed rig.
- for(const p of selected){
-  const k=rigs.find(k=>k.id===p.id&&!used.has(k));if(k){assignments.set(p,k);used.add(k)}
- }
- for(const p of selected){
-  if(!assignments.has(p)){const k=rigs.find(k=>!used.has(k));if(k){assignments.set(p,k);used.add(k)}}
-  const k=assignments.get(p);if(k){k.group.visible=true;k.priority=p===controlled||p===M.ball.owner}
- }
- return assignments;
+ const k={group,rig,joints,rest,feet,athlete,base:rig.position.clone(),jersey,refresh,id:field?.id??-1,last:-100,official};return k;
 }
 function updateCloseField(k,p,pose){
  const {group,rig,joints,rest,feet,jersey,refresh}=k;
  group.position.set(p.x,0,p.z);group.rotation.y=p.angle;
  const changed=!k.official&&(k.id!==p.id||jersey.number!==p.role+1+7*(p.substitute||0)),now=performance.now()/1000;
  if(changed){k.id=p.id;jersey.name=p.team===0?'CEMENT':'HOSTÉ';jersey.number=p.role+1+7*(p.substitute||0);jersey.kit=p.team===0?'original':'alternate';for(const repaint of refresh)repaint()}
- if(!changed&&now-k.last<1/(k.official?(mobile?15:24):(mobile?(k.priority?24:18):30)))return;k.last=now;
+ const hz=k.official?(mobile?15:24):mobile?(k.priority?24:(graphicsMode==='smooth'||quality.ratio<maxPixelRatio()*.77?12:18)):(k.priority?30:20);
+ if(!changed&&now-k.last<1/hz)return;k.last=now+(k.official?0:(p.id%4)*.004);
  for(const [bone,q] of rest)bone.quaternion.copy(q);
  rig.position.copy(k.base);rig.position.y+=pose.root;group.updateMatrixWorld(true);
  const pos=b=>b.getWorldPosition(new THREE.Vector3());
@@ -1818,25 +1819,37 @@ function updateCloseField(k,p,pose){
  group.updateMatrixWorld(true);
 }
 async function loadDetailedKeepers(){
+ if(fieldLoading||fieldReady)return;for(const k of fieldRigs.values())scene.remove(k.group);fieldRigs.clear();fieldLoading=true;fieldLoadFailed=false;setFieldLoadStatus('Načítám jednotné modely hráčů…',true);
+ const pending=new Map();
  try{
-  const [{GLTFLoader},{attachCementKit,makeCementAthlete,loadCementKit}]=await Promise.all([import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js'),import('./cement-athlete.js?v=__ATHLETE_HASH__')]);
-  const model=await new GLTFLoader().loadAsync('../test-postav/cement-player.glb?v=__MODEL_HASH__');
-  const rigs=[model.scene,copyMatchRig(model.scene)],closeRigs=[copyMatchRig(model.scene),copyMatchRig(model.scene)],refRig=copyMatchRig(model.scene);
-  // Each skeleton and deformable geometry is independent. Share base texture assets.
-  for(const rig of [...closeRigs,refRig])rig.traverse(o=>{if(o.isSkinnedMesh)o.geometry=o.geometry.clone()});
-  let kitPromise;const loadKit=()=>kitPromise||(kitPromise=loadCementKit(['./kit-blue.webp?v=__BLUE_HASH__','./kit-red.webp?v=__RED_HASH__']));
-  const later=fn=>typeof requestIdleCallback==='function'?requestIdleCallback(fn,{timeout:1600}):setTimeout(fn,100);
-  const addField=async i=>{try{await setupCloseField(closeRigs[i],attachCementKit,makeCementAthlete,loadKit)}catch(e){console.warn('Detail hráče:',e)}};
-  let i=0;
-  const next=()=>{try{addDetailedKeeper(rigs[i],i,attachCementKit,makeCementAthlete);if(!matchHeadMeshes.length){try{buildMatchHeads(rigs[i])}catch(e){console.warn('Detailní obličeje:',e)}}}catch(e){console.warn('Detailní brankář:',e)}
-   if(++i<2){later(next);return}
-   later(async()=>{await addField(0);
-    later(async()=>{try{const k=await setupCloseField(refRig,attachCementKit,makeCementAthlete,loadKit,true);k.customHands=prepareOfficialHands(k);officials[0].detailed=k}catch(e){console.warn('Detail rozhodčího:',e)}
-      later(async()=>{await addField(1)});
-    });
-   });
-  };later(next);
- }catch(e){console.warn('Model brankáře nedostupný:',e)}
+  const [{GLTFLoader},{attachCementKit,makeCementAthlete,loadCementKit},fieldData]=await Promise.all([import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js'),import('./cement-athlete.js?v=__ATHLETE_HASH__'),import('./match-player-index.js?v=__BUILD_VERSION__')]);
+  const [model,textures,indices]=await Promise.all([new GLTFLoader().loadAsync('../test-postav/cement-player.glb?v=__MODEL_HASH__'),loadCementKit(['./kit-blue.webp?v=__BLUE_HASH__','./kit-red.webp?v=__RED_HASH__']),fieldData.fieldIndices()]);
+  if(fieldData.fieldModelHash!=='__MODEL_HASH__')throw Error('Neshoda zdrojového modelu hráče a geometrie');
+  const source=model.scene,fieldSource=copyMatchRig(source);compactFieldBody(fieldSource,indices,fieldData.sourceVertexCount,fieldData.sourceIndexCount);
+  const keeperRigs=[source,copyMatchRig(source)],refRig=copyMatchRig(source);
+  const nextFrame=()=>new Promise(resolve=>setTimeout(resolve,0));
+  for(let team=0;team<2;team++){
+   if(!detailedKeepers[team])try{await nextFrame();addDetailedKeeper(keeperRigs[team],team,attachCementKit,makeCementAthlete)}catch(e){console.warn('Detailní brankář:',e)}
+  }
+  const cache={};const players=M.players.filter(p=>p.role!==0);
+  for(const p of players){
+   await nextFrame();
+   const k=await setupCloseField(copyMatchRig(fieldSource),attachCementKit,makeCementAthlete,()=>Promise.resolve(textures),false,{id:p.id,team:p.team,role:p.role,cache});
+   if(!k.athlete)throw Error('Nedokončený model hráče '+p.id);
+   pending.set(p.id,k);setFieldLoadStatus('Načítám jednotné modely hráčů '+pending.size+'/12…',true);
+  }
+  if(pending.size!==12)throw Error('Chybí modely v poli');
+  for(const [id,k] of pending)fieldRigs.set(id,k);
+  fieldReady=true;syncFieldRendering();fieldLoading=false;
+  setFieldLoadStatus('Vyber obtížnost a délku zápasu. Joystickem ovládáš Cement. STŘELA otevře zamíření, BLOK a SKOK lze kombinovat.',false);
+  // Decisions are prepared separately so they do not delay the match.
+  await nextFrame();
+  try{const k=await setupCloseField(refRig,attachCementKit,makeCementAthlete,()=>Promise.resolve(textures),true);k.customHands=prepareOfficialHands(k);officials[0].detailed=k}catch(e){console.warn('Detail rozhodčího:',e)}
+ }catch(e){
+  for(const k of pending.values()){scene.remove(k.group);k.group.visible=false}fieldRigs.clear();fieldReady=false;fieldLoading=false;fieldLoadFailed=true;syncFieldRendering();
+  console.warn('Jednotné modely hráčů se nepodařilo načíst:',e);
+  setFieldLoadStatus('Modely hráčů nejsou dostupné. Zkus načíst znovu nebo pokračovat s jednotnou náhradní grafikou.',false);
+ }
 }
 // MATCH_KEEPER_END
 // Smooth field-player limb shells. One shared mesh for all twelve players;
@@ -2082,14 +2095,31 @@ function refreshMatchBadge(p,badge){
  const front=frontBadges[p.id];if(front){const ft=front.material.map,fg=ft.image.getContext('2d');fg.clearRect(0,0,128,128);fg.textAlign='center';fg.textBaseline='middle';fg.lineJoin='round';fg.font='900 83px Arial';fg.lineWidth=7;fg.strokeStyle='#f6fafb';fg.strokeText(String(number),64,64,118);fg.fillStyle='#192c42';fg.fillText(String(number),64,64,118);ft.needsUpdate=true}
 }
 
-function renderPlayers(){const attackTeam=M.ball.owner?.team??M.ball.flight?.team;let ownerBall=null;const closePlayers=selectCloseField();
+function renderPlayers(){const attackTeam=M.ball.owner?.team??M.ball.flight?.team;let ownerBall=null;
  for(const p of M.players){
  const detail=p.role===0&&detailedKeepers[p.team];
  if(detail){updateDetailedKeeper(detail,p);obj.position.set(p.x+.14,.028,p.z-.08);obj.rotation.set(-Math.PI/2,0,0);obj.scale.set(.58,.43,1);obj.updateMatrix();parts.shadow.setMatrixAt(p.id,obj.matrix);writeFootShadow(p.id*2,0,0,1,0);writeFootShadow(p.id*2+1,0,0,1,0);continue}
  const i=p.id,c=teamColor(p),s=p.role!==0&&matchHeadMeshes.length?0xcfaa92:skin[p.role],h=hair[(p.role+p.team*2)%7],angle=p.angle,owner=M.ball.owner===p,defending=p.role!==0&&attackTeam!==undefined&&attackTeam!==p.team;
  const pose=fieldPose(p,owner,defending,M.ball.flight?.target===p),point=(x,y,z)=>localToMatch(p,[x,y,z]);
- let closeActive=false;const closeRig=closePlayers.get(p);
- if(closeRig){try{updateCloseField(closeRig,p,pose);closeActive=true}catch(e){closeRig.group.visible=false;closeRig.broken=true;console.warn('Detail hráče:',e)}}
+ const fieldRig=fieldReady?fieldRigs.get(p.id):null;
+ if(fieldRig){
+  const visible=M.phase!=='aim'&&!refereeObstructs(p)&&activePlayer(p);fieldRig.group.visible=visible;
+  if(visible){
+   try{
+    fieldRig.priority=p===controlPlayer()||owner||M.ball.flight?.target===p;
+    const wasHidden=!fieldRig.wasVisible;if(wasHidden)fieldRig.last=-100;
+    updateCloseField(fieldRig,p,pose);
+    obj.position.set(p.x+.14,.028,p.z-.08);obj.rotation.set(-Math.PI/2,0,0);obj.scale.set(.58,.43,1);obj.updateMatrix();parts.shadow.setMatrixAt(i,obj.matrix);
+    for(const limb of pose.limbs){const f=point(...limb.foot);writeFootShadow(i*2+(limb.side===1?1:0),f[0],f[2],f[1],angle)}
+   }catch(e){console.warn('Animace modelu hráče:',e);fieldReady=false;fieldLoadFailed=true;syncFieldRendering();M.tip='Modely hráčů: obnov hru pro detailní grafiku';M.tipTime=5;}
+  }else{
+   obj.position.set(0,0,0);obj.rotation.set(0,0,0);obj.scale.set(0,0,0);obj.updateMatrix();parts.shadow.setMatrixAt(i,obj.matrix);
+   writeFootShadow(i*2,0,0,1,0);writeFootShadow(i*2+1,0,0,1,0);
+  }
+  fieldRig.wasVisible=visible;
+  if(owner)ownerBall=point(...pose.ballLocal);
+  if(fieldReady)continue;
+ }
  const put=(m,k,x,y,z,sx,sy,sz,col,upper=false)=>{const a=point(...(upper?pose.torso(x,y,z):[x,y,z]));instance(m,k,...a,sx,sy,sz,angle,col,upper?pose.pitch:0,upper?-pose.roll:0)};
  put(parts.body,i,0,1.25,0,1,1,.71,c,true);put(parts.stripe,i,0,1.54,0,.082,.026,.076,0xe8eff5,true);put(parts.waist,i,0,.996,0,.180,.080,.116,0x222b37,true);
  put(parts.neck,i,0,1.56,0,.071,.105,.068,s,true);
@@ -2120,12 +2150,12 @@ function renderPlayers(){const attackTeam=M.ball.owner?.team??M.ball.flight?.tea
  const badge=badges[i],frontBadge=frontBadges[i];if(p.role!==0){badge.visible=true;refreshMatchBadge(p,badge)}badge.position.set(...point(...pose.torso(0,1.32,-.177)));badge.rotation.set(-pose.pitch,angle+Math.PI,pose.roll,'YXZ');
  if(frontBadge){
   const dx=camera.position.x-p.x,dz=camera.position.z-p.z,range=Math.hypot(dx,camera.position.y-1.36,dz);
-  frontBadge.visible=!closeActive&&range<17&&(dx*Math.sin(angle)+dz*Math.cos(angle))>range*.17;
+  frontBadge.visible=range<17&&(dx*Math.sin(angle)+dz*Math.cos(angle))>range*.17;
   if(frontBadge.visible){frontBadge.position.set(...point(...pose.torso(.073,1.36,.181)));frontBadge.rotation.set(-pose.pitch,angle+.18,pose.roll,'YXZ')}
  }
  obj.position.set(p.x+.14,.028,p.z-.08);obj.rotation.set(-Math.PI/2,0,0);obj.scale.set(.58,.43,1);obj.updateMatrix();parts.shadow.setMatrixAt(i,obj.matrix);
  if(p.role!==0&&!colorsReady)hideLimbParts(p);
- if(p.role!==0&&(M.phase==='aim'||refereeObstructs(p)||closeActive||!activePlayer(p))){
+ if(p.role!==0&&(M.phase==='aim'||refereeObstructs(p)||!activePlayer(p))){
   // Aim hides the field players; referee shots only hide players directly blocking the lens.
   // Neither presentation mode changes the match logic.
   obj.position.set(0,0,0);obj.rotation.set(0,0,0);obj.scale.set(0,0,0);obj.updateMatrix();
@@ -2136,7 +2166,7 @@ function renderPlayers(){const attackTeam=M.ball.owner?.team??M.ball.flight?.tea
  }
  if(owner)ownerBall=point(...pose.ballLocal);
  }
- footShadow.instanceMatrix.needsUpdate=true;limbGeometry.attributes.position.needsUpdate=true;limbGeometry.attributes.normal.needsUpdate=true;limbGeometry.attributes.color.needsUpdate=true;
+ footShadow.instanceMatrix.needsUpdate=true;if(!fieldReady){limbGeometry.attributes.position.needsUpdate=true;limbGeometry.attributes.normal.needsUpdate=true;limbGeometry.attributes.color.needsUpdate=true;}
  for(const m of matchHeadMeshes)m.instanceMatrix.needsUpdate=true;
  for(const m of Object.values(parts)){m.instanceMatrix.needsUpdate=true;if(!colorsReady&&m.instanceColor)m.instanceColor.needsUpdate=true}
  colorsReady=true;const p=controlPlayer();marker.position.set(p.x,.067,p.z);marker.visible=M.phase==='play'&&!refereeCutActive;facingArrow.position.set(p.x,.074,p.z);facingArrow.rotation.y=p.angle;facingArrow.visible=M.phase==='play'&&!refereeCutActive;
@@ -2172,7 +2202,7 @@ const menu=$('menu');let beforePause='play';
 function showMenu(title,info,canResume=false){clearInput();$('menuTitle').textContent=title;$('menuInfo').textContent=info;$('resume').hidden=!canResume;$('lengthLabel').hidden=canResume;$('difficultyLabel').hidden=canResume;$('start').textContent=M.phase==='menu'?'ZAHÁJIT ZÁPAS':'NOVÝ ZÁPAS';if(!menu.open)menu.showModal()}
 const levelInputs=[...document.querySelectorAll('input[name="difficulty"]')];
  try{const saved=localStorage.getItem('handball-match-difficulty-v1');if(Object.hasOwn(matchDifficulty,saved))levelInputs.find(e=>e.value===saved).checked=true}catch(e){}
-$('start').addEventListener('click',()=>{if($('difficultyLabel').hidden){$('difficultyLabel').hidden=false;$('lengthLabel').hidden=false;$('menuTitle').textContent='Nový zápas';$('menuInfo').textContent='Vyber obtížnost soupeře a délku nového zápasu.';$('start').textContent='ZAHÁJIT NOVÝ ZÁPAS';return}const level=levelInputs.find(e=>e.checked)?.value||'medium';startMatch(Number($('length').value),level);try{localStorage.setItem('handball-match-difficulty-v1',M.difficulty)}catch(e){}menu.close();clearInput()});
+$('start').addEventListener('click',()=>{if(fieldLoading)return;if(fieldLoadFailed&&!fieldReady&&!$('difficultyLabel').hidden){if(!confirm('Detailní modely nejsou dostupné. Chceš spustit zápas s jednotnou náhradní grafikou? Zrušit = zkusit načíst znovu.')){loadDetailedKeepers();return}}if($('difficultyLabel').hidden){$('difficultyLabel').hidden=false;$('lengthLabel').hidden=false;$('menuTitle').textContent='Nový zápas';$('menuInfo').textContent='Vyber obtížnost soupeře a délku nového zápasu.';$('start').textContent='ZAHÁJIT NOVÝ ZÁPAS';return}const level=levelInputs.find(e=>e.checked)?.value||'medium';startMatch(Number($('length').value),level);try{localStorage.setItem('handball-match-difficulty-v1',M.difficulty)}catch(e){}menu.close();clearInput()});
 $('resume').addEventListener('click',()=>{if(M.phase==='halftime')nextHalf();else M.phase=beforePause;menu.close();clearInput()});
 $('pause').addEventListener('click',()=>{if(M.phase==='play'){beforePause=M.phase;M.phase='paused';showMenu('Pauza','Zápas je pozastavený.',true);$('resume').textContent='POKRAČOVAT'}});
 menu.addEventListener('cancel',e=>{e.preventDefault();if(M.phase==='paused')$('resume').click()});
@@ -2302,6 +2332,6 @@ function frame(now){requestAnimationFrame(frame);let frameMs=Math.max(0,now-last
  if(M.phase==='finished'&&!menu.open)showMenu('Konec zápasu','Cement Hranice '+M.score[0]+' : '+M.score[1]+' Soupeř');
  cameraUpdate(dt);renderPlayers();updateOfficials(dt);updateGoalNets();uiTime+=dt;if(uiTime>.12){updateUI();uiTime=0}renderer.render(scene,camera)
 }requestAnimationFrame(frame);
-setTimeout(loadDetailedKeepers,650);
+loadDetailedKeepers();
 </script>
 </body></html>

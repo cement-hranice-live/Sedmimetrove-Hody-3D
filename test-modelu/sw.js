@@ -7,6 +7,7 @@ const CDN='https://cdn.jsdelivr.net/npm/three@0.160.0/';
 const local=p=>new URL(p,BASE).href;
 const MAIN=[
  './cement-athlete.js?v=__ATHLETE_HASH__',
+ './match-player-index.js?v=__BUILD_VERSION__',
  '../test-postav/cement-player.glb?v=__MODEL_HASH__',
  './kit-blue.webp?v=__BLUE_HASH__',
  './kit-red.webp?v=__RED_HASH__'
